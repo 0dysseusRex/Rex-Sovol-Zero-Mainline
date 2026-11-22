@@ -83,6 +83,7 @@ config/
 klipper/extras/
   probe_pressure.py         Sovol bed load cell module (required)
   axis_twist_pressure.py    Load cell nozzle touch for axis twist cal (required)
+  chamber_preheat.py        M191 waits on the nozzle (optional; see Extras)
 
 slicer/
   Sovol-OrcaSlicer-start.gcode
@@ -94,6 +95,7 @@ docs/
 
 scripts/
   install-probe-pressure.sh
+  install-chamber-preheat.sh
 ```
 
 ## Config files you must merge yourself
@@ -299,6 +301,27 @@ heats it for cleaning. A bare `M141` doesn't stir. `M141`'s calculated
 bed-target fallback runs only when the bed target is zero. Normal `PRINT_START` with a
 positive `BED` value has already set and waited for that bed target before the
 chamber commands, so this fallback does not boost the bed in that sequence.
+
+#### Waiting on the nozzle (optional)
+
+The rear chamber sensor sits beside `stepper_b` and reads high during a soak,
+by more the longer it runs. With the `chamber_preheat.py` extra and
+[`config/chamber_preheat.cfg`](config/chamber_preheat.cfg), `M191 S` waits on
+the hotend thermistor instead. The hotend is off, the nozzle parks
+mid-chamber at `park_z` (15 mm, in `_CH_SETTINGS`), homing first if needed,
+and the part fan stirs, then goes back to its speed after the wait. The
+nozzle counts as the chamber once its own trend has flattened, or once a
+cooling nozzle is clearly heading above the minimum. If neither happens in
+15 minutes the wait goes ahead on the nozzle's reading. `M191 R` keeps the
+rear-sensor wait.
+
+```bash
+./scripts/install-chamber-preheat.sh ~/klipper
+cp config/chamber_preheat.cfg ~/printer_data/config/
+```
+
+Then add `[include chamber_preheat.cfg]` after `chamber_macros.cfg` and
+restart Klipper.
 
 </details>
 

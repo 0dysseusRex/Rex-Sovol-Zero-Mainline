@@ -26,7 +26,8 @@ class MacroError(Exception):
 class Printer:
     """Just enough of Klipper's gcode_macro, delayed_gcode and save_variables."""
 
-    def __init__(self, files=("chamber_macros.cfg", "pid_macros.cfg"), heater=False):
+    def __init__(self, files=("chamber_macros.cfg", "pid_macros.cfg"), heater=False,
+                 preheat=False):
         # Klipper's own parser settings (klippy/configfile.py).
         config = configparser.RawConfigParser(strict=False, inline_comment_prefixes=(";", "#"))
         for name in files:
@@ -41,9 +42,13 @@ class Printer:
             "heater_bed": {"target": 0.0, "temperature": 25.0},
             "extruder": {"target": 0.0, "temperature": 25.0},
             "idle_timeout": {"state": "Ready"},
+            "toolhead": {"homed_axes": "", "axis_minimum": {"x": 0.0, "y": 0.0},
+                         "axis_maximum": {"x": 152.0, "y": 152.0}},
         }
         if heater:
             self.status["heater_generic chamber_heater"] = {"target": 0.0}
+        if preheat:
+            self.status["chamber_preheat"] = {"active": False}
         for section in config.sections():
             kind, _, name = section.partition(" ")
             if kind == "gcode_macro":
@@ -112,11 +117,12 @@ class Printer:
             self.status["extruder"]["target"] = float(params.get("S", 0))
         elif cmd == "RESPOND":
             self.messages.append(params.get("MSG", ""))
-        elif cmd == "TEMPERATURE_WAIT":
+        elif cmd in ("TEMPERATURE_WAIT", "CHAMBER_PREHEAT_WAIT"):
             # The wait holds the gcode mutex, so no timer fires during it:
             # record what the printer holds for its whole length.
             heater = self.status.get("heater_generic chamber_heater")
             self.waits.append({
+                "command": cmd,
                 "params": params,
                 "exhaust": self.status["fan_generic exhaust_fan"]["speed"],
                 "part_fan": self.status["fan_generic part_cooling_fan"]["speed"],
@@ -124,7 +130,9 @@ class Printer:
                 "heater": heater["target"] if heater else None,
                 "timer": "CHAMBER_TIMER" in self.timers,
             })
-        elif cmd == "M400":
+        elif cmd == "G28":
+            self.status["toolhead"]["homed_axes"] = "xyz"
+        elif cmd in ("M400", "G90", "G0", "SAVE_GCODE_STATE", "RESTORE_GCODE_STATE"):
             pass
         else:
             raise MacroError("Unknown command: " + line)
@@ -289,6 +297,33 @@ class ChamberLoopTest(unittest.TestCase):
         printer.command("M191 S45")
         self.assertEqual(printer.waits[-1]["part_fan"], 0.5)
         self.assertEqual(printer.status["fan_generic part_cooling_fan"]["speed"], 0.5)
+
+    def test_m191_waits_on_the_nozzle_with_the_extra(self):
+        printer = Printer(preheat=True)
+        printer.command("M140 S100")
+        printer.command("M191 S45")
+        wait = printer.waits[-1]
+        self.assertEqual((wait["command"], wait["params"]), ("CHAMBER_PREHEAT_WAIT", {"MINIMUM": "35.0"}))
+        # Hotend off and the exhaust stopped for the wait; the extra runs the stir.
+        self.assertEqual((wait["hotend"], wait["exhaust"], wait["timer"], wait["part_fan"]), (0.0, 0.0, False, 0.0))
+        self.assertNotIn("TEMPERATURE_WAIT", " ".join(printer.log))
+        self.assertIn("CHAMBER_TIMER", printer.timers)
+        self.assertEqual(printer.status["fan_generic part_cooling_fan"]["speed"], 0.0)
+
+    def test_m191_nozzle_wait_parks_mid_chamber_and_homes_only_when_needed(self):
+        printer = Printer(preheat=True)
+        printer.command("M191 S45")
+        moves = [line for line in printer.log if line.startswith(("G28", "G0"))]
+        self.assertEqual(moves, ["G28", "G0 Z15.0 F900", "G0 X76.0 Y76.0 F6000"])
+        printer.log.clear()
+        printer.command("M191 S45")
+        self.assertNotIn("G28", printer.log)
+
+    def test_m191_range_wait_keeps_the_rear_sensor_with_the_extra(self):
+        printer = Printer(preheat=True)
+        printer.command("M191 R40")
+        self.assertEqual(printer.waits[-1]["command"], "TEMPERATURE_WAIT")
+        self.assertIn("MAXIMUM", printer.waits[-1]["params"])
 
     def print_start_chamber_lines(self, rawparams):
         """PRINT_START reads only its params, so rendering it shows what it sends."""
