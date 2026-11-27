@@ -200,3 +200,86 @@ already exists in local tooling. If yes, the right next step is: bring the CB1 b
 G431/CAN firmware from the printer's own klipper commit (`c9559fa0`) so versions match, then
 `dfu-util -a 0 -s 0x08000000:leave -D klipper.bin`. If it is meant to be H743, then the board
 plugged in is not the H36.
+
+---
+
+# ADDENDUM 2 — RESOLVED and FLASHED (vendor docs received)
+
+The operator supplied <https://github.com/FYSETC/H36_Combo_V2/blob/main/README.md>. It confirms the
+DFU inference exactly and settles every open value.
+
+## Vendor spec (authoritative)
+
+| Setting | Value |
+|---|---|
+| MCU | **STM32G431CBT3** (matches `64*02KiB` flash, 32 KiB SRAM) |
+| Bootloader offset | **No bootloader** (`0x08000000`) |
+| Clock | **12 MHz crystal** |
+| Communication | **CAN on PA11/PA12**, 1 000 000 bit/s |
+| Startup GPIO | **!PA2** (CAN/USB mux on PA2; low = CAN transceiver enabled) |
+
+Corrections to earlier briefs: **not H743**, clock is **12 MHz not 25 MHz**, CAN is on
+**PA11/PA12 not PB8/PB9**, and there is **no Katapult** stage at all. The `canboot.bin` on the CB1
+is an STM32**F103** build for the old boards and is irrelevant here. `~/klipper/extras/` and
+`~/moonraker-builds/` were never touched.
+
+## Build
+
+Source **Klipper tag v0.14.0 == commit `c9559fa0`**, verified via the GitHub API to be the exact
+commit the printer runs, so klippy↔MCU protocol versions match. Built in WSL with xpack
+`arm-none-eabi-gcc` 13.2.1.
+
+```
+CONFIG_LOW_LEVEL_OPTIONS=y
+CONFIG_MACH_STM32=y
+CONFIG_MACH_STM32G431=y
+CONFIG_STM32_CLOCK_REF_12M=y
+CONFIG_STM32_FLASH_START_0000=y
+CONFIG_STM32_CANBUS_PA11_PA12=y
+CONFIG_CANBUS_FREQUENCY=1000000
+CONFIG_INITIAL_PINS="!PA2"
+```
+
+`STM32_CANBUS_PA11_PA12` depends on `HAVE_STM32_CANBUS || HAVE_STM32_FDCANBUS`; G431 is FDCAN, so
+**stock Klipper needs no vendor patch** for this board.
+
+Artifact: `firmware/h36-combo-v2/klipper-can-v0.14.0-gc9559fa.bin`
+42008 bytes, sha256 `5D77AD7D…` *(see committed file)*, `.text @ 0x08000000`, entry `0x8000000`.
+Config committed alongside as `firmware/h36-combo-v2/klipper-can.config`.
+
+## Flash
+
+```
+dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D klipper-can-v0.14.0-gc9559fa.bin
+```
+
+Result: `File downloaded successfully`, 42008 bytes at 100%. The trailing
+`Error during download get_status` on the `leave` request is the standard STM32/dfu-util quirk —
+the reset had already happened. Confirmation: `VID_0483` **disappeared** from the PC and no new
+USB device appeared, which is exactly right for CAN mode with `PA2` driven low.
+
+Backup of the previous flash content remains at
+`firmware/backups/h36-dfu-flash-dump-20261126.bin`, so the board is fully recoverable.
+
+## Printer-side state (CB1 recovered)
+
+The earlier outage was a **reboot** (uptime ~1 min on return); `can0` is UP at 1 Mbit with clean
+counters. Klipper is `active` but still reports `mcu 'extruder_mcu': No communication with MCU`,
+which is expected: the H36 is on the operator's desk, not on the printer's bus.
+
+## Remaining step: CAN discovery (not yet possible)
+
+`canbus_query.py can0` → `Total 0 uuids found`, and it returns 0 **even with klipper stopped**
+(verified by actually stopping the service with `sudo -S`, then restoring it). That is not a
+firmware fault: the only MCU on the bus is the H743 USB-to-CAN bridge, which does not answer its
+own broadcast. A genuinely wired node should appear.
+
+To finish, once the H36 is wired to the printer's CAN bus:
+
+```
+sudo systemctl stop klipper
+~/klippy-env/bin/python ~/klipper/scripts/canbus_query.py can0    # expect the new UUID
+sudo systemctl start klipper
+```
+
+then set that UUID for `extruder_mcu` and restart Klipper.
