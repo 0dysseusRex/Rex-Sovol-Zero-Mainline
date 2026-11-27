@@ -244,7 +244,8 @@ CONFIG_INITIAL_PINS="!PA2"
 **stock Klipper needs no vendor patch** for this board.
 
 Artifact: `firmware/h36-combo-v2/klipper-can-v0.14.0-gc9559fa.bin`
-42008 bytes, sha256 `5D77AD7D…` *(see committed file)*, `.text @ 0x08000000`, entry `0x8000000`.
+42008 bytes, sha256 `8F1372B97793118F9590C62A66AB5E01BF0748B776F242E18E5AEF820F0DB101`,
+`.text @ 0x08000000`, entry `0x8000000`.
 Config committed alongside as `firmware/h36-combo-v2/klipper-can.config`.
 
 ## Flash
