@@ -121,3 +121,82 @@ Project docs say the toolhead is STM32F103 / 8 KiB offset / CAN on PB8–PB9 and
 images on the box are F103; the brief says H743. To proceed I need the board's MCU, HSE crystal,
 Katapult app offset, and CAN pins — or a confirmation that the H36 is simply not connected yet
 and this task should be re-queued.
+
+---
+
+# ADDENDUM — DFU phase (board plugged into the operator's PC)
+
+**Date:** 2026-11-26 (later)
+**Trigger:** operator connected the board by USB-C and put it in DFU mode.
+
+## Result: the chip is NOT an STM32H743. It is an STM32G431.
+
+`dfu-util-static.exe --list` (dfu-util 0.11, win64) reports:
+
+```
+Found DFU: [0483:df11] ver=0200, alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="206837555547"
+Found DFU: [0483:df11] ver=0200, alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="206837555547"
+Found DFU: [0483:df11] ver=0200, alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="206837555547"
+```
+
+Decoding the geometry is enough on its own:
+
+- `@Internal Flash /0x08000000/64*02Kg` = 64 sectors × 2 KiB = **128 KiB of flash**.
+  An STM32H743 has **2 MB** in 128 KiB sectors; an STM32F103 reports 1 KiB pages with option
+  bytes at `0x1FFFF800`.
+- OTP at `0x1FFF7000` and option bytes at `0x1FFF7800` are **STM32G4 family** addresses.
+- A flash dump (below) shows `initial SP = 0x20008000`, i.e. **32 KiB of SRAM** — G431 again.
+- PID `0483:df11` is ST's **ROM system bootloader**, not Katapult. Katapult does not present ST's
+  DFU descriptors, so the board is in factory DFU (BOOT0), and no Katapult is in the picture here.
+
+Therefore the STM32H743 image built earlier (`/home/rex/h743-build/out/klipper.bin`) is the
+**wrong silicon** and was not flashed. Writing an H7 image would not run on a G4.
+
+## The board already contains firmware
+
+Read-only DFU upload of 128 KiB to `firmware/backups/h36-dfu-flash-dump-20261126.bin`:
+
+- sha256 `6656EC3BB9587303C8C1F1D9CEC426B753A42180D48820D480EA6EEAC7F795FD`
+- vector table valid: `SP=0x20008000`, reset handler `0x08000195` (Thumb)
+- programmed region ends at `0xA9E7` → **43496 bytes**, everything after is blank `0xFF`
+- i.e. one ~43.5 KB image starting at `0x08000000` (no bootloader offset), not a Katapult+app pair
+
+This contradicts the brief's "H36 has no Klipper firmware loaded yet". Something is already on it.
+
+## Local candidate firmware (not flashed)
+
+`F:\AionUi\tools\klipper\.config` is a **full, previously-used G431 CAN config**:
+`MACH_STM32G431`, `MCU="stm32g431xx"`, `FLASH_SIZE=0x20000`, 12 MHz clock ref,
+`FLASH_START_0000`, `CANSERIAL` on PB8/PB9, `CANBUS_FREQUENCY=1000000`.
+`out/klipper.bin` = 42456 B, built 2026-11-14, same `SP=0x20008000`.
+
+Two reasons it was **not** flashed:
+
+1. Provenance: that klipper source is a **shallow single-commit snapshot** (depth 1, no tags,
+   HEAD `29d4ec2`) and does **not** contain the printer's commit `c9559fa0` (v0.14.0). MCU/host
+   version compatibility with klippy `v0.13.0-579-g6416d3e2` is unproven.
+2. It differs from what the chip actually holds: 75.55% of bytes differ over the common length.
+   Flashing it would replace an existing image with a differently-configured one on a guess about
+   HSE (12 MHz assumed vs 25 MHz stated in the brief) and CAN pins.
+
+## Blocker for the rest of the plan
+
+The CB1 printer is **unreachable**: 3/3 pings failed over ~5 minutes and paramiko/SSH times out
+(it answered normally earlier the same session). So Katapult's `~/katapult/out/canboot.bin` could
+not be inspected, no firmware could be rebuilt from the printer's own tree, and the post-flash
+`canbus_query.py` verification cannot run.
+
+## Tooling that now works
+
+A Windows `dfu-util` 0.11 was downloaded to `.tmp/dfu-util-0.11-binaries/win64/` (the copy in
+`F:\AionUi\tools\dfu-util` is a **Linux ELF** and cannot run on Windows). The DFU device has
+WinUSB bound (`oem80.inf`), so `dfu-util` talks to it fine — enumeration and read-back both
+succeeded. Flashing is mechanically ready; only a correct, justified image is missing.
+
+## Updated question for human
+
+**Is H36 Combo V2 an STM32G431 (128 KiB) board?** DFU says G431 unambiguously, and a G431 config
+already exists in local tooling. If yes, the right next step is: bring the CB1 back up, rebuild
+G431/CAN firmware from the printer's own klipper commit (`c9559fa0`) so versions match, then
+`dfu-util -a 0 -s 0x08000000:leave -D klipper.bin`. If it is meant to be H743, then the board
+plugged in is not the H36.
