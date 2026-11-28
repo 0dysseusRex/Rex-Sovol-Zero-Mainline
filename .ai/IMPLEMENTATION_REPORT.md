@@ -284,3 +284,50 @@ sudo systemctl start klipper
 ```
 
 then set that UUID for `extruder_mcu` and restart Klipper.
+
+---
+
+# IMPLEMENTATION_REPORT — addendum 2026-11-28: unified Katapult + Klipper image for the H36
+
+**Agent:** Coding (deepseek-v4.1-flash)
+**Trigger:** direct user request (no handoff, no `.ai/SOFTWARE_SPEC.md` requirement id).
+**Requirement ids touched:** none — user-directed firmware packaging, out of the requirement flow.
+
+## Summary
+
+Built and verified a single flashable image containing **both** Katapult (8 KiB bootloader at
+`0x08000000`) and Klipper (app at `0x08002000`), so one ST-Link v2 SWD write produces a toolhead
+MCU that can be updated over CAN afterwards without SWD. Neither half was changed in this task;
+both were rebuilt with the exact menuconfig settings in the request.
+
+Delivered under `firmware/h36-combo-v2/unified-katapult/`:
+
+| artifact | notes |
+|---|---|
+| `h36-8kikatapult-pb8.bin` / `.hex` | CAN on PB8/PB9 — **as requested** |
+| `h36-8kikatapult-pa11.bin` / `.hex` | CAN on PA11/PA12 — matches FYSETC README + all prior builds |
+| `katapult-{pb8,pa11}.config`, `klipper-{pb8,pa11}.config` | resolved `.config` of each half |
+| `build_unified_bin.sh` | reproducible build + merge of both variants |
+| `verify_unified_bin.py` | offline layout/vector-table verifier |
+| `README.md` | menuconfig tables, ST-Link commands, pinout caveat |
+
+## Facts established while building
+
+| Check | Result |
+|---|---|
+| Katapult supports PB8/PB9 on STM32G431 | yes — `CONFIG_STM32_MMENU_CANBUS_PB8_PB9`, `select CANSERIAL` (FDCAN1 `AF9`) |
+| `katapult.bin` size vs 8 KiB offset | **3736 B**, 4456 B headroom — 8 KiB offset is valid, no 16 KiB fallback needed |
+| Klipper app size / end address | 42176 B, ends at `0x0800C4C0` — 49.2 KiB of 128 KiB |
+| Klipper version used | `v0.14.0` (`c9559fa`) = the printer's running version (from the earlier H36 build tree) |
+| Application vector table | SP `0x20008000` (top of 32 KiB SRAM), reset `0x080090A5` |
+| Byte-for-byte reproducibility | re-running `build_unified_bin.sh pb8` in a clean directory reproduced `d42fd109…c073` exactly |
+| Klipper bootloader-entry support | `CONFIG_HAVE_BOOTLOADER_REQUEST` resolved in; `flashtool.py` can update over CAN later |
+
+## Open question (do not flash blind)
+
+The request specifies CAN on **PB8/PB9**; this repo's own record says **PA11/PA12**
+(`firmware/h36-combo-v2/README.md` = FYSETC vendor README; handoffs/009 explicitly called PB8/PB9
+the Sovol-original pinout and "wrong for this board"). Both were built so nothing is picked here.
+Flashing the wrong pair is non-destructive — the node just stays silent, identical to the current
+`Total 0 uuids found` symptom. The separate open `CANH`/`CANL` termination-trace defect (UCAN
+bridge on order) would also block enumeration even with the correct image.
