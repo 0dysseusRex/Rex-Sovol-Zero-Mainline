@@ -8,7 +8,7 @@ state: APPROVED
 
 State: PLANNING
 
-Now: human (one non-blocking question from handoff 013: 3.3V tap choice + go/no-go on the bench test)
+Now: human (running the TMUX136 bench card on unit 1 — 3.3V tap resolved to SWD header per D-20261129c; awaiting DFU/restore result). Parallel human path available: physically connect the working USB H36 to the CB1 (real USB-C cable or re-terminated loom) — that unblocks queue item 4 (Coding printer.cfg serial bring-up). Still open with human: BSSID pin yes/no; Hardware member shutdown yes/no.
 Queue:
 1. Human: run the bench card (hardware/h36-tmux136-salvage.md steps 1-9, ~15 min): electrical PA2 verify (470Ω to R76, high-Z to rails) → 10k PA2→3.3V → BOOT0+RESET DFU → dfu-util restore of firmware/backups/h36-dfu-flash-dump-20261126.bin (no compile needed)
 2. Coding (only if DFU rescue works): build USB-only Klipper .bin (G431/12 MHz/USB PA11-PA12/no offset/startup pin PA2 NOT !PA2), add to firmware/h36-combo-v2/
