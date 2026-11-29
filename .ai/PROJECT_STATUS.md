@@ -12,7 +12,7 @@ Now: human (one non-blocking question from handoff 013: 3.3V tap choice + go/no-
 Queue:
 1. Human: run the bench card (hardware/h36-tmux136-salvage.md steps 1-9, ~15 min): electrical PA2 verify (470Ω to R76, high-Z to rails) → 10k PA2→3.3V → BOOT0+RESET DFU → dfu-util restore of firmware/backups/h36-dfu-flash-dump-20261126.bin (no compile needed)
 2. Coding (only if DFU rescue works): build USB-only Klipper .bin (G431/12 MHz/USB PA11-PA12/no offset/startup pin PA2 NOT !PA2), add to firmware/h36-combo-v2/
-3. Human: optional Q6(a) 3-state CANH/CANL resistance test (unpowered / 24V only / USB-C plugged) — results needed before any CAN reopen against D-20261128b
+3. Human: optional Variant B (only AFTER the DFU path is done or skipped — a fitted pulldown blocks DFU): PA2→GND 10k pulldown to force CAN with no reflash, watch canbus_query.py; UUID appears = on-board image wasn't driving PA2 low → CAN reopen via correct PA11/PA12+!PA2 reflash (supersedes D-20261128b, human call); nothing changes = mux theory closed for CAN. Then optional Q6(a) 3-state CANH/CANL resistance test (unpowered / 24V only / USB-C plugged) — deciding evidence before any CAN reopen.
 4. Coding: USB bring-up — once operator plugs the working H36 into the CB1 by USB-C: confirm /dev/serial/by-id path, fix [mcu extruder_mcu] serial: line in printer.cfg (SSH via 192.168.11.250), restart, verify ready
 5. (optional, on human yes) Coding: add bssid: pin to /etc/netplan/armbian.yaml so the static .250 can't follow the SSID to the wrong AP — network change, not attempted without approval
 6. Housekeeping: Hardware member is runtime-paused — ask human whether to shut it down or keep for future hardware reviews
