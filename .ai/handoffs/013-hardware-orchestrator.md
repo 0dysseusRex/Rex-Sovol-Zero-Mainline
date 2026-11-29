@@ -4,7 +4,9 @@
 **To:** Orchestrator
 **Task:** `#01a22913-786e-7d21-9e01-95463cfea68b` — research-only. User-directed hardware investigation, no requirement ids.
 **Status:** **research complete, nothing touched.** No flashing, no soldering, no printer access, no firmware build.
-**Deliverable:** `hardware/h36-tmux136-salvage.md` (438 lines: circuit analysis, Q1–Q7 answers, operator instruction card, sources).
+**Deliverable:** `hardware/h36-tmux136-salvage.md` (v2, ~475 lines: circuit analysis, Q1–Q7 answers, **fit matrix in §7.1**, operator instruction card with **Variant A pull-up + Variant B pulldown**, sources).
+**Revision (same day):** v2 adds the explicitly requested **PA2→GND pulldown variant** (force-CAN-without-reflash, with its three possible outcomes) and the **§7.1 observation-by-observation fit matrix** covering "Total 0 uuids" on both units, the ~15 Ω readings and the PA11/PA12 vendor-vs-silkscreen conflict. No conclusions changed.
+**Web research:** worked from this environment (TI, GitHub API + raw PDFs, FYSETC wiki/docs, Esoterical, klipper3d.org). Only `st.com` refused connections.
 **Cloud used:** public web only — TI TMUX136 datasheet PDF, `github.com/FYSETC/H36_Combo_V2` (schematic + README + issue #3), FYSETC wiki + FYSETC docs site, Esoterical's H36 guide, klipper3d.org. No paid API, no cloud LLM call, no private data uploaded. `st.com` was blocked from this host (see §6).
 **Question for human:** **one** — see §7 (confirm 3.3 V tap point / whether to proceed to the bench test).
 **Requested next agent:** orchestrator
@@ -59,7 +61,8 @@ image was running, SEL was already being driven low, so the mux was never what s
    no USB host attached. A PA2→GND 10 kΩ is explicitly **not** recommended (redundant with the firmware, and it
    would make DFU impossible). Deliverable gives a 3-state resistance test (unpowered / 24 V only / USB-C
    plugged) that separates "deceptive reading" from "real bus fault" — **that test decides whether CAN is
-   worth re-opening.**
+   worth re-opening.** Per-observation fit matrix (what each theory explains and fails to explain) is in
+   `hardware/h36-tmux136-salvage.md` §7.1; the pulldown variant is **Variant B** in its §9.
 7. **Q7** — Public reports: issue #3 + the vendor's own "no 125 °C hub chip" caveat; no public record of the
    SEL/PA2 root cause; unit 2's burnout judged unrelated (a 0.33 mA signal path cannot burn a board).
 

@@ -339,6 +339,26 @@ not restore CAN. CAN failed for two independent-looking reasons that this theory
 **Recommended order of operations: 10 kΩ pull-up → DFU → restore a known-good image → USB transport. Keep CAN
 closed unless the powered/unpowered resistance test in Q6(a) comes back ~120 Ω on both boards.**
 
+### 7.1 Fit matrix — does floating SEL explain *every* prior failure?
+
+Legend: ✅ fits · ⚠️ fits only with a condition · ❌ does not fit.
+
+| # | Recorded observation | Floating-SEL / U10 theory | Broken-trace (fabrication) theory |
+|---|---|---|---|
+| 1 | **USB vanished after the CAN image was flashed; DFU no longer reachable on any host; ST-Link still works** (`.ai/handoffs/009`, `D-20261128b`) | ✅ Directly. `!PA2` parks U10 on the transceiver, so the MCU's PA11/PA12 pads are physically not on the hub; in the ROM DFU bootloader PA2 is an input and `R56` is NC, so SEL floats and USB is a coin flip. SWD is a separate path — untouched. | ❌ Needs four broken traces (both D+/D− *and* both SWD-independent USB paths) to produce the same picture, and cannot explain why SWD survivors keep reporting it. |
+| 2 | **"Total 0 uuids" with the PB8/PB9 images** | ❌ Not needed. Those pins never reach the transceiver at all (§1.2) — the images were dead on arrival. Blaming SEL here would be wrong. | ❌ Same — ordinary wrong-pin configuration explains it completely. |
+| 3 | **"Total 0 uuids" with the PA11/PA12 + `!PA2` image** (the one flashed 2026-11-26) | ❌ **This is the observation that kills the theory for CAN.** That image drove PA2 low, so U10 was on the transceiver; the mux cannot be the reason no UUID came back. | ✅ Consistent — transceiver/bus/termination fault. This is the observation the broken-trace theory explains best. |
+| 4 | **~15 Ω measured across CANH/CANL instead of ~120 Ω** | ⚠️ Only as an *artefact*: if a PC was plugged into the USB-C at measurement time, `USB5V` drove **U6** to the hub side and the bus + termination were disconnected — the meter was reading the hub/ESD side (§1.3, §7 Q6a). With no USB-C attached, U6 defaults to CAN (`R7` 10 kΩ) and the theory predicts a normal ~120 Ω — i.e. **it cannot explain a genuinely low reading**. | ✅ Consistent with a real termination/bus defect *if* the reading reproduces with no USB-C attached. |
+| 5 | **"PA11/PA12 vendor-vs-silkscreen conflict"** (vendor docs/README say CAN on PA11/PA12; earlier tooling configs and some markings suggested PB8/PB9) | ❌ Not a mux matter at all — but the mux analysis *resolves* the conflict: the transceiver reaches the MCU only from the PA11/PA12 pads through U10, so PA11/PA12 is the only possible CAN pair and any marking to the contrary is not a signal route. | ❌ Also not a mux matter. This one is a documentation/configuration error, and it is the root of item 2. (I could not read the physical silkscreen: `SILK.pdf` has no text layer, §10.2.) |
+| 6 | **Unit 1 "runs CAN firmware but USB does not enumerate"** | ✅ For the USB half. ⚠️ Does nothing for the CAN half. | ✅ For the CAN half, ❌ for the USB half. |
+
+**Bottom line:** the two symptom families have **two different causes**, and picking one theory to explain both is
+the trap. Floating SEL (an unpopulated bias resistor) explains the *USB/DFU* collapse exactly, and it is the only
+one of the two that can be tested and fixed without a soldering iron. A bus-side fault explains *CAN* — and item 3
+says the mux was demonstrably not in the way when the PA11/PA12 image ran. Item 4 is the only one that could go
+either way, which is why the three-state resistance test is the deciding experiment.
+
+
 ---
 
 ## 8. Q7 — public reports
@@ -384,7 +404,34 @@ route from GitHub issue #3. Report back with: lsusb/Device-Manager tree (is the 
 and the three CANH/CANL readings from the Q6(a) test.
 ```
 
-**Safety notes for this procedure**
+**Variant B — force CAN mode with no reflash (10 kΩ PA2 → GND instead of 3.3 V)**
+
+This is the mirror experiment. It is worth 10 minutes because it answers "is the firmware actually driving PA2?"
+with a hard yes/no, and it is the only jumper variant that could ever *enable* CAN without flashing anything.
+Use it **only if you do not need DFU right now** — with SEL pinned low, the USB path is off and you cannot
+reflash until the resistor is removed.
+
+```
+B1  Power OFF. Resistor 10 kΩ between PA2 and a GND point (SWD GND pin preferred).
+B2  Power up on 24 V only, NO USB-C attached (U6 needs to stay in its default CAN state, §1.3).
+B3  Measure SEL: you want ~0 V. It will be ~0 V whether or not the resistor is fitted,
+    because the CAN firmware already drives PA2 low - that is the point.
+B4  Watch the CAN bus from the host:  canbus_query.py -i can0 -f ~/klipper/klippy/extras/  (or
+    the usual  ~/klippy-env/bin/python ~/klipper/scripts/canbus_query.py can0 ).
+B5  Three outcomes, three meanings:
+      - A UUID appears (!)  -> CAN hardware was fine all along, and PA2 was NOT being driven low by the
+                                 image on the board. Reflash a correct PA11/PA12 +`!PA2` build.
+      - Nothing changes       -> PA2 was already low; the fault is downstream (transceiver / bus / termination
+                                 / cable). This is the expected result and it *closes* the mux theory for CAN.
+      - Bus errors/timeouts   -> something is jamming the pair; run the Q6(a) resistance test next.
+B6  Power OFF, remove the resistor. Never leave a pulldown fitted: it makes DFU unreachable.
+```
+
+Why a pulldown is still **not** the recommended CAN fix: it duplicates what `CONFIG_INITIAL_PINS="!PA2"` already
+does, it cannot repair a disconnected bus or a dead transceiver, and it locks you out of DFU. Its value is purely
+diagnostic (B5, first two outcomes).
+
+**Safety notes for this procedure** (both variants)
 
 * Everything on the PA2 net is 3.3 V logic; a 10 kΩ pull-up to 3.3 V cannot damage any pin on the board, even if
   clipped onto the wrong 3.3 V-logic pin. The only hazards are (i) clipping onto `VIN`/24 V or `USB5V`/5 V, and
