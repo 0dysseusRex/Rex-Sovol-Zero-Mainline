@@ -331,3 +331,30 @@ the Sovol-original pinout and "wrong for this board"). Both were built so nothin
 Flashing the wrong pair is non-destructive — the node just stays silent, identical to the current
 `Total 0 uuids found` symptom. The separate open `CANH`/`CANL` termination-trace defect (UCAN
 bridge on order) would also block enumeration even with the correct image.
+
+---
+
+# IMPLEMENTATION_REPORT — addendum 2026-11-28: Klipper update-manager repair on the CB1
+
+**Agent:** Coding (deepseek-v4.1-flash)
+**Trigger:** user-directed ops task, task board `#01a22505-9ef1-7a10-b941-681059c2e17f` (no requirement ids).
+
+## Summary
+
+The Mainsail update manager could not update Klipper because `~/klipper` contained one zero-byte
+ref file (`refs/remotes/origin/work-cartesian-20261125`) left by an interrupted fetch, which made
+`git fetch origin --prune --progress` abort with `cannot lock ref ... reference broken`. The ref was
+moved aside, the fetch and a fast-forward to `origin/master` were run, and Moonraker revalidated the
+repo: `is_valid: true`, `commits_behind_count: 0`, `git_messages: []`.
+
+Klipper went `c9559fa0` (v0.14.0) → `e6c3e65f` (v0.14.0-7). All 7 commits are host-side
+(chelper/webhooks/docs/scripts); no `klippy/mcu.py` or MCU protocol change, so the existing MCU
+firmwares remain compatible. No MCU was flashed, no repo re-cloned, no push.
+
+Restarting klipper exposes a **pre-existing** config error, unrelated to the update:
+`Option 'serial' in section 'mcu extruder_mcu' must be specified` — `printer.cfg` lines 34-35 have
+both `canbus_uuid` and `serial` commented out. The same error appears 20× on 2026-11-26, 76× on
+2026-11-27 and 52× today. `printer.cfg` was left untouched per the task constraints; restoring the
+toolhead section is an operator decision (and the H36 is currently absent from both CAN and USB).
+
+Details, evidence and the decision list: `.ai/handoffs/011-coding-orchestrator.md`.
