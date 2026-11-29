@@ -1,5 +1,11 @@
 # H36 Combo V2 — all-in-one image (Katapult bootloader + Klipper), 8 KiB bootloader offset
 
+> **REFERENCE ONLY — DO NOT FLASH (2026-11-28).**
+> Operator decision `D-20261128b` (`.ai/DECISIONS.md`) abandons the CAN path: the leftover working
+> H36 stays **USB-only**, the other units are dead. So this image is **not** to be written to any
+> board, and the PB8/PB9 vs PA11/PA12 question below is withdrawn. Kept as a build recipe in case a
+> CAN toolhead is ever wanted again on replacement hardware.
+
 One `.bin` (or `.hex`) that contains **both** firmwares, in the order the MCU expects them, so a
 single SWD write with an ST-Link v2 puts a working toolhead MCU on the board — no DFU step, no
 CAN-bootloader step, no "flash Klipper through Katapult" round trip.

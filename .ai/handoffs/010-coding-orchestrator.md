@@ -1,5 +1,19 @@
 # HANDOFF 010 — Unified Katapult+Klipper H36 image built and verified. One pin question before flashing.
 
+> **SUPERSEDED 2026-11-28 by operator decision `D-20261128b` (see `.ai/DECISIONS.md`).**
+> The CAN path is ABANDONED: H36 unit 1 is unrecoverable (stuck on CAN firmware, USB chip dead,
+> no ST-Link), unit 2 is dead, and the one remaining working H36 stays **USB-only** by operator
+> choice. Therefore:
+> - The PB8/PB9 vs PA11/PA12 question in §"The one question" is **moot and withdrawn**. Do not
+>   answer it and do not act on §"Suggested next steps" items 1 and 2.
+> - **Do not flash either unified image.** They stay in
+>   `firmware/h36-combo-v2/unified-katapult/` as reference only (useful if a CAN build is ever
+>   wanted again, e.g. on replacement hardware).
+> - The UCAN bridge / termination-trace work is cancelled; no bridge is needed.
+> - Toolhead MCU transport is settled: **USB serial** (Klipper `serial:` by-id), not `canbus_uuid`.
+>
+> Everything below is kept for the record of how the image was built and verified.
+
 **From:** Coding (deepseek-v4.1-flash)
 **To:** Orchestrator
 **Task board:** none — direct user request (no handoff, no requirement id). Not part of the
