@@ -358,3 +358,39 @@ both `canbus_uuid` and `serial` commented out. The same error appears 20× on 20
 toolhead section is an operator decision (and the H36 is currently absent from both CAN and USB).
 
 Details, evidence and the decision list: `.ai/handoffs/011-coding-orchestrator.md`.
+
+---
+
+# IMPLEMENTATION_REPORT — addendum 2026-11-28: static IP 192.168.11.250 on the CB1
+
+**Agent:** Coding (deepseek-v4.1-flash)
+**Trigger:** user-directed ops task, task board `#01a22520-51d3-7722-9a44-225d724b3c0f` (no requirement ids).
+
+## Summary
+
+`wlan0` on the CB1 (netplan -> systemd-networkd, `/etc/netplan/armbian.yaml`) now carries a permanent
+`192.168.11.250/24`, default route via `192.168.11.1` metric 600, DNS `192.168.11.1`. WiFi
+credentials, `macaddress`, `dhcp6` and `eth0` were preserved verbatim; nothing under
+`~/printer_data`, `~/klipper` or `~/katapult` was touched. `netplan generate` validated the file
+before it was applied.
+
+Rollback profile `/var/backups/armbian.yaml.orig-20261128` and the static variant
+`/var/backups/armbian.yaml.static-192.168.11.250` are kept on the printer, plus a boot-time guard
+(`static-ip-guard.timer`, `OnBootSec=180`) that restores DHCP if the static address is ever missing
+at boot.
+
+Reboot-verified: 44 s after `systemctl reboot` the printer answered on `192.168.11.250`, gateway and
+DNS worked, `klipper`/`moonraker` were `active`, Mainsail returned HTTP 200 both locally and from a
+separate LAN host, and Klipper remained in its pre-existing `mcu extruder_mcu` halt (handoff 011) —
+nothing new broke.
+
+## Incident found on the way
+
+The first apply appeared to lock the printer out for several minutes at a time. Real cause: **two
+`wpa_supplicant` instances fighting over `wlan0`** — networkd's netplan-spawned instance plus the
+system `wpa_supplicant.service` (D-Bus, no networks configured). `sudo systemctl disable --now
+wpa_supplicant.service` left a single supplicant and stabilised the link; revert with
+`sudo systemctl enable --now wpa_supplicant.service`. A second confusion source was the Windows test
+host roaming between `192.168.11.0/24` and a `192.168.1.0/24` network.
+
+Details, commands and residual risks: `.ai/handoffs/012-coding-orchestrator.md`.
