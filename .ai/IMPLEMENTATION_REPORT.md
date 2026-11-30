@@ -518,3 +518,33 @@ must trace that wire (candidates PB10/PB11) before `[load_cell]` can be enabled.
 `sovol_eddy.cfg` still claims PB10/PB11 for a probe that is not on this toolhead and must be
 retired before Cartographer/Plimsoll; the duplicate filament-sensor section silently overrides
 `pause_on_runout`; the V2 wiki reports the `HE0` top silk `+`/`−` swapped.
+
+### 01a22aa2 addendum — Plimsoll MOSI answered: PA13
+
+Operator answer (verbatim): **"The correct MOSI pin is PA13."** The `[load_cell plimsoll]` block
+went from a commented placeholder to **active** in `~/printer_data/config/printer.cfg`
+(lines 469–477; backup `printer.cfg.bak-20261129-214940` taken first; new sha256
+`0434d5156734b3e98e37b7cd1feb95753789234950973a8d11c1fd3092645ee2`):
+
+```
+[load_cell plimsoll]
+sensor_type: ads1220
+cs_pin: extruder_mcu:PA14
+data_ready_pin: extruder_mcu:PA1
+spi_software_sclk_pin: extruder_mcu:PB7
+spi_software_mosi_pin: extruder_mcu:PA13
+spi_software_miso_pin: extruder_mcu:PA15
+gain: 128
+sample_rate: 660
+```
+
+QA re-run: **61 pins claimed overall, 24 on `extruder_mcu`, 0 duplicates, 0 invalid G431CB pads,
+0 malformed values**; `PA13` appears exactly once (the load cell — `[tmc2209 extruder] diag_pin`
+stayed commented); 56 sections parse; only the pre-existing duplicate
+`[filament_switch_sensor filament_sensor]` remains; `[probe_eddy_current eddy]` still active
+(`sovol_eddy.cfg` untouched). No restart, no flash, nothing energized.
+
+Consequences recorded: PA13 = `Driver_DIAG`/`SWDIO` and PA14 = `SWCLK`, so SWD debugging needs the
+load cell disabled; `[load_cell]` is a sensor, not a probe — `[load_cell_probe]` (exclusive with
+`[probe]`/`[probe_eddy_current]`) is the next step and needs `sovol_eddy.cfg` retired first.
+Question for the human: **none**.

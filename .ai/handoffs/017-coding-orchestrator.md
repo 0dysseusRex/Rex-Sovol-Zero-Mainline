@@ -5,7 +5,9 @@ config build + final pin-conflict QA.
 **State:** implemented, statically validated, committed locally (**not pushed**), **no flashing,
 no Klipper restart, nothing energized** (the toolhead MCU has no `serial:`, so klippy still
 cannot start — unchanged from before).
-**Question for the human: one** (§6). Everything else is delivered.
+**Question for the human: none.** The single open question from the first version of this
+handoff (§6, Plimsoll MOSI) was answered by the operator — *"The correct MOSI pin is PA13"* — and
+the `[load_cell plimsoll]` block is now **active** in the live config with that pin.
 
 ---
 
@@ -53,11 +55,11 @@ is a V1 document and should be re-issued as V2 before it is used again.
 | item | value |
 |---|---|
 | file | `~/printer_data/config/printer.cfg` |
-| backup (config dir) | `printer.cfg.bak-20261129-213912` (13 981 B, sha256 `4f4b2dac…6d14f2f8`) |
+| backup (config dir) | `printer.cfg.bak-20261129-213912` (13 981 B, sha256 `4f4b2dac…6d14f2f8`); `printer.cfg.bak-20261129-214940` = state after the H36 rewrite, before the Plimsoll block was enabled |
 | backup (root) | `/var/backups/printer.cfg.pre-h36v2-20261129-213912` (same sha256) |
-| new file | sha256 `96090506…867a3b536e` |
-| diff | 117 added / 40 removed lines — archived at `hardware/h36-printer-cfg.diff` in the repo and `/var/backups/h36-qa/h36diff.txt` on the CB1 |
-| scripts | `/var/backups/h36-qa/{h36cfg_edit.py,pin_matrix.py,cfg_check.py,matrix_before.txt,matrix_after.txt}` |
+| new file | sha256 `0434d5156734b3e98e37b7cd1feb95753789234950973a8d11c1fd3092645ee2` (after the `[load_cell plimsoll]` activation; was `96090506…` right after the H36 rewrite) |
+| diff | 117 added / 40 removed lines — archived at `hardware/h36-printer-cfg.diff` in the repo and `/var/backups/h36-qa/h36diff.txt` on the CB1 (that diff predates the Plimsoll activation; the activation is the 17-line `[load_cell plimsoll]` block at `printer.cfg:469-477`) |
+| scripts | `/var/backups/h36-qa/{h36cfg_edit.py,pin_matrix.py,cfg_check.py,plimsoll_enable.py,matrix_before.txt,matrix_after.txt}` |
 
 Sections rewritten / added (nothing else in the file was touched):
 
@@ -75,7 +77,7 @@ Sections rewritten / added (nothing else in the file was touched):
 | `[temperature_sensor toolhead_mcu_temp]` | `temperature_mcu` on `extruder_mcu` |
 | `[temperature_sensor driver_temp]` | `Generic 3950` on `PA0`, `pullup_resistor: 4700` |
 | Cartographer V4 | **commented placeholder** `[mcu cartographer]` + `[probe]` (serial unknown; one probe at a time — `[probe_eddy_current eddy]` still active) |
-| Plimsoll ADS1220 | **commented placeholder** `[load_cell]` (`ads1220`), see §6 |
+| Plimsoll ADS1220 | **active** `[load_cell plimsoll]` (`sensor_type: ads1220`), `printer.cfg:469-477`: cs `PA14`, drdy `PA1`, sclk `PB7`, **mosi `PA13`** (operator-confirmed), miso `PA15`, `gain: 128`, `sample_rate: 660` — see §6 |
 
 **Declared out-of-scope consequential edit (one line, other file):**
 `shaketune.cfg` `[resonance_tester] accel_chip: lis2dw` → `accel_chip: adxl345`. Without it the
@@ -100,26 +102,31 @@ virtual and `SAVE_CONFIG`).
 PB12–PB15 `[lis2dw]` = FAN0/HE0/FAN3/FAN0_TACH, PA7 part-cooling = ADXL MOSI,
 PA10 X endstop = IO.3/RGB0, PB10/PB11 eddy software I2C).
 
-**After the edit:** 56 pins across 2 MCUs, **0 invalid pin names, 0 malformed values**, and on
-`extruder_mcu` **19 pins with zero duplicates**:
+**After the edit (final, with `[load_cell plimsoll]` active):** 61 pins across 2 MCUs,
+**0 invalid pin names, 0 malformed values, 0 problems**, 4 duplicate reports (all benign, see
+below), and on `extruder_mcu` **24 pins with zero duplicates**:
 
 ```
 PA0  [temperature_sensor driver_temp] sensor_pin        PB0  [multi_pin part_cooling_pins] pins
-PA3  [extruder] sensor_pin (TE0)                        PB2  [multi_pin part_cooling_pins] pins
-PA4  [adxl345] cs_pin                                   PB3  [stepper_x] endstop_pin (IO.0)
-PA5  [adxl345] spi_software_sclk_pin                    PB5  [neopixel toolhead_leds] pin (IO.2)
-PA6  [adxl345] spi_software_miso_pin                    PB6  [tmc2209 extruder] uart_pin
+PA1  [load_cell plimsoll] data_ready_pin (P2/P3)        PB2  [multi_pin part_cooling_pins] pins
+PA3  [extruder] sensor_pin (TE0)                        PB3  [stepper_x] endstop_pin (IO.0)
+PA4  [adxl345] cs_pin                                   PB5  [neopixel toolhead_leds] pin (IO.2)
+PA5  [adxl345] spi_software_sclk_pin                    PB6  [tmc2209 extruder] uart_pin
+PA6  [adxl345] spi_software_miso_pin                    PB7  [load_cell plimsoll] spi_software_sclk_pin (P2/P3)
 PA7  [adxl345] spi_software_mosi_pin                    PB9  [extruder] step_pin
-PB12 [heater_fan hotend_fan] pin (FAN0)                 PC14 [extruder] enable_pin
-PB13 [extruder] heater_pin (HE0)                        PC15 [extruder] dir_pin
-PB14 [heater_fan hotend_fan] tachometer_pin
-PB10 sovol_eddy.cfg [probe_eddy_current eddy] i2c_software_scl_pin   <- reserved/dead, see §5
-PB11 sovol_eddy.cfg [probe_eddy_current eddy] i2c_software_sda_pin   <- reserved/dead, see §5
+PA13 [load_cell plimsoll] spi_software_mosi_pin (P2/P3) PC14 [extruder] enable_pin
+PA14 [load_cell plimsoll] cs_pin (P2/P3)                PC15 [extruder] dir_pin
+PA15 [load_cell plimsoll] spi_software_miso_pin (P2/P3)
+PB12 [heater_fan hotend_fan] pin (FAN0)                 PB13 [extruder] heater_pin (HE0)
+PB14 [heater_fan hotend_fan] tachometer_pin             PB10/ PB11 sovol_eddy.cfg software I2C <- reserved/dead, see §5
 ```
 
-Free on the toolhead MCU: PA1, PA2 (CAN/USB mux), PA8 (FAN3_TACH), PA9 (IO.4), PA10 (IO.3),
-PA11/PA12 (USB), PA13 (DIAG + expansion), PA14/PA15 (expansion), PB1 (FAN1_TACH), PB4 (IO.1),
-PB7 (expansion), PB8, PB15 (FAN3), PC13.
+`PA13` appears **exactly once** — the `[tmc2209 extruder] diag_pin` stayed commented, so the
+`Driver_DIAG`/`SWDIO` pad is owned by the load cell's MOSI alone (consequence in §5 and §6).
+
+Free on the toolhead MCU: PA2 (CAN/USB mux), PA8 (FAN3_TACH), PA9 (IO.4), PA10 (IO.3),
+PA11/PA12 (USB), PB1 (FAN1_TACH), PB4 (IO.1), PB8, PB15 (FAN3), PC13. (PA1/PB7/PA13/PA14/PA15 are
+now consumed by the Plimsoll; PA13+PA14 are the SWD pair.)
 
 Main MCU: unchanged by this task. The 4 "duplicate" reports are all benign and pre-existing:
 `mcu:PB2` = the **duplicated** `[filament_switch_sensor filament_sensor]` section (same pin, same
@@ -128,16 +135,19 @@ SCLK/MISO/MOSI (legal: shared bus, separate CS on PE0/PD4). Its CAN transport
 (`[mcu] canbus_uuid`), X/Y/Z steppers, bed, chamber sensor, exhaust/aux fans, display on
 PC4–PC11 and the `Screen_Colour` neopixel on `EXP1_6` are untouched.
 
-Static hygiene (`cfg_check.py`): 55 sections parse with `configparser(strict=False)`; all 11
-expected toolhead sections present; `[lis2dw]` and `[thermistor my_thermistor_e]` gone; no pin
-value contains a stray space (the vendor template's `H36_combo: PB13` trap does not recur);
-`[mcu extruder_mcu]` has neither `serial` nor `canbus_uuid` active.
+Static hygiene (`cfg_check.py`, re-run after the Plimsoll activation): 56 sections parse with
+`configparser(strict=False)`; all 11 expected toolhead sections present; `[lis2dw]` and
+`[thermistor my_thermistor_e]` gone; no pin value contains a stray space (the vendor template's
+`H36_combo: PB13` trap does not recur); `[mcu extruder_mcu]` has neither `serial` nor
+`canbus_uuid` active; `[probe_eddy_current eddy]` still present (expected — retiring it is not
+this task).
 
 **Could NOT be runtime-validated** (toolhead MCU absent, klippy cannot start): MCU link,
 pull-up/tach/MOSFET electrical reality, endstop polarity on the wire, `axes_map` orientation,
 `rotation_distance`/`gear_ratio` (needs a 100 mm extrude calibration), PID (`PID_CALIBRATE`),
 `pressure_advance`, WS2812 `chain_count`/`color_order`, `heater_fan` thresholds, `driver_temp`
-plausibility, and both placeholders. Full list: audit doc §7.
+plausibility, the **load cell** (no reading, no tare, PA13/MOSI unconfirmed on the wire), and the
+Cartographer placeholder. Full list: audit doc §7.
 
 **Real-Klipper confirmation of the new file** (checked after the edit): `klipper` is `active`
 (`NRestarts=0`), Moonraker is connected, and `klippy.log` ends with exactly one config error —
@@ -160,11 +170,13 @@ covered only by the static checks above.
 
 ## 5. Findings that need a decision later (not blockers)
 
-1. **`sovol_eddy.cfg` is dead weight and occupies the Plimsoll's pins.** It still runs
-   `[probe_eddy_current eddy]` on `extruder_mcu` software I2C **PB10/PB11** — there is no eddy
-   probe on this toolhead, and Cartographer V4 (the replacement) needs that section retired
-   (Klipper allows one probe). It lives in an include file, so I did not touch it. **Owner:
-   whoever takes the Cartographer task.**
+1. **`sovol_eddy.cfg` is dead weight.** It still runs `[probe_eddy_current eddy]` on
+   `extruder_mcu` software I2C **PB10/PB11** — there is no eddy probe on this toolhead. Under the
+   corrected Plimsoll map those are *not* the load cell's pins (the cell is on
+   PA13/PA14/PA15/PB7/PA1), so the block is now pure dead weight. It still has to be retired
+   before any other probe exists: `[probe_eddy_current]` cannot coexist with `[probe]`
+   (Cartographer) or `[load_cell_probe]` (Plimsoll-as-probe). It lives in an include file, so I did
+   not touch it. **Owner: whoever takes the Cartographer/load-cell-probe task.**
 2. **`[filament_switch_sensor filament_sensor]` is declared twice** in `printer.cfg` (lines 246
    and 403, both main-MCU `PB2`). Not fatal — `configparser(strict=False)` merges the two blocks
    and the later keys win — but it silently overrides `pause_on_runout`. Out of scope here; worth
@@ -174,22 +186,42 @@ covered only by the static checks above.
 4. The vendor V2 wiki notes the **`+`/`−` silk on top of `HE0` is swapped** (bottom silk is
    correct) — check heater polarity against the bottom silk before the first heat.
 
-## 6. The one question
+## 6. The question — ANSWERED
 
-> **Plimsoll Mini ADS1220 — which expansion pin carries MOSI?**
-> The upstream Plimsoll docs give, for "H36 V2": `cs PA14`, `data_ready PA1`,
-> `spi_software_sclk PA7`… precisely: `cs PA14, drdy PA1, sclk PB7, mosi PB13, miso PA15`.
-> But on the H36 **V2**, **PB13 is the `HE0` heater MOSFET gate** (V2 wiki + schematic +
-> template + one-key test all agree), and the 2×6 expansion header only carries
-> PA13/PA14/PA15/PB7/PA1/PB10/PB11. Driving PB13 with SPI clocks would toggle the heater gate —
-> so that line cannot be right for this board.
->
-> **Ask the operator to trace the Plimsoll's MOSI/SDI wire into the H36 expansion header** (which
-> of the seven signal positions, or which socket name), or to confirm a rework/jumper. The only
-> free candidates are **PB10** and **PB11** (P2/P3; both currently claimed by the dead
-> `sovol_eddy.cfg`).
->
-> Until answered, `[load_cell plimsoll]` ships **commented out** with the pin left as `???`.
+> **Asked (first version of this handoff): Plimsoll Mini ADS1220 — which expansion pin carries
+> MOSI?** The upstream Plimsoll docs give, for "H36 V2": `cs PA14, drdy PA1, sclk PB7,
+> mosi PB13, miso PA15`. But on the H36 **V2** PB13 is the **`HE0` heater MOSFET gate** (V2 wiki
+> + schematic + template + one-key test all agree) and the 2×6 expansion header carries only
+> PA13/PA14/PA15/PB7/PA1/PB10/PB11 — so driving PB13 with SPI clocks would toggle the heater gate.
+
+**Operator answer, 2026-11-29, verbatim: "The correct MOSI pin is PA13."**
+
+Applied. The live block is:
+
+```
+[load_cell plimsoll]
+sensor_type: ads1220
+cs_pin: extruder_mcu:PA14
+data_ready_pin: extruder_mcu:PA1
+spi_software_sclk_pin: extruder_mcu:PB7
+spi_software_mosi_pin: extruder_mcu:PA13
+spi_software_miso_pin: extruder_mcu:PA15
+gain: 128
+sample_rate: 660
+```
+
+Two consequences the operator should know:
+
+* **PA13 is `Driver_DIAG` and `SWDIO`.** `diag_pin` stays commented (no collision, verified by the
+  matrix), but the load cell's MOSI now owns the pad: **SWD debugging of the G431 requires the
+  `[load_cell]` section disabled**, and if a later task enables `diag_pin:` that will be a real
+  conflict. PA14 (`cs`) is `SWCLK`.
+* **`[load_cell]` does not probe by itself.** Probing from a load cell is `[load_cell_probe]`
+  (`klippy/extras/load_cell_probe.py`), which is exclusive with `[probe]`/`[probe_eddy_current]`.
+  It was not added (this task builds a sensor, not a probe, and `sovol_eddy.cfg` still provides the
+  eddy probe). That is the natural next task — see §9.
+
+No question is outstanding.
 
 ## 7. Rollback
 
@@ -215,10 +247,18 @@ toolhead MCU.)
   name, but the physical split (two blowers on FAN1+FAN2 as one, heatsink fan on FAN0) means the
   M106 mapping changes meaning from today's single-blower setup — verify with `M106 S128`.
 * Nothing here has been exercised on hardware; the first real test is bring-up 01a229a5.
+* The `[load_cell plimsoll]` pin set is the **only** part of this config that came from a human
+  statement rather than a published table (operator: MOSI = PA13). Everything else is
+  vendor-documented; this one line is verified only by the operator's wiring. If the cell returns
+  nothing at bring-up, re-check PA13 first (`LOAD_CELL_DIAGNOSTIC`).
 
 ## 9. Next
 
-1. Operator answers §6 → the `[load_cell]` block can be enabled (plus `sovol_eddy.cfg` retired).
-2. 01a229a5 (USB bring-up) — when `/dev/serial/by-id` shows the G431, uncomment one `serial:`
-   line, restart klippy, then work through audit doc §7 in that order.
-3. Cartographer V4 + probe swap (after 1/2), then a normal `G28`/`QUERY_ENDSTOPS` polarity check.
+1. 01a229a5 (USB bring-up) — when `/dev/serial/by-id` shows the G431, uncomment one `serial:`
+   line, restart klippy, then work through audit doc §7 in that order. The load cell can be tared
+   and calibrated (`CALIBRATE_LOAD_CELL`) as soon as the MCU links.
+2. Load-cell **probe** (new task): retire `sovol_eddy.cfg`, then add `[load_cell_probe]` (exact
+   section name; exclusive with `[probe]`/eddy) and remove `[probe]`'s `pin:`/`z_offset` duties from
+   it. Until then the Plimsoll is a sensor only.
+3. Cartographer V4 + probe swap (after 2, or instead of 2 — one probe at a time), then a normal
+   `G28`/`QUERY_ENDSTOPS` polarity check.
