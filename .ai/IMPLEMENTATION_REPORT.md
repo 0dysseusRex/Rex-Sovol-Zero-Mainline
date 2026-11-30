@@ -471,3 +471,50 @@ settings touched.
 Details, evidence, rollback, IPv6 lifeline and residual risk: `.ai/handoffs/016-coding-orchestrator.md`.
 
 
+
+---
+
+## Addendum — 2026-11-29 — task 01a22aa2 / handoff 017: H36 Combo V2 toolhead pin audit + config build
+
+**Verdict that changed the plan:** `hardware/h36-operator-refs/H36 Pin Definitions.txt` is the
+**H36 Combo V1 (STM32G0B1T3, 64-pin)** pinout, not V2. It lists `IO.1 PC7`, `FAN0_TACH PC6`,
+`CAN_RX PD0`, `CAN_TX PD1` — pads that do not exist on the 48-pin **STM32G431CB** that this board
+actually carries (DFU on 2026-11-28 said STM32G431; FYSETC README/wiki agree; the V2 schematic
+revision log says "V2.0: Change MCU to G431CxT3, Remap pin"). The file is line-for-line the wiki's
+V1 table. FYSETC's V2 template is *also* mixed: V2 pins with a stale V1 `# IO.0: PA15 …` comment
+block — almost certainly where the definitions file came from. Authority used: V2 schematic + V2
+wiki table > V2 template + V2 one-key-test config (mutually consistent) > the V1 definitions file.
+
+Operator decisions survive, pin numbers move: `IO.2` = **PB5** (was PA8), `IO.0` = **PB3** (was
+PA15), `FAN1`+`FAN2` = **PB2+PB0** (was PB15+PB13), `FAN0` = **PB12**/tach **PB14**, `HE0` =
+**PB13**, `TE0` = **PA3**, TMC: step **PB9** / dir **PC15** / enable **PC14** / uart **PB6** /
+diag **PA13**, ADXL345 = **PA4/PA5/PA7/PA6**.
+
+Shipped on the CB1 (`~/printer_data/config/printer.cfg`, backup `printer.cfg.bak-20261129-213912`
+= `/var/backups/printer.cfg.pre-h36v2-20261129-213912`, sha256 `4f4b2dac…`; new sha256
+`96090506…`; 117+/40- lines, archived as `hardware/h36-printer-cfg.diff`): rewritten `[extruder]`
+(Sherpa V3: `gear_ratio: 50:8`, `rotation_distance: 22.99` ⇒ 870 steps/mm, PID **placeholder**,
+`k2p_thermistor`, `pullup_resistor: 2200`, `max_temp: 360`), `[tmc2209 extruder]` (`run_current:
+0.7`, `sense_resistor: 0.110`, `uart_address` dropped), `[adxl345]` replacing `[lis2dw]`,
+`[multi_pin part_cooling_pins]` (PB2+PB0) feeding the existing `part_cooling_fan` object name so
+the eight macro references keep working, `[heater_fan hotend_fan]`, `[neopixel toolhead_leds]`
+(PB5, chain 3, GRB), `[temperature_sensor toolhead_mcu_temp]`, `[temperature_sensor driver_temp]`
+(PA0) and `[stepper_x] endstop_pin: ^extruder_mcu:PB3` (IO.0, 2-wire NO switch, pull-up, no
+inversion). Cartographer V4 and the Plimsoll ADS1220 ship as **commented placeholders**.
+`[mcu extruder_mcu]` keeps its name and its `serial:`/`canbus_uuid:` stay commented.
+One declared out-of-scope one-liner: `shaketune.cfg` `accel_chip: lis2dw` → `adxl345`.
+
+QA (static, both MCUs, 15 cfg files, include-tree walk + `[board_pins]` alias resolution):
+before — 51 pins, every one of the 14 toolhead claims wrong for a V2 board (including
+`enable = PA11 = USB_DM` and `uart = PA12 = USB_DP`); after — **56 pins, 19 on `extruder_mcu`,
+0 duplicates, 0 invalid G431CB pads, 0 malformed values**; 55 sections parse; main MCU's only
+"duplicates" are the pre-existing duplicated `[filament_switch_sensor filament_sensor]` section
+and the two TMC5160s sharing software-SPI lines (legal). No Klipper restart, no flashing, nothing
+energized — klippy still cannot start without the toolhead MCU (unchanged).
+
+Open: **one question** — the Plimsoll docs put ADS1220 MOSI on **PB13**, which is the `HE0` heater
+gate on V2; the expansion header only carries PA13/PA14/PA15/PB7/PA1/PB10/PB11, so the operator
+must trace that wire (candidates PB10/PB11) before `[load_cell]` can be enabled. Also flagged:
+`sovol_eddy.cfg` still claims PB10/PB11 for a probe that is not on this toolhead and must be
+retired before Cartographer/Plimsoll; the duplicate filament-sensor section silently overrides
+`pause_on_runout`; the V2 wiki reports the `HE0` top silk `+`/`−` swapped.

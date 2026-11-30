@@ -1,0 +1,221 @@
+--- printer.cfg.bak-20261129-213912	2026-11-29 21:39:12.398744665 -0700
++++ printer.cfg	2026-11-29 21:40:37.295489607 -0700
+@@ -34,6 +34,9 @@
+ #canbus_uuid: #6122dd58c7b9 #orig c3fae49bb209
+ #serial: /dev/serial/by-id/usb-Klipper_stm32g431xx_240030000C50475531373820-if00
+ 
++# FYSETC H36 Combo V2 (STM32G431CBT3). USB-C only; CAN path abandoned
++# (D-20261128b). PA2 is the CAN/USB mux select, V2 auto-switches on cable.
++# serial: stays commented until 01a229a5 identifies the by-id path.
+ [board_pins]
+ aliases:
+     # EXP1 header
+@@ -54,17 +57,14 @@
+ #  Accelerometer (Toolhead)
+ # -------------------------
+ 
+-[lis2dw]
+-cs_pin: extruder_mcu:PB12
+-spi_software_sclk_pin: extruder_mcu:PB13
+-spi_software_mosi_pin: extruder_mcu:PB15
+-spi_software_miso_pin: extruder_mcu:PB14
+-axes_map: -x,-z,-y
+-
+-# -------------------------
+-#  Printer Kinematics
+-# -------------------------
+-
++[adxl345]
++# H36 Combo V2 onboard ADXL345 (SPI1). Replaces the old [lis2dw] (PB12-PB15 =
++# FAN0/HE0/FAN3/FAN0_TACH on this board).
++cs_pin: extruder_mcu:PA4
++spi_software_sclk_pin: extruder_mcu:PA5
++spi_software_mosi_pin: extruder_mcu:PA7
++spi_software_miso_pin: extruder_mcu:PA6
++axes_map: -y,z,-x   # vendor template value; verify after bring-up
+ [printer]
+ kinematics: corexy
+ max_velocity: 1200
+@@ -107,7 +107,7 @@
+ rotation_distance: 40
+ microsteps: 64
+ full_steps_per_rotation: 200
+-endstop_pin: ^extruder_mcu:PA10
++endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+ position_min: -10
+ position_endstop: -10
+ position_max: 155
+@@ -187,7 +187,7 @@
+ #  Extruder
+ # -------------------------
+ 
+-[thermistor my_thermistor_e]
++[thermistor k2p_thermistor]
+ temperature1: 25
+ resistance1: 260000
+ temperature2: 220
+@@ -196,42 +196,45 @@
+ resistance3: 98
+ 
+ [extruder]
+-step_pin: extruder_mcu:PA8
+-dir_pin: extruder_mcu:PA9
+-enable_pin: !extruder_mcu:PA11
+-rotation_distance: 6.5
+-microsteps: 32
++# CNC Sherpa V3 (8-tooth Moons CSE14HRA1L410A-02) on the H36 V2 onboard TMC2209
++step_pin: extruder_mcu:PB9
++dir_pin: extruder_mcu:PC15
++enable_pin: !extruder_mcu:PC14
++# 6.25:1 (50:8) 8-tooth drive gear. rotation_distance derived from FYSETC's
++# E870 @16 microsteps: 200 * 16 * 6.25 / 870 = 22.99 -> 870.0 steps/mm.
++# MUST be re-calibrated (extrude 100 mm, measure, scale).
++gear_ratio: 50:8
++rotation_distance: 22.99
++microsteps: 16
+ full_steps_per_rotation: 200
+ nozzle_diameter: 0.400
+ filament_diameter: 1.75
+ max_extrude_only_distance: 150
+ max_extrude_cross_section: 60
+-heater_pin: extruder_mcu:PB7
+-sensor_type: my_thermistor_e
+-pullup_resistor: 11500
+-sensor_pin: extruder_mcu:PA5
++# Creality K2 hotend on HE0 (PB13) / TE0 (PA3, 2.2 k pull-up)
++heater_pin: extruder_mcu:PB13
++sensor_type: k2p_thermistor
++sensor_pin: extruder_mcu:PA3
++pullup_resistor: 2200
+ min_temp: 0
+-max_temp: 390
++max_temp: 360
+ max_power: 1.0
+ min_extrude_temp: 150
+-#control: pid
+-#pid_kp: 18.874
+-#pid_ki: 1.023
+-#pid_kd: 87.054
++# PID PLACEHOLDER - vendor values, NOT this hotend.
++# Run: PID_CALIBRATE HEATER=extruder TARGET=220   then SAVE_CONFIG
++control: pid
++pid_kp: 26.213
++pid_ki: 1.304
++pid_kd: 131.721
+ pressure_advance: 0.025
+ pressure_advance_smooth_time: 0.025
+-
+ [tmc2209 extruder]
+-uart_pin: extruder_mcu:PA12
++uart_pin: extruder_mcu:PB6
+ interpolate: false
+-run_current: 1.0
+-sense_resistor: 0.150
+-uart_address: 3
+-driver_TBL: 1
+-driver_TOFF: 4
+-driver_HSTRT: 7
+-driver_HEND: 5
+-
++run_current: 0.7
++sense_resistor: 0.110
++stealthchop_threshold: 0
++#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+ [verify_heater extruder]      
+ max_error: 120                
+ check_gain_time:20           
+@@ -284,11 +287,14 @@
+ #  Fans
+ # -------------------------
+ 
++# FAN1 + FAN2 driven as one: two 4010 24 V blowers, 2-wire, no tach
++[multi_pin part_cooling_pins]
++pins: extruder_mcu:PB2, extruder_mcu:PB0
++
+ [fan_generic part_cooling_fan]
+-pin: extruder_mcu:PA7
++pin: multi_pin:part_cooling_pins
+ max_power: 1.0
+ cycle_time: 0.015
+-
+ [fan_generic rear_auxiliary_fan] # rear auxiliary fan (chamber)
+ pin: PE11
+ max_power: 1.0
+@@ -396,6 +402,77 @@
+ pause_on_runout: False
+ switch_pin: PB2
+ 
++# -------------------------
++#  H36 Combo V2 toolhead extras
++# -------------------------
++
++# FAN0: 2510 24 V 3-wire hotend heatsink fan, tach on FAN0_TACH
++[heater_fan hotend_fan]
++pin: extruder_mcu:PB12
++tachometer_pin: extruder_mcu:PB14
++heater: extruder
++heater_temp: 50.0
++fan_speed: 0.7
++kick_start_time: 0.5
++max_power: 1.0
++
++# IO.2 = PB5: 3x WS2812B modules, one LED each, daisy-chained (GRB)
++[neopixel toolhead_leds]
++pin: extruder_mcu:PB5
++chain_count: 3
++color_order: GRB
++initial_RED: 0.0
++initial_GREEN: 0.0
++initial_BLUE: 0.0
++
++# Toolhead MCU temperature
++[temperature_sensor toolhead_mcu_temp]
++sensor_type: temperature_mcu
++sensor_mcu: extruder_mcu
++min_temp: 0
++max_temp: 150
++
++# TMC2209 heatsink thermistor (PA0, 4.7 k pull-up)
++[temperature_sensor driver_temp]
++sensor_type: Generic 3950
++sensor_pin: extruder_mcu:PA0
++pullup_resistor: 4700
++min_temp: 0
++max_temp: 150
++
++# -------------------------
++#  INERT PLACEHOLDERS (bring-up 01a229a5)
++# -------------------------
++
++# Cartographer V4 on the internal USB2 header = a second USB MCU.
++# Requires (a) its by-id serial and (b) retiring [probe_eddy_current eddy] in
++# sovol_eddy.cfg - Klipper allows only one probe. Enable by uncommenting.
++#[mcu cartographer]
++#serial: /dev/serial/by-id/usb-Cartographer_<TODO>-if00
++#
++#[probe]
++#pin: cartographer:PA3
++#x_offset: 0
++#y_offset: 0
++#z_offset: 0
++#samples: 3
++#speed: 5
++
++# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
++# BLOCKED: upstream documents MOSI on PB13, but PB13 is the HE0 heater gate on
++# the H36 V2 (wiki/schematic/template/one-key test). Free candidates: PB10/PB11.
++# Also needs sovol_eddy.cfg retired (PB10/PB11 are its software I2C today).
++#[load_cell plimsoll]
++#sensor_type: ads1220
++#cs_pin: extruder_mcu:PA14
++#data_ready_pin: extruder_mcu:PA1
++#spi_software_sclk_pin: extruder_mcu:PB7
++#spi_software_miso_pin: extruder_mcu:PA15
++#spi_software_mosi_pin: extruder_mcu:???   # see note above
++#spi_speed: 256000
++#gain: 128
++#sample_rate: 660
++
+ #*# <---------------------- SAVE_CONFIG ---------------------->
+ #*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.
+ #*#
