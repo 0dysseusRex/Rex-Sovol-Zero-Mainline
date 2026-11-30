@@ -1,0 +1,43 @@
+IO.0 - PA15
+IO.1 - PC7
+IO.2 - PA8
+IO.3RGB0 - PA10
+IO.4RGB1 - PB1
+# IO.0 - IO.5 with level conversion (pull-up), it can be used as 5V24V level input and output!
+
+
+FAN0 - PA9
+FAN0_TACH - PC6
+FAN1 - PB15
+FAN1_TACH - PB14
+FAN2 - PB13
+FAN3 - PA5
+FAN3_TACH - PB0
+
+Heat - PA7
+Thermistor (2.2k pull up) - PA6
+
+Extruder motor pins:
+Driver_EN - PB7
+Driver_DIR - PB8
+Driver_STEP - PB9
+Driver_UART - PC14
+Driver_DIAG - PC15
+
+ADXL345
+spi_bus - spi2
+adxl345_cs_pin - PB12
+adxl345_spi_software_sclk_pin - PB10
+adxl345_spi_software_mosi_pin - PB11
+adxl345_spi_software_miso_pin - PB2
+
+CAN_RX - PD0
+CAN_TX - PD1
+
+5V_Monitor - PA0
+24V_MOnitor - PA4
+Thermistor next to TMC2209 (4.7k pull up)  - PA3
+
+CAN USB switch - PA2
+# logic Low = COM to A PORT  CANBUS
+# Logic High = COM to B PORT  USB

@@ -1,0 +1,26 @@
+CNC Sherpa V3 Extruder
+Moons 8 tooth Extruder Motor CSE14HRA1L410A-02
+
+Creality K2 + Hotend and thermistor plugged into HEO and TEO
+
+Gcode for the thermistor:
+
+[thermistor k2p_thermistor]
+temperature1:25
+resistance1:260000
+temperature2:220
+resistance2:738
+temperature3:350
+resistance3:98
+
+Cartographer V4 connected to USB via USB2 header
+
+Addressable WS2812B RGB LEDS (Three led modules wired together: Right, Center, left) plugged in to IO.2 (I need to be able to change colors of individual leds)
+
+2x 4010 24v Berserker Vindr 2 wire Blower Fans for part cooling, plugged into Fan1 and Fan2 (These need to work together as one. I don't need to individually control one or the other, I would prefer to be able to control both with a single control.)
+
+1x 2510 24v Berserker Vindr 3 wire Axial fan for hotend heatsink, plugged into Fan0
+
+1x 2 wire Microswitch for X endstop plugged into IO.0+1
+
+Plimsoll Mini ADS 1220 pluged into P2, P3
