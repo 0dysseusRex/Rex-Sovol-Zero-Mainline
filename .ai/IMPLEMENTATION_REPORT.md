@@ -435,3 +435,39 @@ wiring. Not a regression of this fix (a DHCP fallback would still have been visi
 Details, evidence, rollback and the one open question (accept `.1.250` as final vs. restore the `.11`
 island): `.ai/handoffs/015-coding-orchestrator.md`.
 
+---
+
+# IMPLEMENTATION_REPORT — addendum 2026-11-29: .11↔.1 flap fixed (BSSID pin + guard v2.2), Ethernet migration blocked
+
+**Agent:** Coding (deepseek-v4.1-flash)
+**Trigger:** task board `#01a22a9f-ff30-7f62-a60d-171554aabd13` (D-20261129g: operator accepted `.1.250`, printer
+to move to Ethernet).
+
+## Summary
+
+The flap was a boot-time AP-selection/rewrite problem, not a supplicant roam loop: `/etc/netplan/armbian.yaml`
+had been rewritten to the repeater's SSID (`wlan0: Trying to associate with 02:16:78:24:b7:d4 (SSID='CIA TRUCK')`),
+giving island DHCP `.11.18`; 180 s later guard v2 restored the static "FBI VAN" template, which restarted the link
+onto the real AP and produced `.250` — the operator's `.11.18 → .250` jump. Contributing defect: guard v2.1
+returned early on "address already up" *before* comparing the template, so a foreign netplan survived until the
+next boot.
+
+Shipped: **BSSID pin** `bssid: "14:21:03:35:e0:b0"` in `/var/lib/static-ip-guard/static.yaml` (confirmed in
+`/run/netplan/wpa-wlan0.conf` as `bssid=14:21:03:35:e0:b0`; the DHCP fallback template stays unpinned on purpose)
+and **guard v2.2** (`template-first`, plus `IFACE=` parameter for the future Ethernet switch; sha256
+`4d6d8d40…d5853`). Reboot-verified: `.250` reachable after **23.5 s**, **zero** associations to the repeater,
+one `wpa_supplicant`, guard timer logging "already up" without touching netplan, Mainsail 200.
+
+Blocking discovery for the Ethernet migration: the CB1's wired port is **`end0`** (dwmac-sun8i), while the netplan
+stanza is `ethernets: eth0:` — a nonexistent device, so the wired port is never configured and **plugging a cable
+does nothing**. `end0` is `NO-CARRIER` (no cable) so the migration was deferred as instructed; the exact 5-step
+plan is in `.ai/handoffs/016-coding-orchestrator.md` §3.
+
+Cross-reachability: bench Ethernet `.1.131` is on the **same** ALLO router as the FBI VAN AP; PC→printer
+(ICMP/22/80/7125, HTTP 200) and printer→PC (`.131:445`) both work, printer→router + WAN works; a client on the
+repeater island (`192.168.11.x`) cannot reach `.1.250` (timeout) — which is the operator's symptom. No router
+settings touched.
+
+Details, evidence, rollback, IPv6 lifeline and residual risk: `.ai/handoffs/016-coding-orchestrator.md`.
+
+
