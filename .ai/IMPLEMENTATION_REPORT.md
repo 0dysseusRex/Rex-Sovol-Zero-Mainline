@@ -394,3 +394,44 @@ wpa_supplicant.service` left a single supplicant and stabilised the link; revert
 host roaming between `192.168.11.0/24` and a `192.168.1.0/24` network.
 
 Details, commands and residual risks: `.ai/handoffs/012-coding-orchestrator.md`.
+
+---
+
+# IMPLEMENTATION_REPORT — addendum 2026-11-29: static .250 revert forensics, guard v2, re-pin to 192.168.1.250
+
+**Agent:** Coding (deepseek-v4.1-flash)
+**Trigger:** task board `#01a229bb-2bb0-7f00-8500-e77ab2f7df21` (no requirement ids; operator-side network fix).
+
+## Summary
+
+The `.250 → DHCP` revert was the boot guard's own doing, not a netplan/dongle race: guard **v1** copied
+the DHCP profile over the static profile and applied it whenever the static address was missing — a
+one-way revert that permanently lost the static config and re-connected wlan0 on every boot. It fired at
+`16:35:12` with `192.168.11.250 missing on wlan0 -> reverting netplan to DHCP`.
+
+Beneath that sat an address-level error in the setup: `192.168.11.0/24` / gateway `192.168.11.1` is the
+**Wi-Fi repeater's NAT island**, not the printer LAN. The real "FBI VAN" AP (`14:21:03:35:e0:b0`) serves
+`192.168.1.0/24`, gateway `192.168.1.1`, with a working WAN (`https://api.ipify.org` → 200 from the CB1).
+With the repeater reset, `.11` addresses are unroutable by construction, so the guard fired every boot.
+
+Shipped: guard **v2** (non-destructive; retries static `TRIES×SLEEP` = 6×20 s; on failure swaps in the DHCP
+template for anti-lockout but always keeps the static template for the next boot; empty `STATIC_IP` = total
+no-op) plus a re-pin of the static profile to `192.168.1.250/24`, gateway `192.168.1.1`, DNS
+`192.168.1.1, 1.1.1.1` (host octet and WiFi/`macaddress`/`dhcp6`/`eth0` settings unchanged). Templates live
+in `/var/lib/static-ip-guard/{static,dhcp}.yaml`, config in `/etc/static-ip-guard.conf` (600), v1 script
+kept at `/var/backups/static-ip-guard.sh.v1-20261129`.
+
+Reboot-verified **twice**: SSH on `192.168.1.250` after 45.7 s and 51.6 s, correct SSID/BSSID, one
+`wpa_supplicant`, guard timer logging `192.168.1.250 already up on wlan0`. Mainsail `GET /` → 200; Moonraker
+still reports the pre-existing `mcu extruder_mcu` halt (no `serial:` yet).
+
+USB probe (report only): `/dev/serial/by-id/` does not exist, no `0483:*` device in `lsusb` — nothing to
+bring up, `01a229a5` stays blocked.
+
+After the two verifications the CB1 dropped off the `192.168.1.0/24` LAN (no ARP entry, MAC absent from a
+full sweep, nothing on `.186`/`.250`); leading hypothesis is that the printer was powered off for the H36
+wiring. Not a regression of this fix (a DHCP fallback would still have been visible on the sweep).
+
+Details, evidence, rollback and the one open question (accept `.1.250` as final vs. restore the `.11`
+island): `.ai/handoffs/015-coding-orchestrator.md`.
+
