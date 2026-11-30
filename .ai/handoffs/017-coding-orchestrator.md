@@ -139,6 +139,15 @@ pull-up/tach/MOSFET electrical reality, endstop polarity on the wire, `axes_map`
 `pressure_advance`, WS2812 `chain_count`/`color_order`, `heater_fan` thresholds, `driver_temp`
 plausibility, and both placeholders. Full list: audit doc §7.
 
+**Real-Klipper confirmation of the new file** (checked after the edit): `klipper` is `active`
+(`NRestarts=0`), Moonraker is connected, and `klippy.log` ends with exactly one config error —
+`configparser.Error: Option 'serial' in section 'mcu extruder_mcu' must be specified`. So the
+edited file is accepted by klippy up to `[mcu extruder_mcu]` and the halt is the expected
+commented-`serial:` blocker, not a regression and not a syntax defect. Caveat: Klipper loads
+sections in file order and aborts at that section, so the toolhead sections *after* it
+(`[extruder]`, `[adxl345]`, fans, neopixel, sensors) were **not** exercised by klippy — they are
+covered only by the static checks above.
+
 ## 4. Extruder numbers (device 1) — derivation
 
 * Motor: Moons `CSE14HR…` = 1.8° ⇒ `full_steps_per_rotation: 200`.

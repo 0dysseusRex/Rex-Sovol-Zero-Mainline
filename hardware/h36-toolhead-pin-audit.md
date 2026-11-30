@@ -186,7 +186,9 @@ Nothing here has been executed on hardware. Every line below is static only:
 
 1. MCU connectivity — `[mcu extruder_mcu]` has **no `serial:`** (blocked on 01a229a5), so Klipper
    will not start; the config was validated by parsing and by the pin-usage matrix, not by
-   `klippy`.
+   `klippy`. (Real klippy *did* load the file and stopped at exactly one error —
+   `Option 'serial' in section 'mcu extruder_mcu' must be specified` — but because sections are
+   loaded in file order, everything declared after that section was never exercised.)
 2. Pin *electrical* reality — pull-ups, tach levels, MOSFET polarity.
 3. `[adxl345]` `axes_map` orientation (needs a real resonance measurement).
 4. Extruder `rotation_distance`/`gear_ratio` (needs a 100 mm extrude-and-measure calibration) and
