@@ -258,6 +258,20 @@ class WaitTest(unittest.TestCase):
         self.assertLess(reactor.now, 240.0)
         self.assertTrue(any("read as the chamber now" in m for m in gcmd.responses))
 
+    def test_the_end_line_reports_where_a_cooling_nozzle_is_heading(self):
+        # Zero2, 2026-12-03: qualified on a 40.1 C destination with the nozzle
+        # still at 47.8 C, the wait ended "chamber 47.8C by the nozzle".
+        ctl, reactor, unused_fan, unused = controller(decay(60.0, 40.0, 200.0))
+        gcmd = FakeGcmd(MINIMUM=33.0)
+        ctl.cmd_CHAMBER_PREHEAT_WAIT(gcmd)
+        estimate = ctl.proxy_gate.by_asymptote
+        nozzle = decay(60.0, 40.0, 200.0)(reactor.now)
+        self.assertGreater(nozzle, estimate + 1.0)
+        self.assertEqual(
+            gcmd.responses[-1],
+            "M191: chamber %.1fC by the nozzle's cooling, nozzle %.1fC, rear sensor 44.0C"
+            % (estimate, nozzle))
+
     def test_a_nozzle_heading_below_the_minimum_is_not_qualified_early(self):
         samples = [(i * 5.0, decay(60.0, 25.0, 200.0)(i * 5.0)) for i in range(40)]
         estimate, reason = MODULE.cooling_asymptote(samples, 0.10, 30.0, 1800.0, 60.0)

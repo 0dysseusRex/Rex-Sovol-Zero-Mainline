@@ -310,11 +310,12 @@ by more the longer it runs. With the `chamber_preheat.py` extra and
 the hotend thermistor instead. The hotend is off, the nozzle parks
 mid-chamber at `park_z` (15 mm, in `_CH_SETTINGS`), homing first if needed,
 and the part fan stirs, then goes back to its speed after the wait. The
-heat-break fan stays off: it needs the hotend at 46°C to run, and a heated
-nozzle can't read the air. The nozzle counts as the chamber once its own
-trend has flattened, or once a cooling nozzle is clearly heading above the
-minimum. If neither happens in 15 minutes the wait goes ahead on the
-nozzle's reading. `M191 R` keeps the rear-sensor wait.
+heat-break fan stays off: it runs only while the hotend has a target or reads
+above its `heater_temp` (45°C), and a heated nozzle can't read the air. The
+nozzle counts as the chamber once its own trend has flattened, or once a
+cooling nozzle is clearly heading above the minimum. If neither happens in 15
+minutes the wait goes ahead on the nozzle's reading. `M191 R` keeps the
+rear-sensor wait.
 
 ```bash
 ./scripts/install-chamber-preheat.sh ~/klipper

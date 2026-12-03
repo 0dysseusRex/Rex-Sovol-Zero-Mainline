@@ -495,10 +495,17 @@ class ChamberPreheat:
                            else "about %.0f min to go" % max(eta, 1.0),
                            self._rear(eventtime)))
                     next_report = eventtime + self.report_seconds
+            estimate = gate.by_asymptote
+            if estimate is not None and estimate < nozzle_temp:
+                # Qualified on where it is heading: the nozzle is still above
+                # the air, so its own reading is not the chamber.
+                reading = "chamber %.1fC by the nozzle's cooling, nozzle %.1fC" % (
+                    estimate, nozzle_temp)
+            else:
+                reading = "chamber %.1fC by the nozzle" % nozzle_temp
             gcmd.respond_info(
-                "%s chamber %.1fC by the nozzle%s%s"
-                % (TAG, nozzle_temp, self._rear(eventtime),
-                   ", unqualified" if gate.forced else ""))
+                "%s %s%s%s" % (TAG, reading, self._rear(eventtime),
+                               ", unqualified" if gate.forced else ""))
         finally:
             # Any return, error or shutdown puts the stir fan back.
             fan.set_speed(previous_speed)
