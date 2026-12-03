@@ -82,70 +82,6 @@ def eta_minutes(temperature, target, rate, minimum_rate):
     return (target - temperature) / rate
 
 
-def _line(points):
-    """Ordinary least squares through (x, y) pairs."""
-    n = len(points)
-    if n < 3:
-        return None, None
-    mean_x = sum(x for x, unused in points) / n
-    mean_y = sum(y for unused, y in points) / n
-    sxx = sum((x - mean_x) ** 2 for x, unused in points)
-    if sxx <= 0.0:
-        return None, None
-    sxy = sum((x - mean_x) * (y - mean_y) for x, y in points)
-    gradient = sxy / sxx
-    return gradient, mean_y - gradient * mean_x
-
-
-def cooling_asymptote(samples, min_decay, tau_min, tau_max, drop_max,
-                      min_span=60.0, min_samples=12):
-    """Where a cooling nozzle is heading, from Newton's law of cooling.
-
-    dT/dt = -(T - T_inf)/tau, so regressing each sub-block's rate against its
-    mean temperature gives a line whose intercept and gradient yield
-    T_inf = -b/m. The nozzle asymptotes to chamber air, so T_inf is a chamber
-    estimate available long before the nozzle gets there.
-
-    Only a nozzle that is clearly shedding heat is admitted. On a cold start
-    the nozzle rises with the chamber, noise supplies a spurious curvature and
-    -b/m explodes: replayed without this guard, four recorded cold starts
-    overshot the true settling point by +62 to +125 C.
-
-    Returns (temperature, reason). A None temperature means "do not use".
-    """
-    if len(samples) < min_samples:
-        return None, "too few samples"
-    if samples[-1][0] - samples[0][0] < min_span:
-        return None, "span too short"
-    slope, stderr = least_squares_slope(samples)
-    if slope is None:
-        return None, "no fit"
-    if slope + 2.0 * (stderr or 0.0) >= -min_decay:
-        return None, "not clearly cooling"
-    blocks = []
-    size = max(3, len(samples) // 4)
-    for start in range(0, len(samples) - size + 1, size):
-        chunk = samples[start:start + size]
-        rate, unused = least_squares_slope(chunk)
-        if rate is None:
-            continue
-        mean_temp = sum(v for unused_t, v in chunk) / len(chunk)
-        blocks.append((mean_temp, rate))
-    if len(blocks) < 3:
-        return None, "too few blocks"
-    gradient, intercept = _line(blocks)
-    if gradient is None or gradient >= 0.0:
-        return None, "no decay curvature"
-    tau = -60.0 / gradient
-    if not tau_min <= tau <= tau_max:
-        return None, "time constant %.0fs implausible" % tau
-    estimate = -intercept / gradient
-    now = samples[-1][1]
-    if estimate >= now or estimate < now - drop_max:
-        return None, "asymptote not below the nozzle"
-    return estimate, "ok"
-
-
 def usable_history(temperatures, targets, interval, now, span_seconds):
     """Trailing (eventtime, temperature) pairs the nozzle can be judged on.
 
@@ -227,7 +163,6 @@ class ProxyGate:
         self.state = self.COOLING
         self.forced = False
         self.by_settling = False
-        self.by_asymptote = None
 
     def update(self, slope, elapsed_seconds, stderr=None, temperature=None,
                minimum=None, confidence=2.0):
@@ -260,13 +195,6 @@ class ProxyGate:
             self.valid = True
             self.state = self.VALID
         return self.valid
-
-    def qualify_by_asymptote(self, estimate):
-        """Accept a still-cooling nozzle whose destination is already warm."""
-        self.valid = True
-        self.state = self.VALID
-        self.by_asymptote = estimate
-        return True
 
     def force(self):
         """Give up waiting and proceed unqualified, recording that we did."""
@@ -305,20 +233,6 @@ class ChamberPreheat:
         self.slope_confidence = config.getfloat(
             "slope_confidence", 2.0, minval=0.0)
         self.minimum_rate = config.getfloat("minimum_rate", 0.02, above=0.0)
-        # A still-cooling nozzle qualifies when its Newton-cooling destination
-        # clears MINIMUM by this margin. Zero turns it off.
-        self.asymptote_margin = config.getfloat(
-            "asymptote_margin", 2.0, minval=0.0)
-        self.asymptote_min_decay = config.getfloat(
-            "asymptote_min_decay", 0.10, above=0.0)
-        self.asymptote_tau_min = config.getfloat(
-            "asymptote_tau_min", 30.0, above=0.0)
-        self.asymptote_tau_max = config.getfloat(
-            "asymptote_tau_max", 1800.0, above=0.0)
-        self.asymptote_drop_max = config.getfloat(
-            "asymptote_drop_max", 60.0, above=0.0)
-        self.asymptote_min_span = config.getfloat(
-            "asymptote_min_span", 60.0, above=0.0)
         # Seed the slope window from Moonraker's temperature store. Zero turns
         # it off; any failure only costs the first two minutes of the wait.
         self.history_seconds = config.getfloat(
@@ -441,21 +355,6 @@ class ChamberPreheat:
                             self.slope_stderr, nozzle_temp, minimum,
                             self.slope_confidence)
                 previous = eventtime
-                if not gate.valid and self.asymptote_margin > 0.0:
-                    estimate, unused_reason = cooling_asymptote(
-                        window.samples, self.asymptote_min_decay,
-                        self.asymptote_tau_min, self.asymptote_tau_max,
-                        self.asymptote_drop_max, self.asymptote_min_span)
-                    if (estimate is not None
-                            and estimate >= minimum + self.asymptote_margin):
-                        # Still cooling, but heading somewhere warm enough:
-                        # take the destination as the chamber and stop
-                        # waiting out the descent.
-                        gate.qualify_by_asymptote(estimate)
-                        gcmd.respond_info(
-                            "%s nozzle is heading for %.1fC, above the %.1fC "
-                            "needed, so it is read as the chamber now"
-                            % (TAG, estimate, minimum + self.asymptote_margin))
                 if not gate.valid and eventtime >= deadline:
                     gate.force()
                     gcmd.respond_info(
@@ -495,17 +394,10 @@ class ChamberPreheat:
                            else "about %.0f min to go" % max(eta, 1.0),
                            self._rear(eventtime)))
                     next_report = eventtime + self.report_seconds
-            estimate = gate.by_asymptote
-            if estimate is not None and estimate < nozzle_temp:
-                # Qualified on where it is heading: the nozzle is still above
-                # the air, so its own reading is not the chamber.
-                reading = "chamber %.1fC by the nozzle's cooling, nozzle %.1fC" % (
-                    estimate, nozzle_temp)
-            else:
-                reading = "chamber %.1fC by the nozzle" % nozzle_temp
             gcmd.respond_info(
-                "%s %s%s%s" % (TAG, reading, self._rear(eventtime),
-                               ", unqualified" if gate.forced else ""))
+                "%s chamber %.1fC by the nozzle%s%s"
+                % (TAG, nozzle_temp, self._rear(eventtime),
+                   ", unqualified" if gate.forced else ""))
         finally:
             # Any return, error or shutdown puts the stir fan back.
             fan.set_speed(previous_speed)
@@ -519,7 +411,6 @@ class ChamberPreheat:
             "slope_stderr": self.slope_stderr,
             "proxy_validity": None if gate is None else gate.state,
             "forced": False if gate is None else gate.forced,
-            "asymptote": None if gate is None else gate.by_asymptote,
         }
 
 

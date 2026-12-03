@@ -182,25 +182,6 @@ class HelperTest(unittest.TestCase):
         self.assertAlmostEqual(slope, 0.24, delta=0.01)
         self.assertLessEqual(window.span_seconds(), 120.0)
 
-    def test_asymptote_refuses_a_rising_nozzle(self):
-        # Cold starts: noise supplies spurious curvature, and an ungated fit
-        # overshot the true settling point by +62 to +125 C.
-        rise = [(i * 5.0, 25.0 + 0.3 * (i * 5.0) / 60.0
-                 + (0.05, -0.04, 0.03, -0.06, 0.02)[i % 5]) for i in range(40)]
-        self.assertEqual(MODULE.cooling_asymptote(rise, 0.10, 30.0, 1800.0, 60.0),
-                         (None, "not clearly cooling"))
-
-    def test_asymptote_recovers_the_destination_of_a_real_decay(self):
-        samples = [(i * 5.0, decay(60.0, 40.0, 200.0)(i * 5.0)) for i in range(40)]
-        estimate, reason = MODULE.cooling_asymptote(samples, 0.10, 30.0, 1800.0, 60.0)
-        self.assertEqual(reason, "ok")
-        self.assertAlmostEqual(estimate, 40.0, delta=1.0)
-
-    def test_asymptote_refuses_near_linear_cooling(self):
-        linear = [(i * 5.0, 60.0 - 0.02 * (i * 5.0)) for i in range(40)]
-        estimate, unused_reason = MODULE.cooling_asymptote(linear, 0.10, 30.0, 600.0, 60.0)
-        self.assertIsNone(estimate)
-
     def test_history_stops_at_the_last_commanded_nozzle_target(self):
         # 60 s heating, then 120 s cooling after M104 S0: only the tail counts.
         temps = [200.0] * 60 + [180.0 - i for i in range(120)]
@@ -245,38 +226,37 @@ class WaitTest(unittest.TestCase):
         gate = ctl.proxy_gate
         self.assertGreater(reactor.now, 90.0)
         self.assertTrue(gate.cooling_seen)
-        self.assertTrue(gate.by_settling or gate.by_asymptote is not None)
+        self.assertTrue(gate.by_settling)
         self.assertFalse(gate.forced)
 
-    def test_a_warm_printer_is_not_charged_for_the_descent(self):
-        # 60 C nozzle heading for 40 C air, 33 C minimum: the chamber is
-        # already warm enough, so the wait ends long before the nozzle settles.
-        ctl, reactor, unused_fan, unused = controller(decay(60.0, 40.0, 200.0))
+    def test_a_warm_chamber_waits_for_the_nozzle_to_reach_its_air(self):
+        # A 60 C nozzle cooling toward 40 C air with a 33 C minimum. The wait
+        # ends only once the nozzle has nearly arrived: projecting where it is
+        # heading read up to 9 C high on real Zero cooldowns, so there is no
+        # early finish on a still-falling nozzle.
+        curve = decay(60.0, 40.0, 60.0)
+        ctl, reactor, unused_fan, unused = controller(curve)
         gcmd = FakeGcmd(MINIMUM=33.0)
         ctl.cmd_CHAMBER_PREHEAT_WAIT(gcmd)
-        self.assertGreaterEqual(ctl.proxy_gate.by_asymptote, 35.0)
-        self.assertLess(reactor.now, 240.0)
-        self.assertTrue(any("read as the chamber now" in m for m in gcmd.responses))
+        self.assertFalse(ctl.proxy_gate.forced)
+        self.assertLess(curve(reactor.now) - 40.0, 0.5)
+        self.assertRegex(gcmd.responses[-1], r"^M191: chamber 40\.\dC by the nozzle, rear sensor 44\.0C$")
 
-    def test_the_end_line_reports_where_a_cooling_nozzle_is_heading(self):
-        # Zero2, 2026-12-03: qualified on a 40.1 C destination with the nozzle
-        # still at 47.8 C, the wait ended "chamber 47.8C by the nozzle".
-        ctl, reactor, unused_fan, unused = controller(decay(60.0, 40.0, 200.0))
-        gcmd = FakeGcmd(MINIMUM=33.0)
+    def test_a_falling_nozzle_above_the_minimum_is_not_read_as_the_chamber(self):
+        # Zero2, 2026-12-03: after a heat pulse the nozzle fell through the
+        # 35 C minimum at 3 C/min while the air was still near 30. The wait
+        # must ride the descent out and finish on the way back up.
+        def nozzle(s):
+            return 30.0 + 0.5 * s / 60.0 + 30.0 * math.exp(-s / 80.0)
+
+        ctl, reactor, unused_fan, unused = controller(nozzle)
+        gcmd = FakeGcmd(MINIMUM=35.0)
         ctl.cmd_CHAMBER_PREHEAT_WAIT(gcmd)
-        estimate = ctl.proxy_gate.by_asymptote
-        nozzle = decay(60.0, 40.0, 200.0)(reactor.now)
-        self.assertGreater(nozzle, estimate + 1.0)
-        self.assertEqual(
-            gcmd.responses[-1],
-            "M191: chamber %.1fC by the nozzle's cooling, nozzle %.1fC, rear sensor 44.0C"
-            % (estimate, nozzle))
-
-    def test_a_nozzle_heading_below_the_minimum_is_not_qualified_early(self):
-        samples = [(i * 5.0, decay(60.0, 25.0, 200.0)(i * 5.0)) for i in range(40)]
-        estimate, reason = MODULE.cooling_asymptote(samples, 0.10, 30.0, 1800.0, 60.0)
-        self.assertEqual(reason, "ok")
-        self.assertLess(estimate, 33.0 + 2.0)
+        lowest = min(range(0, 3600, 5), key=nozzle)
+        self.assertGreater(nozzle(0) - 35.0, 20.0)
+        self.assertGreater(reactor.now, lowest)
+        self.assertGreaterEqual(nozzle(reactor.now), 35.0)
+        self.assertFalse(ctl.proxy_gate.forced)
 
     def test_qualification_gives_up_rather_than_hanging_the_print(self):
         ctl, reactor, unused_fan, unused = controller(
