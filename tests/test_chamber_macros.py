@@ -314,11 +314,16 @@ class ChamberLoopTest(unittest.TestCase):
         self.assertEqual(printer.status["fan_generic part_cooling_fan"]["speed"], 0.0)
 
     def test_m191_boost0_turns_the_bed_boost_off(self):
-        printer = Printer(preheat=True)
-        printer.command("M140 S100")
-        printer.command("M191 S45 TOL5 BOOST0")
-        self.assertEqual(printer.waits[-1]["params"], {
-            "MINIMUM": "40.0", "BED_TARGET": "100.0", "BOOST": "0"})
+        # M191 parses the traditional way, so BOOST=0 arrives as "=0", and
+        # BOOST=1 as "=1"; both spellings have to mean what they say.
+        for line, boost in (("M191 S45 TOL5 BOOST0", "0"), ("M191 S45 TOL5 BOOST=0", "0"),
+                            ("M191 S45 TOL5 BOOST=1", "1"), ("M191 S45 TOL5 BOOST1", "1")):
+            with self.subTest(line=line):
+                printer = Printer(preheat=True)
+                printer.command("M140 S100")
+                printer.command(line)
+                self.assertEqual(printer.waits[-1]["params"], {
+                    "MINIMUM": "40.0", "BED_TARGET": "100.0", "BOOST": boost})
 
     def test_m191_boosts_only_a_bed_that_already_had_a_target(self):
         # M141 heats a cold bed itself, after M191 has rendered: the extra

@@ -482,15 +482,14 @@ class BedBoostTest(unittest.TestCase):
                 self.assertEqual(max(t for unused_when, t in bed.commands), ceiling)
                 self.assertEqual(bed.target, target)
 
-    def test_a_bed_target_above_the_safe_maximum_is_refused_before_anything_runs(self):
-        ctl, unused_reactor, bed, gcmd = bed_wait(BED_TARGET=121.0)
-        fan = ctl.printer.lookup_object("fan_generic part_cooling_fan").fan
-        with self.assertRaisesRegex(RuntimeError, r"BED_TARGET 121\.0 is above the 120\.0C"):
-            ctl.cmd_CHAMBER_PREHEAT_WAIT(gcmd)
-        self.assertEqual((fan.commands, bed.commands), ([], []))
-        # Without a boost the bed target is not the extra's business.
-        unused_ctl, reactor, bed, unused_gcmd = run(BED_TARGET=121.0, BOOST=0)
-        self.assertEqual((bed.commands, reactor.now), ([], 840.0))
+    def test_a_bed_with_no_headroom_waits_without_a_boost(self):
+        # A print on a 121 C bed is above the 120 C ceiling. The wait goes on
+        # without touching the bed rather than stopping the print at M191.
+        for args in ({"BED_TARGET": 121.0}, {"BED_TARGET": 120.0}, {"BED_TARGET": 121.0, "BOOST": 0}):
+            with self.subTest(**args):
+                unused_ctl, reactor, bed, gcmd = run(**args)
+                self.assertEqual((bed.commands, reactor.now), ([], 840.0))
+                self.assertRegex(gcmd.responses[-1], r"by the nozzle")
 
     def test_without_learned_values_the_bed_is_held_until_the_minimum(self):
         unused_ctl, unused_reactor, bed, unused_gcmd = run()

@@ -548,14 +548,10 @@ class ChamberPreheat:
         if boost and bed_target > 0.0:
             bed = self.heaters.lookup_heater("heater_bed")
             safe = min(self.max_bed_temp, bed.max_temp - self.max_temp_margin)
-            if bed_target > safe:
-                raise gcmd.error(
-                    "chamber_preheat: BED_TARGET %.1f is above the %.1fC the "
-                    "bed may be boosted to (max_bed_temp, or the heater's "
-                    "max_temp less max_temp_margin); BOOST=0 skips the boost"
-                    % (bed_target, safe))
-            ceiling = quantize_target(
-                min(bed_target + self.max_bed_boost, safe))
+            # A bed already at or above the ceiling has no room to boost. That
+            # costs this wait the boost, never the print.
+            ceiling = max(bed_target, quantize_target(
+                min(bed_target + self.max_bed_boost, safe)))
         boosting = ceiling > bed_target
         previous_speed = fan.get_status(start_time).get("speed", 0.0)
         gate = self.proxy_gate = ProxyGate(self.ready_slope, self.settle_dwell)
