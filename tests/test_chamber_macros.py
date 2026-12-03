@@ -80,7 +80,9 @@ class Printer:
         cmd, _, rest = line.partition(" ")
         cmd = cmd.upper()
         if re.fullmatch(r"[GM]\d+", cmd):
-            params = {word[0].upper(): word[1:] for word in rest.split()}
+            # Klipper's own split (gcode.py args_r): TOL2 is TOL=2.
+            parts = re.split(r"([A-Z_]+|[A-Z*])", line.upper())
+            params = {parts[i]: parts[i + 1].strip() for i in range(1, len(parts), 2)}
         else:
             params = {key.upper(): value.strip('"')
                       for key, value in re.findall(r'(\w+)=("[^"]*"|\S+)', rest)}
@@ -303,12 +305,28 @@ class ChamberLoopTest(unittest.TestCase):
         printer.command("M140 S100")
         printer.command("M191 S45")
         wait = printer.waits[-1]
-        self.assertEqual((wait["command"], wait["params"]), ("CHAMBER_PREHEAT_WAIT", {"MINIMUM": "35.0"}))
+        self.assertEqual((wait["command"], wait["params"]), ("CHAMBER_PREHEAT_WAIT", {
+            "MINIMUM": "35.0", "BED_TARGET": "100.0", "BOOST": "1"}))
         # Hotend off and the exhaust stopped for the wait; the extra runs the stir.
         self.assertEqual((wait["hotend"], wait["exhaust"], wait["timer"], wait["part_fan"]), (0.0, 0.0, False, 0.0))
         self.assertNotIn("TEMPERATURE_WAIT", " ".join(printer.log))
         self.assertIn("CHAMBER_TIMER", printer.timers)
         self.assertEqual(printer.status["fan_generic part_cooling_fan"]["speed"], 0.0)
+
+    def test_m191_boost0_turns_the_bed_boost_off(self):
+        printer = Printer(preheat=True)
+        printer.command("M140 S100")
+        printer.command("M191 S45 TOL5 BOOST0")
+        self.assertEqual(printer.waits[-1]["params"], {
+            "MINIMUM": "40.0", "BED_TARGET": "100.0", "BOOST": "0"})
+
+    def test_m191_boosts_only_a_bed_that_already_had_a_target(self):
+        # M141 heats a cold bed itself, after M191 has rendered: the extra
+        # gets BED_TARGET=0 and leaves that bed alone.
+        printer = Printer(preheat=True)
+        printer.command("M191 S45")
+        self.assertEqual(printer.waits[-1]["params"]["BED_TARGET"], "0.0")
+        self.assertGreater(printer.status["heater_bed"]["target"], 0.0)
 
     def test_m191_nozzle_wait_parks_mid_chamber_and_homes_only_when_needed(self):
         printer = Printer(preheat=True)
