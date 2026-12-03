@@ -319,9 +319,10 @@ reading. `M191 R` keeps the rear-sensor wait.
 
 While it waits, the bed runs above its print target to warm the chamber,
 by up to `max_bed_boost` (25°C) and no higher than `max_bed_temp` (120°C),
-so a bed already printing at 120°C or more isn't boosted. The bed goes back to its print target when the nozzle reaches the minimum,
-and `M191` returns only once the bed is within 2°C of that target, since
-`PRINT_START` cleans the nozzle and probes Z next with no `M190` in between.
+so a bed already printing at 120°C or more isn't boosted. The bed goes back
+to its print target when the nozzle reaches the minimum, and `M191` returns
+only once the bed is within 2°C of that target, since `PRINT_START` cleans
+the nozzle and probes Z next with no `M190` in between.
 `M191 S40 BOOST0` leaves the bed alone. With `[save_variables]` the extra
 learns how long the chamber takes and how fast the bed falls once let go,
 and after it has both it lets the bed go early enough to be back on target
