@@ -44,6 +44,7 @@ class Printer:
             "idle_timeout": {"state": "Ready"},
             "toolhead": {"homed_axes": "", "axis_minimum": {"x": 0.0, "y": 0.0},
                          "axis_maximum": {"x": 152.0, "y": 152.0}},
+            "print_stats": {"state": "standby"},
         }
         if heater:
             self.status["heater_generic chamber_heater"] = {"target": 0.0}
@@ -306,7 +307,7 @@ class ChamberLoopTest(unittest.TestCase):
         printer.command("M191 S45")
         wait = printer.waits[-1]
         self.assertEqual((wait["command"], wait["params"]), ("CHAMBER_PREHEAT_WAIT", {
-            "MINIMUM": "35.0", "BED_TARGET": "100.0", "BOOST": "1"}))
+            "MINIMUM": "45.0", "BED_TARGET": "100.0", "BOOST": "1"}))
         # Hotend off and the exhaust stopped for the wait; the extra runs the stir.
         self.assertEqual((wait["hotend"], wait["exhaust"], wait["timer"], wait["part_fan"]), (0.0, 0.0, False, 0.0))
         self.assertNotIn("TEMPERATURE_WAIT", " ".join(printer.log))
@@ -348,14 +349,89 @@ class ChamberLoopTest(unittest.TestCase):
         self.assertEqual(printer.waits[-1]["command"], "TEMPERATURE_WAIT")
         self.assertIn("MAXIMUM", printer.waits[-1]["params"])
 
-    def print_start_chamber_lines(self, rawparams):
-        """PRINT_START reads only its params, so rendering it shows what it sends."""
+    def test_m191_waits_for_the_temperature_it_was_given(self):
+        printer = Printer()
+        printer.saved["ch_wtol"] = 10.0     # saved by every earlier M191
+        printer.command("M191 S45")
+        self.assertEqual(printer.waits[-1]["params"]["MINIMUM"], "45.0")
+        self.assertNotIn("MAXIMUM", printer.waits[-1]["params"])
+
+    def test_m191_tol_is_for_that_call_only(self):
+        printer = Printer()
+        printer.command("M191 S40 TOL2")
+        printer.command("M191 S40")
+        self.assertEqual([w["params"]["MINIMUM"] for w in printer.waits], ["38.0", "40.0"])
+        self.assertNotIn("ch_wtol", printer.saved)
+
+    def test_m191_range_wait_is_one_degree_either_side(self):
+        printer = Printer()
+        printer.command("M191 R40")
+        params = printer.waits[-1]["params"]
+        self.assertEqual((params["MINIMUM"], params["MAXIMUM"]), ("39.0", "41.0"))
+
+    def test_m191_in_a_print_before_print_start_sets_the_target_only(self):
+        # OrcaSlicer's "Activate temperature control" writes M191 S<chamber
+        # temperature> ahead of the start G-code.
+        for preheat in (False, True):
+            with self.subTest(preheat=preheat):
+                printer = Printer(preheat=preheat)
+                printer.status["print_stats"]["state"] = "printing"
+                printer.command("M191 S60")
+                self.assertEqual(printer.waits, [])
+                self.assertFalse([line for line in printer.log if line.startswith(("G28", "G0", "_CH_PARK"))])
+                self.assertEqual(printer.saved["ch_target"], 60.0)
+                self.assertEqual(printer.state["running"], 1)
+                self.assertRegex(printer.messages[-1], r"^M191 60C before PRINT_START")
+
+    def test_m191_in_a_print_after_print_start_waits(self):
+        printer = Printer()
+        printer.status["print_stats"]["state"] = "printing"
+        printer.command("SET_GCODE_VARIABLE MACRO=_CH_PRINT VARIABLE=latched VALUE=1")
+        printer.command("M191 S45")
+        self.assertEqual(printer.waits[-1]["params"]["MINIMUM"], "45.0")
+
+    def test_print_start_latches_before_anything_else(self):
+        lines = self.print_start_lines("BED=100 HOTEND=250 CHAMBER=60 CHAMBER_MIN=45")
+        latch = lines.index("SET_GCODE_VARIABLE MACRO=_CH_PRINT VARIABLE=latched VALUE=1")
+        self.assertLess(latch, lines.index("G28 X Y"))
+        self.assertLess(latch, lines.index("M191 S45.0"))
+
+    def test_print_start_from_the_console_leaves_the_latch_alone(self):
+        lines = self.print_start_lines("BED=100 HOTEND=250 CHAMBER_MIN=45", state="standby")
+        self.assertNotIn("SET_GCODE_VARIABLE MACRO=_CH_PRINT VARIABLE=latched VALUE=1", lines)
+
+    def test_end_and_cancel_clear_the_latch(self):
+        config = configparser.RawConfigParser(strict=False, inline_comment_prefixes=(";", "#"))
+        config.read(CONFIG_DIR / "pause_cancel_macros.cfg", encoding="utf-8")
+        printer = {
+            "configfile": {"settings": {"extruder": {"min_extrude_temp": 170.0}}},
+            "toolhead": {"homed_axes": ""},
+            "gcode_macro _global_var": {"cancel_park": {}},
+            "gcode_macro _SAVE_Z_LATER": {"save_conf": "no"},
+        }
+        env = jinja2.Environment("{%", "%}", "{", "}")
+        for name in ("END_PRINT", "CANCEL_PRINT"):
+            out = env.from_string(config["gcode_macro " + name]["gcode"]).render(
+                printer=printer, params={}, rawparams="",
+                action_respond_info=lambda msg: "", action_raise_error=lambda msg: "",
+                action_emergency_stop=lambda msg="": "",
+                action_call_remote_method=lambda method, **kw: "")
+            lines = [line.strip() for line in out.splitlines()]
+            self.assertIn("SET_GCODE_VARIABLE MACRO=_CH_PRINT VARIABLE=latched VALUE=0", lines, name)
+
+    def print_start_lines(self, rawparams, state="printing"):
+        """PRINT_START reads its params and the print state, so rendering it
+        shows what it sends."""
         config = configparser.RawConfigParser(strict=False, inline_comment_prefixes=(";", "#"))
         config.read(CONFIG_DIR / "Macro.cfg", encoding="utf-8")
         params = {key.upper(): value for key, value in re.findall(r"(\w+)=(\S+)", rawparams)}
         out = jinja2.Environment("{%", "%}", "{", "}").from_string(
-            config["gcode_macro PRINT_START"]["gcode"]).render(params=params, rawparams=rawparams)
-        return [line.strip() for line in out.splitlines() if re.match(r"\s*M1[49]1\b", line)]
+            config["gcode_macro PRINT_START"]["gcode"]).render(
+                printer={"print_stats": {"state": state}}, params=params, rawparams=rawparams)
+        return [line.strip() for line in out.splitlines() if line.strip()]
+
+    def print_start_chamber_lines(self, rawparams):
+        return [line for line in self.print_start_lines(rawparams) if re.match(r"M1[49]1\b", line)]
 
     def test_print_start_chamber_zero_turns_control_off(self):
         self.assertEqual(self.print_start_chamber_lines("BED=60 HOTEND=220 CHAMBER=0"), ["M141 S0"])
@@ -363,9 +439,24 @@ class ChamberLoopTest(unittest.TestCase):
     def test_print_start_without_chamber_leaves_control_alone(self):
         self.assertEqual(self.print_start_chamber_lines("BED=60 HOTEND=220"), [])
 
-    def test_print_start_chamber_target_heats_and_waits(self):
+    def test_print_start_chamber_sets_the_target_without_waiting(self):
         self.assertEqual(self.print_start_chamber_lines("BED=100 HOTEND=250 CHAMBER=40"),
-                         ["M141 S40.0", "M191 S40.0"])
+                         ["M141 S40.0"])
+
+    def test_print_start_waits_for_chamber_min_then_sets_the_target(self):
+        self.assertEqual(
+            self.print_start_chamber_lines("BED=100 HOTEND=250 CHAMBER=60 CHAMBER_MIN=45"),
+            ["M191 S45.0", "M141 S60.0"])
+
+    def test_print_start_chamber_min_alone_waits(self):
+        self.assertEqual(
+            self.print_start_chamber_lines("BED=100 HOTEND=250 CHAMBER_MIN=45"),
+            ["M191 S45.0"])
+
+    def test_print_start_chamber_min_zero_does_not_wait(self):
+        self.assertEqual(
+            self.print_start_chamber_lines("BED=100 HOTEND=250 CHAMBER=60 CHAMBER_MIN=0"),
+            ["M141 S60.0"])
 
     def test_status_reports_state(self):
         printer = self.primed_print()
