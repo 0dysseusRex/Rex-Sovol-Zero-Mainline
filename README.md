@@ -317,6 +317,21 @@ still warm from a previous job is waited out rather than read on the way down.
 If it hasn't flattened in 15 minutes the wait goes ahead on the nozzle's
 reading. `M191 R` keeps the rear-sensor wait.
 
+While it waits, the bed runs above its print target to warm the chamber,
+by up to `max_bed_boost` (25°C) and no higher than `max_bed_temp` (120°C),
+so a bed already printing at 120°C or more isn't boosted. The bed goes back
+to its print target when the nozzle reaches the minimum, and `M191` returns
+only once the bed is within 2°C of that target, since `PRINT_START` cleans
+the nozzle and probes Z next with no `M190` in between.
+`M191 S40 BOOST0` leaves the bed alone. With `[save_variables]` the extra
+learns from each release how fast the bed falls once let go and how fast the
+chamber still climbs while it does: with the bed back on target it climbs at
+its unboosted rate, much slower than with the bed hot. Once it has both it
+lets the bed go when that climb covers the rest of the way, so the bed and
+the chamber arrive together. Until then, or if the chamber stopped climbing
+once let go, the bed stays up until the minimum. It also learns how long the
+chamber takes, for the estimate on the console.
+
 ```bash
 ./scripts/install-chamber-preheat.sh ~/klipper
 cp config/chamber_preheat.cfg ~/printer_data/config/

@@ -35,6 +35,8 @@ Optional, for `M191` to wait on the nozzle instead of the rear chamber sensor (s
 ./scripts/install-chamber-preheat.sh ~/klipper
 ```
 
+It learns how long your chamber takes, how fast your bed falls and how fast the chamber climbs while it does, in `[save_variables]`, which the chamber macros already need; the merge template in `config/printer.cfg` shows the section.
+
 ## 2. Deploy included config snippets
 
 ```bash
