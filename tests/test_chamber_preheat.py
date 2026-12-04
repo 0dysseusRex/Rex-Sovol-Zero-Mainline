@@ -451,6 +451,32 @@ def run(*args, **kwargs):
     return ctl, reactor, bed, gcmd
 
 
+class BedDrivenChamber:
+    """A nozzle in chamber air that climbs `hot` C/min with the bed at 120 C,
+    `cool` C/min at 100 C, and in proportion between, from 28 C. Zero2's did
+    about 0.86 and 0.49 near 44 C on 2026-12-04, and at the unboosted rate
+    once a released bed was back at 100 C."""
+
+    def __init__(self, hot=1.0, cool=0.5, start=28.0):
+        self.hot, self.cool, self.temp, self.at, self.bed = hot, cool, start, 0.0, None
+
+    def __call__(self, eventtime):
+        if eventtime > self.at:
+            share = min(max((self.bed.get_temp(eventtime)[0] - 100.0) / 20.0, 0.0), 1.0)
+            rate = self.cool + (self.hot - self.cool) * share
+            self.temp += rate * (eventtime - self.at) / 60.0
+            self.at = eventtime
+        return self.temp
+
+
+def bed_driven(saved=None, **chamber):
+    """A boosted wait on a BedDrivenChamber, set up but not run."""
+    chamber = BedDrivenChamber(**chamber)
+    ctl, reactor, bed, gcmd = bed_wait(curve=chamber, saved=saved)
+    chamber.bed = bed
+    return ctl, reactor, bed, gcmd, chamber
+
+
 def failing(seconds):
     if seconds > 600.0:
         raise RuntimeError("sensor read failed")
@@ -505,34 +531,64 @@ class BedBoostTest(unittest.TestCase):
         self.assertRegex(gcmd.responses[-1],
                          r"^M191: chamber 35\.\dC by the nozzle, bed 102\.0C, rear sensor 44\.0C$")
 
-    def test_a_learned_eta_and_fall_rate_release_the_bed_early(self):
-        saved = {"ch_eta_profile": PROFILE, "ch_eta_waits": 3,
-                 "ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2}
+    def test_a_learned_fall_and_climb_release_the_bed_early(self):
+        saved = {"ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2,
+                 "ch_release_climb": 0.5, "ch_release_climb_waits": 2}
         unused_ctl, reactor, bed, gcmd = run(saved=saved)
         released = bed.commands[1][0]
-        # 20 C at 12 C/min is 100 s, so the release is due at 740 s.
+        # 20 C at 12 C/min is 100 s, at 0.5 C/min 0.83 C, so the release is
+        # due 0.83 C short of 35 C, at 740 s.
         self.assertTrue(735.0 <= released <= 750.0, bed.commands)
         self.assertEqual(reactor.now, 840.0)      # landed before the chamber
-        self.assertTrue(any(m.startswith("M191: chamber due in about 2 min, bed back to 100.0C")
-                            and "from 2 waits" in m for m in gcmd.responses), gcmd.responses)
+        self.assertTrue(any(m.startswith("M191: bed back to 100.0C with the chamber 0.8C short")
+                            and "(2 waits)" in m for m in gcmd.responses), gcmd.responses)
 
-    def test_either_learned_value_alone_holds_the_bed_until_the_minimum(self):
+    def test_without_both_learned_rates_the_bed_is_held_until_the_minimum(self):
         # The full extra filled a missing fall rate with 5 C/min, released
-        # minutes early on 2026-10-13 and stalled the chamber.
-        for saved in ({"ch_eta_profile": PROFILE, "ch_eta_waits": 3},
+        # minutes early on 2026-10-13 and stalled the chamber. A learned ETA
+        # with a fall rate was the release rule until 2026-12-04.
+        for saved in ({"ch_eta_profile": PROFILE, "ch_eta_waits": 3,
+                       "ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2},
+                      {"ch_release_climb": 0.5, "ch_release_climb_waits": 2},
                       {"ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2}):
             with self.subTest(saved=sorted(saved)):
                 unused_ctl, unused_reactor, bed, unused_gcmd = run(saved=saved)
                 self.assertEqual(bed.commands[1], (840.0, 100.0))
 
-    def test_the_learned_eta_is_scaled_by_this_waits_pace(self):
-        # A profile twice as fast as this chamber would release at 640 s and
-        # leave it climbing without the boost. Paced from when the bed got
-        # hot, the ETA doubles and the release lands near 740 s again.
-        saved = {"ch_eta_profile": [[k, 1.0 * k] for k in range(1, 21)],
-                 "ch_eta_waits": 3, "ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2}
+    def test_a_chamber_that_stalls_once_let_go_keeps_the_bed_to_the_minimum(self):
+        # A learned climb of 0: released early, the chamber would never get
+        # there, and the wait has no timeout once the nozzle qualifies.
+        saved = {"ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2,
+                 "ch_release_climb": 0.0, "ch_release_climb_waits": 2}
         unused_ctl, unused_reactor, bed, unused_gcmd = run(saved=saved)
-        self.assertGreaterEqual(bed.commands[1][0], 700.0, bed.commands)
+        self.assertEqual(bed.commands[1], (840.0, 100.0))
+
+    def test_the_eta_profile_does_not_move_the_release(self):
+        # A profile twice as fast as this chamber released at 640 s under the
+        # old rule. The climb and the fall alone decide it now.
+        saved = {"ch_eta_profile": [[k, 1.0 * k] for k in range(1, 21)], "ch_eta_waits": 3,
+                 "ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2,
+                 "ch_release_climb": 0.5, "ch_release_climb_waits": 2}
+        unused_ctl, unused_reactor, bed, unused_gcmd = run(saved=saved)
+        self.assertTrue(735.0 <= bed.commands[1][0] <= 750.0, bed.commands)
+
+    def test_after_an_early_release_the_eta_is_at_the_learned_climb(self):
+        saved = {"ch_eta_profile": PROFILE, "ch_eta_waits": 3,
+                 "ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2,
+                 "ch_release_climb": 0.25, "ch_release_climb_waits": 2}
+        ctl, reactor, unused_bed, gcmd = bed_wait(saved=saved)
+        seen, pause = [], reactor.pause
+
+        def watch(waketime):
+            seen.append((waketime, ctl.get_status(waketime)["chamber_eta"]))
+            return pause(waketime)
+
+        reactor.pause = watch
+        ctl.cmd_CHAMBER_PREHEAT_WAIT(gcmd)
+        # Released at 790 s, 0.42 C short: 0.42 C at 0.25 C/min is 1.7 min,
+        # where the profile (2 min a degree) would say 0.8.
+        eta = next(e for t, e in seen if t > 800.0)
+        self.assertAlmostEqual(eta, (35.0 - rise(800.0 - 5.0)) / 0.25, delta=0.2)
 
     def test_a_nozzle_that_settles_below_the_minimum_gets_the_boost_then(self):
         # Started 5 C above the minimum, so no boost at first; it settles near
@@ -577,13 +633,24 @@ class LearningTest(unittest.TestCase):
     def saved(ctl):
         return ctl.printer.lookup_object("save_variables").allVariables
 
-    def test_the_fall_is_timed_and_saved_on_landing(self):
+    def test_the_fall_and_the_climb_during_it_are_saved_on_landing(self):
         ctl, unused_reactor, unused_bed, gcmd = run(saved={})
-        # 20 C down to within 2 C of target in 90 s.
+        # 20 C down to within 2 C of target in 90 s, the nozzle climbing its
+        # 0.5 C/min all the while.
         self.assertAlmostEqual(self.saved(ctl)["ch_bed_fall_rate"], 20.0 / 1.5, delta=0.01)
         self.assertEqual(self.saved(ctl)["ch_bed_fall_waits"], 1)
-        self.assertIn("M191: bed back from 120.0C in 90 s, 13.3 C/min. A released bed "
-                      "is now taken to fall 13.3 C/min (1 wait)", gcmd.responses)
+        self.assertAlmostEqual(self.saved(ctl)["ch_release_climb"], 0.5, delta=0.01)
+        self.assertEqual(self.saved(ctl)["ch_release_climb_waits"], 1)
+        self.assertIn("M191: bed back from 120.0C in 90 s, 13.3 C/min, the chamber "
+                      "climbing 0.50 C/min meanwhile. Now taken as 13.3 C/min (1 wait) "
+                      "and 0.50 C/min (1 wait)", gcmd.responses)
+
+    def test_a_new_climb_blends_into_the_old_at_the_learning_weight(self):
+        ctl, unused_reactor, unused_bed, unused_gcmd = run(
+            saved={"ch_release_climb": 1.0, "ch_release_climb_waits": 4})
+        self.assertAlmostEqual(self.saved(ctl)["ch_release_climb"],
+                               1.0 + 0.33 * (0.5 - 1.0), delta=0.01)
+        self.assertEqual(self.saved(ctl)["ch_release_climb_waits"], 5)
 
     def test_a_new_fall_blends_into_the_old_at_the_learning_weight(self):
         ctl, unused_reactor, unused_bed, unused_gcmd = run(
@@ -620,6 +687,45 @@ class LearningTest(unittest.TestCase):
         self.assertLess(released, 840.0)
         self.assertEqual(self.saved(ctl)["ch_eta_waits"], 2)
         self.assertEqual(self.saved(ctl)["ch_bed_fall_waits"], 2)
+        self.assertEqual(self.saved(ctl)["ch_release_climb_waits"], 2)
+
+    def test_learned_from_one_wait_the_next_lands_bed_and_chamber_together(self):
+        # The chamber slows as the bed falls. The first wait holds to the
+        # minimum and learns the fall and the climb during it; the second
+        # lets the bed go so that both arrive within a sample of each other,
+        # and returns sooner than holding did.
+        ctl, reactor, bed, gcmd, chamber = bed_driven(saved={})
+        ctl.cmd_CHAMBER_PREHEAT_WAIT(gcmd)
+        first = reactor.now
+        origin = reactor.now
+        for unused in range(30):                  # the bed settles back to 100
+            reactor.now += 60.0
+            bed.get_temp(reactor.now)
+        second = BedDrivenChamber()
+        second.bed, second.at = bed, reactor.now
+        ctl.heaters.nozzle.curve = second
+        origin = reactor.now
+        gcmd = FakeGcmd(MINIMUM=35.0, BED_TARGET=100.0)
+        crossed, landed, boosted = [], [], []
+        pause = reactor.pause
+
+        def watch(waketime):
+            if not crossed and second.temp >= 35.0:
+                crossed.append(waketime)
+            if bed.target > 100.0:
+                boosted.append(waketime)
+            elif boosted and not landed and bed.temp <= 102.0:
+                landed.append(waketime)
+            return pause(waketime)
+
+        reactor.pause = watch
+        ctl.cmd_CHAMBER_PREHEAT_WAIT(gcmd)
+        # Whichever came last ended the wait on that sample, unwatched.
+        landed = landed or [reactor.now]
+        crossed = crossed or [reactor.now]
+        self.assertTrue(any("so the two land together" in m for m in gcmd.responses), gcmd.responses)
+        self.assertLessEqual(abs(landed[0] - crossed[0]), 10.0, (landed, crossed))
+        self.assertLess(reactor.now - origin, first)
 
     def test_without_save_variables_the_boost_runs_and_nothing_is_learned(self):
         ctl, unused_reactor, bed, gcmd = run(saved=None)
@@ -629,7 +735,8 @@ class LearningTest(unittest.TestCase):
 
     def test_learning_can_be_switched_off(self):
         saved = {"ch_eta_profile": PROFILE, "ch_eta_waits": 3,
-                 "ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2}
+                 "ch_bed_fall_rate": 12.0, "ch_bed_fall_waits": 2,
+                 "ch_release_climb": 0.5, "ch_release_climb_waits": 2}
         ctl, unused_reactor, bed, unused_gcmd = run(
             saved=saved, values={"eta_learn": "False", "bed_fall_learn": "False"})
         self.assertEqual(bed.commands[1], (840.0, 100.0))

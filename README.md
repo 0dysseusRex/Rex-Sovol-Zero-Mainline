@@ -324,9 +324,13 @@ to its print target when the nozzle reaches the minimum, and `M191` returns
 only once the bed is within 2°C of that target, since `PRINT_START` cleans
 the nozzle and probes Z next with no `M190` in between.
 `M191 S40 BOOST0` leaves the bed alone. With `[save_variables]` the extra
-learns how long the chamber takes and how fast the bed falls once let go,
-and after it has both it lets the bed go early enough to be back on target
-as the chamber arrives; without them the bed stays up until the minimum.
+learns from each release how fast the bed falls once let go and how fast the
+chamber still climbs while it does: with the bed back on target it climbs at
+its unboosted rate, much slower than with the bed hot. Once it has both it
+lets the bed go when that climb covers the rest of the way, so the bed and
+the chamber arrive together. Until then, or if the chamber stopped climbing
+once let go, the bed stays up until the minimum. It also learns how long the
+chamber takes, for the estimate on the console.
 
 ```bash
 ./scripts/install-chamber-preheat.sh ~/klipper
