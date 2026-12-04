@@ -579,3 +579,34 @@ The live `[mcu extruder_mcu]` already carried the correct `serial:` before this 
 2026-12-02 22:32 (operator side — the repo's 11-29 audit left the section with no live serial).
 Stale-comment and firmware-version-skew observations are recorded in handoff 018 §5 and were not
 changed. Question for the human: **none**.
+
+### Order 3 — X-homing `extruder_mcu` drop forensics (handoff 019)
+
+**Forensics only.** No motion commanded, nothing edited, nothing restarted, nothing flashed.
+
+The one recorded failure (2026-12-04 12:50:46) reads, in order: `gcode/script G28` →
+`TMC 'stepper_x'` **and** `TMC 'stepper_y'` report `GSTAT 00000005 reset=1(Reset)
+uv_cp=1(Undervoltage!)` → `b'Got EOF when reading from device'` → 4.5 s of silence →
+`Timeout with MCU 'extruder_mcu'` → `Lost communication` → shutdown; Moonraker logs
+`G28 script returned: Homing failed due to printer shutdown`.
+
+Conclusions:
+* `uv_cp` is a TMC5160 hardware bit read by the **main** MCU over SPI — no USB fault can set it,
+  so the "flaky hub" theory cannot be the cause.
+* Both drivers latch it because CoreXY drives both motors for an X move; it is a *move-dependent*
+  supply event, not driver X vs driver Y.
+* The toolhead MCU reported **no** fault — the host got a CDC EOF, i.e. the device disappeared. The
+  H36's USB descriptor says `Self Powered` / `MaxPower 100 mA`, so it lives on the loom's 24 V;
+  USB VBUS cannot keep it alive.
+* The X endstop is on the same MCU (`^extruder_mcu:PB3`, `trsync`), so a toolhead brownout
+  necessarily aborts X homing.
+* CB1 evidence: `Unsafe Shutdown Count` 198 → 199 (12:51:07) → 202 (12:56:13) — the board lost
+  power twice around the failure (question to the operator: manual or spontaneous?).
+
+Ranked: H1 24 V rail collapse at X-move start (High), H2 toolhead loom / X drag-chain wiring fault
+(High), H3 X mechanical bind raising current (Medium), H4 USB/hub only (Low — contradicted),
+H5 G431 firmware fault (Very low — no MCU shutdown message). Test plan: 24 V terminals and drag-chain
+inspection, continuity wiggle test, motor phase resistance, hand-push bind check, a 24 V min-hold
+meter during a 10 mm X jog, then **one** supervised `G28 X` with a klippy.log tail (order of UV vs.
+EOF is the discriminator), and only with approval a reversible `run_current`/`homing_speed`
+diagnostic. One question for the human (power-cycle at 12:51/12:56: operator or spontaneous?).
