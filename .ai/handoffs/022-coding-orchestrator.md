@@ -7,6 +7,9 @@ The `printer.cfg` include tree was **not** edited (sha unchanged, see §4). `moo
 (one appended block, backed up). No config file is committed; this handoff and the report are docs-only.
 **Question for the human:** **no new one.** The question in **021 §5** (options a/b/c) is unanswered and
 unchanged — it is the only thing blocking Part A. Nothing in this pass makes it easier or harder to answer.
+**Orchestrator review:** Part B/C **accepted**, and the one judgement call (skipping the upstream
+`requirements.txt` pip step) **APPROVED on the record** — see the block quote in §3 item 2, and the
+conditions under which that approval continues to hold.
 
 ---
 
@@ -66,6 +69,19 @@ that **activating it while the eddy is live makes klippy refuse to start**.
    they disagree**; the alternative command is
    `~/klippy-env/bin/pip install -r ~/cartographer-klipper/requirements.txt` and it is *not* needed for
    readiness today because the device is absent.
+
+   > **APPROVED — orchestrator, 2026-12-04.** Reviewed and accepted, explicitly and on the record, so
+   > this deviation is deliberate and not silent. The approval is conditional on exactly two facts, both
+   > of which hold and are recorded in §2: **(1)** the three modules import smoke-test clean under the
+   > existing `klippy-env` (3/3 OK), and **(2)** no Cartographer device is physically present (`lsusb`
+   > shows none, so the code is never imported by klippy). Standing rationale: pinning `numpy~=1.16`
+   > under python 3.13 + scipy 1.18.0 + matplotlib 3.9.4 — a virtualenv owned by
+   > `[update_manager Klippain-ShakeTune]` — would be an ABI/downgrade regression bought for zero
+   > benefit. **If upstream ever demands its pins at real bring-up, that is resolved then as its own
+   > task, with a ShakeTune compatibility check first** — it is not to be slipped in as part of a
+   > bring-up edit. The same approval covers item 4 below (`install_script:` omitted), which is the same
+   > decision applied to the update path.
+
 3. **No `[include cartographer.cfg]` line was added to `printer.cfg`.** The order allowed "COMMENTED or
    inert"; the lively alternative would have put a line into the very file Part A is about, while Part A
    is stopped. The file is instead inert by not being in the include tree, and the activation step
@@ -118,9 +134,11 @@ it is byte-identical to the live file.
 * **`~/klipper` now carries three untracked-by-git symlinks and three `.git/info/exclude` lines.** A
   `git clean -xdf` in `~/klipper`, or a reflog-hard-reset, removes the links (not the clone). They are
   re-creatable with the same three `ln -s` commands and there is no `printer.cfg` reference to break.
-* **The requirements deviation (§3.2) is the one judgement call in this pass.** If the operator wants the
-  upstream pins honoured exactly, the pip step must be run deliberately, and the numpy downgrade should
-  be checked against ShakeTune first.
+* **The requirements deviation (§3.2) was the one judgement call in this pass — and it is now APPROVED
+  by the orchestrator on the record.** Its two conditions are the ones to keep true: the modules must keep
+  import-smoke-testing clean under the existing `klippy-env`, and no device may be treated as present
+  until the pip question is settled as its own task with a ShakeTune compatibility check first. If either
+  condition stops holding, the deviation is no longer covered by that approval.
 * **Moonraker now watches a repo whose `install_script` is not wired.** A future update of that repo will
   show as an update and will restart klipper (managed service) without reinstalling requirements.
 * **The 021 question is now slightly more urgent, not less**: the software half of the operator's plan is

@@ -738,6 +738,12 @@ clause, recorded in handoff 021 and left untouched here. This addendum covers on
 that does not depend on the eddy decision: install the Cartographer V4 software in USB mode, keep it
 inert, restart, verify no regression.
 
+**Review status.** Part B/C accepted by the orchestrator, and the single judgement call — skipping the
+upstream `requirements.txt` pip step — **approved on the record**. The approval is conditional on the
+three modules continuing to import-smoke-test clean under the existing `klippy-env` and on no device
+being physically present; if upstream ever demands its pins at real bring-up, that becomes its own task
+with a ShakeTune compatibility check first. Recorded in handoff 022 §3 item 2.
+
 **Requirement coverage**
 
 | id | change | path | test | result |
