@@ -548,3 +548,34 @@ Consequences recorded: PA13 = `Driver_DIAG`/`SWDIO` and PA14 = `SWCLK`, so SWD d
 load cell disabled; `[load_cell]` is a sensor, not a probe — `[load_cell_probe]` (exclusive with
 `[probe]`/`[probe_eddy_current]`) is the next step and needs `sovol_eddy.cfg` retired first.
 Question for the human: **none**.
+
+### 01a242ae — live config snapshot + bring-up close-out (01a229a5)
+
+**Read-only on the printer** (no config edits, no restarts, no motion, no heating, no flashing).
+
+Snapshot: `Live Printer/config/` = the 16-file live include tree of
+`~/printer_data/config/printer.cfg`, copied over SFTP and verified hash-for-hash against the
+printer (`Live Printer/manifest.tsv`, `Live Printer/README.txt`, snapshot 2026-12-04T20:13:18Z,
+live `printer.cfg` sha256 `91257d0bbc9ca2055fd01de871b166d987163073cbff74a1fdf24e37e345d057`).
+`git check-ignore` confirms `.gitignore:17` ignores the folder and `git ls-files "Live Printer"`
+returns nothing — it is invisible to git, not untracked-listed. Branch policy stated in the
+README: never merge live into the repo, never `git add` it.
+
+**01a229a5 closed** on evidence:
+* `/dev/serial/by-id/usb-Klipper_stm32g431xx_470062000B50475531373820-if00 -> ttyACM0`
+  (created at boot 12:56; the surviving unit's serial, not the dead `24003…` board).
+* `lsusb`: `1d50:614e` Klipper CDC (not Katapult `1d50:606f`) on bus 008, through the
+  camera-header's internal 4-port hub.
+* `systemctl is-active klipper` = active, `NRestarts=0`; klippy.log shows
+  `Loaded MCU 'extruder_mcu' 143 commands (v0.14.0-7-ge6c3e65f)`,
+  `CONFIG_MACH_STM32G431=y`, `CONFIG_STM32_FLASH_START_0000=y` (direct USB, no bootloader
+  offset), `Configured MCU 'extruder_mcu' (1024 moves)`.
+* Moonraker: `state: ready`, `state_message: "Printer is ready"`; object query answered with
+  no motion — `extruder 27.33 °C / target 0`, `load_cell plimsoll` live with `errors 0`,
+  `neopixel toolhead_leds` = 3 pixels, `homed_axes ""`.
+
+The live `[mcu extruder_mcu]` already carried the correct `serial:` before this pass
+(`printer.cfg` line 36); the file's own evidence puts that hand edit between 2026-11-29 21:52 and
+2026-12-02 22:32 (operator side — the repo's 11-29 audit left the section with no live serial).
+Stale-comment and firmware-version-skew observations are recorded in handoff 018 §5 and were not
+changed. Question for the human: **none**.
