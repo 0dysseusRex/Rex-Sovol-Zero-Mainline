@@ -690,3 +690,43 @@ handoff 019 as **§8 (revision 2026-12-04b)**; §1-§7 of 019 remain the 12-04a 
   evidence; and `GSTAT` is latched/read-clear, so absence of `uv_cp` in event 2 is meaningful but
   event 1's uv_cp cannot be timestamped to the millisecond.
 * Tests: `py -3 -m unittest discover -s tests -v` -> 36 tests, OK.
+### Order 5 (task 01a242ae-a532) — STOPPED on the order's own condition: the eddy IS the Z probe
+
+Read-only pass. **Nothing on the CB1 was changed** — no config edit, no backup needed, no clone into
+place, no RESTART, no flashing. Handoff 021. Task left `in_progress` pending one answer.
+
+* **The order's constraint is contradicted by the machine.** `printer.probe.name ==
+  "probe_eddy_current eddy"` (live Moonraker), and `[stepper_z] endstop_pin: probe:z_virtual_endstop`
+  (`printer.cfg:168`). Mechanism: `probe_eddy_current.py:732` calls `probe.HomingViaProbeHelper`, and
+  `probe.py` registers chip `probe` + implements only `z_virtual_endstop`. There is **no `[probe]`
+  section anywhere** in the 16-file include tree, and `[probe_pressure]` registers chip `probe_pressure`,
+  so nothing else can supply it.
+* **Removing the eddy today strands the printer**: `probe:z_virtual_endstop` unresolvable → klippy never
+  reaches `ready`; `[bed_mesh]` needs `lookup_object("probe")`; the `G28` override in `Macro.cfg:61`
+  indexes `printer.configfile.settings['probe_eddy_current eddy']` and would KeyError on every home.
+  Ten dependencies enumerated in handoff 021 §3 (incl. the mesh itself living in `sovol_eddy.cfg`,
+  `[axis_twist]`, `EDDY_CALIBRATE_*`, the display menu, and the orphaned SAVE_CONFIG block).
+* **"Point stepper_z at the bed load cell" does not rescue it**: `probe_pressure` does implement a
+  `z_virtual_endstop` endstop chip, but it does not satisfy `[bed_mesh]`, and `[safe_z_home]
+  home_xy_position` is 76.2,76.2 while the cell sits at ~X25 Y20 per `probe_pressure.cfg` — homing there
+  would drive the nozzle into the bed.
+* **The config already documents the intended swap** (`printer.cfg:476-478`, `496-497`): Cartographer
+  "requires (a) its by-id serial and (b) retiring [probe_eddy_current eddy] — Klipper allows only one
+  probe". So the design is a *swap*, not a removal with a probe-less gap.
+* Prep delivered for part (B), so the answer is immediately actionable: upstream is
+  **`Cartographer3D/cartographer-klipper`** (the repo name in the order does not exist), reachable by git
+  from the CB1, `master` HEAD `d8fbed7` (2026-03-19, "Fix Klipper v0.13 API change: register_response →
+  register_serial_response"); **pyusb 1.3.1 + pyserial 3.4 already in `klippy-env`**; no
+  `cartographer.py`/`scanner.py` present; three existing `[update_manager]` blocks in `moonraker.conf` to
+  copy the pattern from; the commented `[mcu cartographer]` + `[probe] pin: cartographer:PA3` placeholder
+  already sits at `printer.cfg:476-488`.
+* **Permission gap flagged**: installing writes into `~/klipper/klippy/extras/` and touches
+  `moonraker.conf` + `klippy-env`, all previously off-limits without explicit permission.
+* **Question asked (one), three options**: (a) swap-in-place — install the Cartographer software now,
+  keep the eddy live, retire it in the same edit that enables Cartographer (recommended, no probe-less
+  window); (b) eddyless now and accept a printer that cannot home or mesh until the hardware arrives;
+  (c) promote the bed load cell to the Z endstop (needs `home_xy_position` moved + mesh dropped/shimmed).
+* State verified unchanged afterwards: `state=ready`, `v0.14.0-7-ge6c3e65f-dirty`,
+  `load_cell plimsoll` sample_rate 660 / errors 0, `probe.name = probe_eddy_current eddy`, printer.cfg
+  sha256 still `3e43061e…d214`, no new backups, no restarts.
+* Tests: `py -3 -m unittest discover -s tests -v` -> 36 tests, OK.
