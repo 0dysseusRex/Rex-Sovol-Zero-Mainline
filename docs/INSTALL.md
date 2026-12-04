@@ -29,6 +29,12 @@ For UC1701 display IP address (used by `display_macros.cfg`):
 ./scripts/install-network-status.sh ~/klipper
 ```
 
+Optional, for `M191` to wait on the nozzle instead of the rear chamber sensor (see README **Extras**):
+
+```bash
+./scripts/install-chamber-preheat.sh ~/klipper
+```
+
 ## 2. Deploy included config snippets
 
 ```bash
