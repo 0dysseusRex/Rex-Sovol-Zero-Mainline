@@ -730,3 +730,42 @@ place, no RESTART, no flashing. Handoff 021. Task left `in_progress` pending one
   `load_cell plimsoll` sample_rate 660 / errors 0, `probe.name = probe_eddy_current eddy`, printer.cfg
   sha256 still `3e43061e…d214`, no new backups, no restarts.
 * Tests: `py -3 -m unittest discover -s tests -v` -> 36 tests, OK.
+
+### Order 5 part B/C (task 01a242ae-a532) — Cartographer V4 software installed inert, verified after restart
+
+**Scope note.** Part A of the order (remove the eddy) remains **stopped** at the order's own premise
+clause, recorded in handoff 021 and left untouched here. This addendum covers only the half of the order
+that does not depend on the eddy decision: install the Cartographer V4 software in USB mode, keep it
+inert, restart, verify no regression.
+
+**Requirement coverage**
+
+| id | change | path | test | result |
+|---|---|---|---|---|
+| Order 5(B) install | clone upstream, symlink 3 driver modules into the klipper tree, register them in `.git/info/exclude`, add `[update_manager cartographer]`, add a fully-commented non-included `cartographer.cfg` | `/home/rex/cartographer-klipper`, `~/klipper/klippy/extras/{cartographer,scanner,idm}.py`, `~/klipper/.git/info/exclude`, `~/printer_data/config/{moonraker.conf,cartographer.cfg}` | import smoke test (`import extras.<mod>` under `klippy-env`, 3/3 OK) + Moonraker `machine/update/status` | OK — tracked as `v1.2.5-0`, `is_valid`, no warnings |
+| Order 5(C) verify | klipper restart, state, load-cell health, pin regressions | live CB1 | `machine.services/restart?service=klipper`, then object/section diff + log scan | OK — `ready`, 205 sections, 152 objects, `ADDED: NONE`, `REMOVED: NONE` |
+| Order 5(A) remove eddy | **not done** — blocked by the premise check | — | — | STOPPED, question open (021 §5) |
+
+**Key facts**
+
+* Upstream used: `Cartographer3D/cartographer-klipper`, HEAD `d8fbed7` = tag **`v1.2.5`** (2026-03-19).
+  The order's `esoterical/Cartographer3D` does not exist on GitHub. Network from the CB1 to
+  github.com / codeload is fine (HTTP 200) — `git clone` worked; the old wget-to-GitHub note does not
+  reproduce this way.
+* The machine hosts **python 3.13.5** with **numpy 2.2.2 / scipy 1.18.0 / matplotlib 3.9.4** already in
+  `klippy-env` (owned by `[update_manager Klippain-ShakeTune]`, which also declares that virtualenv).
+  Upstream `requirements.txt` pins `numpy~=1.16` -> running `install.sh`'s pip step would **downgrade
+  numpy to 1.x** under scipy 1.18 for no benefit (the device is absent, the modules are never imported).
+  Only the install *mechanism* was replicated (symlinks + exclude), not the pip step. This is the single
+  judgement call in the pass and it is called out in handoff 022 §3.
+* Nothing is enabled. `cartographer.cfg` has **zero** active `[...]` sections and is not `{include}`d;
+  klippy's 205 sections are identical before and after, and no `cartographer`/`scanner` object exists.
+  `printer.probe.name` is still `probe_eddy_current eddy`, so Part A's subject is untouched.
+* `[load_cell plimsoll]` re-checked after the restart: `sample_rate 660.0 / errors 0 / overflows 0` —
+  identical to the order-4 baseline, i.e. bed-loadcell Z probing was not disturbed.
+* `printer.cfg` sha256 unchanged at `3e43061e240058c6e2b50f78379edcca998b2948bf59d6a3de12c2cb6384d214`
+  (18196 B). `moonraker.conf` appended by 13 lines, backup `moonraker.conf.bak-20261204-140942`.
+  A no-edit safety copy `printer.cfg.bak-20261204-140942` was taken anyway.
+* `Live Printer/` refreshed (it now also mirrors `moonraker.conf` and `cartographer.cfg`, because both
+  are live state this order changed); still git-ignored, still never staged.
+* Tests: `py -3 -m unittest discover -s tests` -> 36 tests, OK.
