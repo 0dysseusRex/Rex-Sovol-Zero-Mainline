@@ -12,3 +12,6 @@ Thumbs.db
 # Local wiki publish scratch dirs
 wiki-tmp/
 wiki-test-clone/
+
+# Live printer config snapshot — branched from this repo, NEVER committed (D-20261204a)
+Live Printer/
