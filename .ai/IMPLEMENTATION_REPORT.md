@@ -610,3 +610,42 @@ inspection, continuity wiggle test, motor phase resistance, hand-push bind check
 meter during a 10 mm X jog, then **one** supervised `G28 X` with a klippy.log tail (order of UV vs.
 EOF is the discriminator), and only with approval a reversible `run_current`/`homing_speed`
 diagnostic. One question for the human (power-cycle at 12:51/12:56: operator or spontaneous?).
+
+### Order 4 (task 01a242ae-a531) — hotend fan "stuck at 70 %": duty vs RPM vs pull-up
+
+Reported symptom: the hotend fan only ever shows as running at 70 %. Diagnosed on the live CB1
+(handoff 020). No motion, no flashing, one inert config token, docs-only commit.
+
+* **The 70 % is `fan_speed: 0.7`, a constant duty**, rendered by Mainsail as a percentage. A
+  `[heater_fan]` is only ever off or at `fan_speed`, so that number cannot vary. Not a fault.
+* **`rpm` does exist for `[heater_fan]`** in v0.14.0-7 (`get_status` -> `{'speed','rpm'}`; live object
+  keys `['rpm','speed']`), and **it is exactly 0.0** whenever the fan is commanded.
+* **Control that proves the host pipeline:** `fan_generic exhaust_fan` (main MCU `PB0`, tach `PB1`) read
+  **2139–2161 rpm** at `speed 0.5`, and back to 0.0 at 0. So Moonraker/Klipper RPM reporting works on
+  this machine; the hotend fan simply produces no edges.
+* **Pull-up ruled out by experiment:** `tachometer_pin` changed to the vendor's `^extruder_mcu:PB14`
+  (STM32 internal pull-up, exactly FYSETC's H36 V2 sample), `RESTART` -> `ready`, re-measured:
+  **still 0.0**. `pulse_counter.MCU_counter` calls `lookup_pin(can_pullup=True)`, so `^` is honoured;
+  `src/pulse_counter.c` polls `gpio_in_read()` at 1.5 ms (≈330 Hz ceiling, far above a 2510 fan).
+* **PPR ruled out by arithmetic:** `rpm = freq * 30 / ppr`; a wrong `tachometer_ppr` (2 vs 1) halves a
+  *non-zero* reading, it cannot yield a flat zero. `tachometer_ppr`/`tachometer_poll_interval` were
+  deliberately left alone.
+* **Pin matrix re-run:** 62 pins / 2 MCUs / 0 invalid / 0 problems; `PB14` claimed once
+  (`printer.cfg:448 tachometer_pin`), `PB12` once (`printer.cfg:447 pin`); the 4 duplicates are the
+  known benign ones (shared TMC SPI PB4/PB5/PB6, duplicate filament sensor section on PB2).
+  `cfg_check`: 60 sections, `[heater_fan hotend_fan] ok`, no malformed pin values.
+* Live config delta (operation, not committed): one token, backup `printer.cfg.bak-20261204-134229`
+  (verified 17958 B / old sha `91257d0b…d057`), new sha `3e43061e…d214` / 18196 B; `Live Printer/`
+  refreshed (only `printer.cfg` differs) and still git-ignored.
+* Vendor facts used: H36 Combo **V2** page (G431) — Fan0 = `24V` / `GND(PB12)` / `TACH(PB14)`; 3-wire
+  fans connect straight in; the `[output_pin fan0_power]`/`PA10` pattern is **4-wire only** and must
+  not be used here; `tachometer_pin: ^H36_combo:PB14` in their sample; fan headers have a 24 V/5 V
+  jumper.
+* **Conclusion:** physical, upstream of the MCU. Either the fan is not turning (supply/jumper/dead) or
+  there is no tach wire on `PB14` (2-wire fan, or the tach lead is not landed). One question for the
+  human: is the fan spinning, and is it 2-wire or 3-wire?
+* Weak-but-noted datum: cooldown with the fan at 0.7 ran ~0.1 °C/s (65 -> 50 °C in about two minutes),
+  consistent with little airflow but not proof at a 25 K ΔT. A 49/52 °C heater-power airflow test was
+  inconclusive (`power ≈ 0.005` in both arms). No heat above ~74 °C was used.
+* Tests: `py -3 -m unittest discover -s tests -v` -> **36 tests OK**; `pin_matrix.py` -> 0 problems;
+  `cfg_check.py` -> OK.
