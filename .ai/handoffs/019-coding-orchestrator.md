@@ -97,6 +97,14 @@ and that is the root cause** — the same event that killed the toolhead.
 Boot evidence: `/dev/serial/by-id/usb-Klipper_stm32g431xx_470062000B50475531373820-if00` was created
 at boot 12:56 and the current session has been `ready` ever since (no further loss).
 
+**"The printer restarts" — which restart?** Answerable from the logs, and the answer is: **not a
+Klipper auto-restart.** `systemctl show klipper -p NRestarts` = **0** and the klippy process
+(MainPID 515) has been up since 12:56:11. What actually happened around the failure was
+(a) Klipper *went into shutdown* at 12:50:46 and was restarted at 12:50:59 by something outside
+klippy itself, and (b) the **CB1 then rebooted at 12:51:01** (Moonraker itself restarted at 12:51:05
+and counted the previous shutdown as unsafe). So the operator's "restart" is the **CB1 rebooting /
+being power-cycled**, not a Klipper service restart.
+
 ---
 
 ## 3. Ranked hypotheses
@@ -105,13 +113,17 @@ at boot 12:56 and the current session has been `ready` ever since (no further lo
 |---|---|---|---|---|
 | **H1** | **24 V / VM rail collapses at the start of an X move**, taking down TMC5160 charge pumps and the H36's supply together. Root cause is electrical: weak/failing PSU, bad 24 V terminals / DC jack, or a high-resistance/shorting conductor. | **High** | TMC `uv_cp=1` on both drivers; H36 self-powered → USB EOF; the 12:51/12:56 unclean CB1 boots | A clean 24 V trace (min never below ~22 V) during a reproduced X home |
 | **H2** | **Toolhead loom / X drag-chain wiring fault**: the 24 V (or 5 V) pair to the H36 is chafed, pinched or loose in a connector, and X travel flexes it. The same wire intermittently shorts/opens and sags the rail. | **High** | X-vs-Y asymmetry; "a few mm then dead"; both symptoms from one fault | Wiggle test / continuity test on the 24 V pair, or an X home that survives with the loom held still |
+| **H2b** | **X endstop wiring fault (PB3)** — the lead's suspect #2. The switch is a 2-wire NO to GND on `extruder_mcu:PB3` with the MCU's internal pull-up; nothing in that path is 3V3, so a *normal* actuation cannot brown anything out. It only becomes a killer if the switch lead has **shorted to the 24 V harness** in the drag chain (then the first closure injects 24 V into the toolhead's 3V3 → the G431 resets → USB EOF). | Medium-low | "dies at the first few mm of X travel"; a reset-looking EOF; would also explain a repeated pattern tied to contact | Disconnect the switch connector and repeat one X jog (see T8). If the crash persists without the switch in circuit, H2b is dead |
 | **H3** | **X mechanical bind / belt or idler fault** raises motor current until the supply sags. | Medium | UV on X+Y; asymmetry (Y moves the other way) | Hand-push the carriage with drivers off — smooth travel kills it |
 | **H4** | **Pure USB signal / camera-header hub problem** (marginal cable, hub, contact resistance) | **Low** — contradicted | A USB fault cannot set TMC undervoltage bits, and the H36 does not take power from VBUS | UV precedes the EOF: already the case here |
 | **H5** | **G431 firmware fault / hardfault**, e.g. SWD-pin (PA13 = MOSI) or load-cell driver interaction | **Very low** | — | No MCU shutdown message with a reason; device vanished at the same instant the drivers reported undervoltage |
 
 Why H4/H5 are not "ruled out" but demoted: they cannot produce the driver-side flag. If a later test
-shows the H36 dropping **without** any TMC uv event, then H4/H5 move up and the load cell / PA13 /
-hub path becomes the suspect again.
+shows the H36 dropping **without** any TMC uv event, then H4/H5 (and H2b) move up and the harness /
+hub / PA13 path becomes the suspect again.
+Note on the version-skew item: the toolhead MCU and host are on the **same** build (v0.14.0-7) and no
+protocol/version error appears anywhere in the failure — the skew is on the CB1's own H743 MCU
+(v0.13.0-579), which is out of this investigation's scope.
 
 ---
 
@@ -143,19 +155,27 @@ hub path becomes the suspect again.
 8. Wiggle test while idle: on the CB1, `watch -n0.5 "ls /dev/serial/by-id/"` plus `dmesg -w`, and
    work the harness through the X travel by hand (no motor power). A disappearing `ttyACM0` here
    isolates the loom from the motor load.
+9. **X endstop / PB3 check (H2b), no homing needed:** unplug the X switch connector at the H36,
+   then in the console `SET_KINEMATIC_POSITION X=100 Y=100 Z=20` and a slow 10 mm X jog
+   (`G1 X90 F3000`, `G1 X100 F3000`). With the switch out of circuit the pin reads high (NO to GND
+   + pull-up = not triggered), so nothing complains. If the crash **disappears** → the switch lead
+   is the fault (H2b); if it still dies → the switch is cleared and H1/H2 stand. Then power off and
+   re-check the switch lead: continuity PB3↔GND at the connector, **and** PB3↔24 V/5 V (must be
+   open) while flexing the head harness. Visually look for the switch wire pinched against the 24 V
+   pair in the chain.
 
 ### 4.3 Isolation tests (if a spare supply is available)
-9. Feed the CB1 from a different 24 V source (or a bench supply) and repeat step 7 → if the crash
-   goes away, the printer PSU/24 V distribution is the fault.
-10. If the loom permits, feed the H36 from a **separate** 24 V and repeat → separates "loom
+10. Feed the CB1 from a different 24 V source (or a bench supply) and repeat step 7 → if the crash
+    goes away, the printer PSU/24 V distribution is the fault.
+11. If the loom permits, feed the H36 from a **separate** 24 V and repeat → separates "loom
     collapses" from "PSU collapses".
 
 ### 4.4 Klipper-side checks — within my scope, **no commit**, only with a go-ahead
-11. **Read-only sanity (done, no change made):** `run_current: 3` on both TMC5160s with
+12. **Read-only sanity (done, no change made):** `run_current: 3` on both TMC5160s with
     `sense_resistor: 0.05`, 64 microsteps, `homing_speed: 90`, `homing_retract_dist: 2`,
     `[printer] max_accel 7310 / max_velocity 1200`, CoreXY. Both motors pulling near 3 A RMS for the
     first time after hours of idle is a real inrush; it should still be well inside a healthy 24 V PSU.
-12. **Reversible diagnostic, only with approval:** temporarily drop `run_current` to ~1.5 A and
+13. **Reversible diagnostic, only with approval:** temporarily drop `run_current` to ~1.5 A and
     `homing_speed` to 30 on X and Y (timestamped backup + restore afterwards, `Live Printer/`
     refreshed, nothing committed). If the crash disappears → load-driven (H1/H3). This is a
     diagnostic, **not** a fix, and must be reverted.
