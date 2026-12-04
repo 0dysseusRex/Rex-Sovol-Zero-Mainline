@@ -649,3 +649,44 @@ Reported symptom: the hotend fan only ever shows as running at 70 %. Diagnosed o
   inconclusive (`power ≈ 0.005` in both arms). No heat above ~74 °C was used.
 * Tests: `py -3 -m unittest discover -s tests -v` -> **36 tests OK**; `pin_matrix.py` -> 0 problems;
   `cfg_check.py` -> OK.
+### Order 3b (task 01a242bc) — the loadcell-push link drop, and the 019 ranking revision
+
+Read-only forensics. No config edit, no RESTART of my own, no motion, no push repro. Written into
+handoff 019 as **§8 (revision 2026-12-04b)**; §1-§7 of 019 remain the 12-04a record.
+
+* **CTX (operator disclosure): the 12:51/12:56 CB1 reboots were deliberate power-cycles**, so the
+  `Unsafe Shutdown Count` evidence in 019 is withdrawn and the "did the CB1 reboot" branch is closed.
+  The whole retained log holds **exactly 2** klippy shutdowns (lines 3605 and 15243 of `klippy.log`).
+* **Event 2 found and dated: 13:22:57 (CB1 clock).** Kernel ring buffer, bus 8 = the camera-header hub:
+  `usb 8-1.4: USB disconnect, device number 7` then, 3 s later, `usb 8-1.4: new full-speed USB device
+  number 12 … idVendor=1d50 idProduct=614e bcdDevice=1.00 … stm32g431xx … SerialNumber
+  470062000B50475531373820`. **The H36 detached from the USB bus by itself and re-attached**, same port,
+  same firmware, never entering the bootloader. klippy then logged `Got EOF` →
+  `Timeout with MCU 'extruder_mcu' (eventtime=1241.976483)` → `Lost communication`.
+* **The main board was healthy**: `send_seq=5869 receive_seq=5869 bytes_retransmit=0`, and the H743 on
+  bus 5 shows no USB event at 13:22:57 (its only events are the ones each explicit restart causes).
+  The CB1 did not reboot — boot 0 `730f770b…` from 12:56:06 is still current at 13:58 (`up 55 min`).
+* **No 24 V undervoltage in event 2.** Only `TMC 'stepper_z' GSTAT 00000001 reset=1` (the same latched
+  power-on bit appears in event 1) — **`stepper_x`/`stepper_y` did NOT latch `uv_cp`**, unlike event 1
+  where both did (`GSTAT 00000005 reset=1 uv_cp=1(Undervoltage!)`). The machine was idle: last gcode was
+  `Must home X and Y axes first` x2, `gcodein=0`, no targets, no motion.
+* **`8-1.2` low-speed `error -62` storm is a red herring**: it fires at *every* H36 re-enumeration today
+  including the three deliberate ones (13:22:57, 13:23:49 `FIRMWARE_RESTART`, my own 13:42:38 `RESTART`).
+* **Recovery**: `Failed automated reset of MCU 'extruder_mcu'` (13:23:43); a plain `RESTART` at 13:23:37
+  was not enough, the MCU needed `FIRMWARE_RESTART` (13:23:49 → re-enumerated 13:23:52).
+* **Revised ranking**: AH1 mechanical intermittency of the toolhead **USB** path (High, new #1);
+  AH2 mechanical intermittency of the toolhead **24 V feed** → H36 regulator brownout → MCU reset →
+  identical USB signature (High, indistinguishable in logs, and the only story that unifies both
+  events); AH3 **Plimsoll/strain-gauge harness** short (Medium, new — a push loads exactly this wiring);
+  AH4 shared 24 V rail sag (Medium-low, demoted: explains event 1's uv_cp, cannot explain event 2);
+  AH5 X endstop PB3 short (Low, demoted); AH6 firmware (Very low). CB1-reboot branch withdrawn.
+  Two events may still be two different faults — stated explicitly rather than assumed away.
+* Sharpened operator inspection card (printer off): USB path at all four joints + meter continuity while
+  flexing; toolhead 24 V crimps/heat marks; Plimsoll harness routing and 3V3-vs-GND intermittent short;
+  and only then one instrumented push with a meter attached. Plus a mitigation: give the toolhead USB a
+  dedicated strain-relieved run instead of the camera-header port.
+* One non-blocking question: **does 13:22:57 match the operator's push?**
+* Note for the record: no journal records exist before the 12:51:01 boot, so event 1 has no kernel-side
+  evidence; and `GSTAT` is latched/read-clear, so absence of `uv_cp` in event 2 is meaningful but
+  event 1's uv_cp cannot be timestamped to the millisecond.
+* Tests: `py -3 -m unittest discover -s tests -v` -> 36 tests, OK.
