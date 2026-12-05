@@ -775,3 +775,41 @@ with a ShakeTune compatibility check first. Recorded in handoff 022 §3 item 2.
 * `Live Printer/` refreshed (it now also mirrors `moonraker.conf` and `cartographer.cfg`, because both
   are live state this order changed); still git-ignored, still never staged.
 * Tests: `py -3 -m unittest discover -s tests` -> 36 tests, OK.
+
+### Task 01a243c5 — reconcile the operator's manual fan edits, apply datasheet tach settings, verify scale
+
+**Requirement coverage**
+
+| id | change | path | test | result |
+|---|---|---|---|---|
+| (a) diff the operator's edits | compared the 21:09Z snapshot against his live file | `printer.cfg` | `git diff --no-index` old snapshot vs new | 3 edits, net -3 B, all in `[heater_fan hotend_fan]` + `[fan_generic part_cooling_fan]` |
+| (b) add `tachometer_ppr: 2` + `tachometer_poll_interval: 0.0005` | added both exactly per the fan datasheet, replaced the now-false `^` comment | live `printer.cfg:447-470` | restart + `configfile.settings` | loaded: `ppr 2`, `poll 0.0005`, `fan_speed 1.0` |
+| (c) verify with the fan running | `M104 S55` (no motion, no filament), sampled, `M104 S0`, cooled | live | Moonraker `objects/query?heater_fan hotend_fan` | fan reached duty 1.0 and rpm followed; rpm 0.0 once below 50 C |
+| (d) scale sanity-check vs 20 000 rpm +/-5 % | measured, then a single-variable A/B on the poll interval | live | 10 samples at 0.0005 vs 6 at 0.0015 | **median 20 066 rpm = 1.003x spec (in band)**; default poll = median 120 rpm |
+| (e) refresh `Live Printer/` | re-pulled all 18 include-tree files + 2 extras, regenerated manifest, rewrote README deltas and superseded the Order-4 tach bullet | `Live Printer/` | `snap_live.py` verify pass | `VERIFY ALL OK`, 20 files, still git-ignored, 0 tracked |
+| (f) handoff + SPEND + docs commit | handoff 023, this block, SPEND row, local commit | `.ai/` | `py -3 -m unittest discover -s tests` | 36 OK |
+
+**Key facts**
+
+* The operator's edits were already live: klippy restarted itself at **18:12:15** via Klipper's own
+  `RESTART` (which re-execs inside the systemd unit, so `ExecMainStartTimestamp` still reads 14:10:57 --
+  do not date a config reload from systemd on this host; use `Start printer at` in `klippy.log`).
+* A failed first attempt is in the log: `Option 'ramp_time' is not valid in section
+  'fan_generic part_cooling_fan'`. He dropped `ramp_time` and kept `cycle_time: 0.05`. Not a bug of ours.
+* `ppr: 2` is arithmetically exact here, and that was checked in source rather than assumed:
+  `src/pulse_counter.c` counts **both edges** (`if (last_value != value) c->count++`), so edges/s =
+  2*ppr*rpm/60; `klippy/extras/fan.py` uses `rpm = freq*30./ppr`; with ppr 2 the factors cancel to rpm.
+* The default poll interval is genuinely broken for this fan: 20 000 rpm x 2 ppr = 1333 edges/s (one every
+  0.75 ms) while `0.0015 s` samples the pin at 667 Hz -> aliasing. Measured cost of the default: median
+  120 rpm instead of 20 066 (a factor of ~170), i.e. "reads but the scale is garbage", exactly the
+  operator's caveat.
+* **Correction to Order 4 (recorded in handoff 020's subject matter via 023 §1):** the `^` pull-up was not
+  inert, it was the blocker. The vendor sample's `^H36_combo:PB14` does not apply to this fan. My 020
+  conclusion generalised "adding a pull-up does not help" into "the pull-up question is closed", which was
+  wrong; the empirical result wins.
+* Final live state: `printer.cfg` `04634e26…8fbb` (19203 B), backup `printer.cfg.bak-20261204-181756` =
+  the operator's own state. 205 sections / 152 objects unchanged, `[load_cell plimsoll]` 660 Hz / 0 errors,
+  `probe` still the eddy, both MCUs re-attached after 4 restarts, no config errors.
+* Not touched, per the lead: the main-MCU fan family `cycle_time` values, and the stale comment at
+  `printer.cfg:40`. `SAVE_CONFIG` did not reformat anything (auto block starts at :521, unchanged).
+* Tests: `py -3 -m unittest discover -s tests` -> 36 tests, OK.
