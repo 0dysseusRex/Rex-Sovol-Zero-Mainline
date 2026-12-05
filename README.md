@@ -30,7 +30,7 @@ G28 X Y  →  G28 Z (eddy, non-contact)  →  … print start …  →  load cel
 
 **G28 never uses the load cell.** With `[stepper_z] endstop_pin: probe:z_virtual_endstop`, all `G28 Z` moves stop on the eddy probe (same idea as Cartographer scan homing). The nozzle only touches the bed during:
 
-- `BED_LOADCELL_Z_OFFSET` in `PRINT_START` (fine Z0 at 150°C after nozzle wipe)
+- `BED_LOADCELL_Z_OFFSET` in `PRINT_START` (fine Z0 at 150°C after nozzle wipe, plus the nozzle's growth to the first-layer temperature)
 - `EDDY_CALIBRATE_PREP` (first-time eddy bootstrap)
 - `AXIS_TWIST_COMPENSATION_CALIBRATE` (calibration)
 
