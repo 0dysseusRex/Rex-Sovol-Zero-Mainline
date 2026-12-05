@@ -238,9 +238,9 @@ Optional: skew correction, chamber PID (if using Rex chamber macros).
 
 ## Nozzle clean before probing
 
-`PRINT_START` calls `CLEAN_NOZZLE`. Reduces false load cell triggers from plastic blobs. The active macro in `Macro.cfg` uses the **brass brush and the stock silicone wiper**: heat to 250°C, brush at `X-9.5` while cooling toward 160°C, wipe on the silicone at 130°C, then `NOZZLE_BED_COOLDOWN TEMP=100`. It assumes the [Sovol Zero brass brush](https://makerworld.com/en/models/2225406-sovol-zero-brass-brush) is installed on the left side of the bed.
+`PRINT_START` calls `CLEAN_NOZZLE`. Reduces false load cell triggers from plastic blobs. The active macro in `Macro.cfg` uses the **brass brush and the stock silicone wiper**: heat to 250°C, brush at `X-9.5` while cooling toward 160°C, wipe on the silicone at 130°C; `PRINT_START` then heats to 150°C for the touch. It assumes the [Sovol Zero brass brush](https://makerworld.com/en/models/2225406-sovol-zero-brass-brush) is installed on the left side of the bed.
 
-**Silicone wiper only (no brass brush):** use the commented `CLEAN_NOZZLE_OEM` block instead (200°C wipe, then the same cooldown). Comment out the active `CLEAN_NOZZLE`, uncomment `CLEAN_NOZZLE_OEM` and rename it to `CLEAN_NOZZLE` (see repo README).
+**Silicone wiper only (no brass brush):** use the commented `CLEAN_NOZZLE_OEM` block instead (200°C wipe, then `NOZZLE_BED_COOLDOWN TEMP=100` to come down below the 150°C touch). Comment out the active `CLEAN_NOZZLE`, uncomment `CLEAN_NOZZLE_OEM` and rename it to `CLEAN_NOZZLE` (see repo README).
 
 **Display menu:** Prepare → Calibration → **Clean Nozzle**
 

@@ -196,8 +196,10 @@ silicone-only alternative:
 4. Keep exactly one active `CLEAN_NOZZLE` definition when merging into your
    configuration. `PRINT_START` and the display menu can keep calling that name.
 
-Both supplied sequences call `NOZZLE_BED_COOLDOWN TEMP=100` after wiping and
-use the load-cell helpers in `config/probe_pressure.cfg`.
+The active sequence ends at 130°C over the wiper, and `PRINT_START` heats it to
+150°C for the touch. The silicone-only alternative wipes at 200°C, so it still
+ends with `NOZZLE_BED_COOLDOWN TEMP=100` (in `config/probe_pressure.cfg`) to come
+down below 150°C before the touch.
 
 </details>
 
