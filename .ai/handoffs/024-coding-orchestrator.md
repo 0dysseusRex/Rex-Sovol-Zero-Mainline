@@ -6,6 +6,10 @@ eddy dependencies, and land on a klippy halt that is *exclusively* the cartograp
 **Date:** 2026-12-04 18:5x MST / 2026-12-05T02:0xZ · host `192.168.1.250` · Klipper `v0.14.0-7`
 **State:** done. Live config edited (ops-only, timestamped backup, snapshot refreshed, **not committed**);
 docs commit local only, not pushed.
+**Orchestrator review:** Part A **accepted** and parent task `01a242ae` **closed** (A+B+C complete). The §2.3
+driver-shape deviation is **REVIEWED and APPROVED** — the approval is quoted in full in §2.3. The
+`CARTOGRAPHER_CALIBRATE`-before-first-`G28 Z` safety note is being relayed to the operator by the
+Orchestrator.
 **Question for the human:** **none.** The one judgement call I had to make (driver shape) is settled by the
 installed driver's own installer and is written up in §2.3.
 
@@ -87,6 +91,13 @@ carried from the eddy *on purpose* so the mesh frame does not silently move — 
 file as needing re-measurement for the V4's actual mount point.
 
 ### 2.3 The judgement call: `[scanner]` + `[mcu scanner]`, not `[mcu cartographer]` + `[probe]`
+
+> **Orchestrator review — REVIEWED and APPROVED (2026-12-04, after handoff):** "v1.2.5's
+> `[mcu scanner]`+`[scanner]`/`sensor: cartographer` shape beats the stale placeholder snippet in
+> `printer.cfg:476-488` — you reproduced both failure traps instead of guessing, proved the config loads
+> fully (195 sections, probe object present, bed_mesh resolves), and the `serial=/dev/null` trick is
+> exactly the right way to separate 'config correct' from 'hardware absent'." The deviation below is
+> therefore **signed off**, not silent.
 
 You told me to follow the installed v1.2.5 docs. I did one better: I read the driver's own installer,
 `~/cartographer-klipper/scripts/setup.py`, which *writes the config for you*. It emits

@@ -821,6 +821,11 @@ with a ShakeTune compatibility check first. Recorded in handoff 022 §3 item 2.
 Handoff: `.ai/handoffs/024-coding-orchestrator.md`. Live-config change (ops-only, not committed); docs
 commit local only, not pushed. Backup `/home/rex/printer_data/config-backup-20261204-185355/`.
 
+**Review status:** Part A **accepted** by the Orchestrator; parent task `01a242ae` **closed** (Order 5 A+B+C
+complete). The one judgement call — using the v1.2.5 installer-canonical `[mcu scanner]` + `[scanner]`
+shape instead of the stale `[mcu cartographer]` + `[probe] pin: cartographer:PA3` placeholder — is
+**REVIEWED and APPROVED** on the record (approval quoted in handoff 024 §2.3).
+
 | Requirement (order 5A step) | What was done | Files touched | Evidence | Result |
 |---|---|---|---|---|
 | (1) retire `sovol_eddy.cfg`/`{include}`, preserve `[bed_mesh]` verbatim | `[include sovol_eddy.cfg]` -> `[include cartographer.cfg]`; `[bed_mesh]` copied byte-identical (sovol_eddy.cfg:26-42) into cartographer.cfg; the old file moved OUT of the config tree to `config-backup-20261204-185355/sovol_eddy.cfg.retired` | live `printer.cfg:22`, new live `cartographer.cfg`, archive | 5 klippy starts; `[bed_mesh]` + `[bed_mesh default]` PRESENT | `[stepper_z]` + `[bed_mesh]` resolve to the cartographer; eddy gone |
