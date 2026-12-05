@@ -257,35 +257,54 @@ END_PRINT
 
 If your slicer profile has no chamber variable, use `CHAMBER=0`.
 
+If your slicer has a minimal chamber temperature (`chamber_minimal_temperature`;
+OrcaSlicer 2.4.1 and later, not Sovol's OrcaSlicer fork), add
+`CHAMBER_MIN=[chamber_minimal_temperature]` to the `START_PRINT` line so the
+print waits for it. A slicer without it stops on the unknown placeholder.
+The filament's "Activate temperature control" can stay either way: ticked,
+OrcaSlicer puts its own `M191` for the full chamber temperature ahead of
+`START_PRINT`, and that one only sets the target (below).
+
 #### Chamber target and wait temperature
 
-For a positive `CHAMBER` value, `PRINT_START` calls `M141` and `M191` from
-[`config/chamber_macros.cfg`](config/chamber_macros.cfg). The wait uses the rear
-chamber sensor. Its minimum is the target **minus the saved tolerance**
-(`ch_wtol`, default 10°C), so `CHAMBER=40` normally waits for at least 30°C,
-not 40°C. The chamber controller still uses the 40°C target.
+`PRINT_START` maps `CHAMBER` to `M141` and `CHAMBER_MIN` to `M191`, from
+[`config/chamber_macros.cfg`](config/chamber_macros.cfg). A positive
+`CHAMBER_MIN` waits until the chamber reaches it, then a positive `CHAMBER`
+becomes the controller's target without a wait. `CHAMBER=60 CHAMBER_MIN=45`
+starts the print at 45°C and keeps controlling to 60°C; `CHAMBER=60` alone
+sets the target and doesn't wait. The wait uses the rear chamber sensor and
+has no timeout. Without a chamber heater only the bed warms the chamber, so
+wait for a temperature your bed reaches.
+
+In a print, `M191` waits only once `PRINT_START` has begun. `PRINT_START`
+sets a latch held in RAM, and `END_PRINT` and `CANCEL_PRINT` clear it (an
+error that stops a print runs `CANCEL_PRINT` through Mainsail's
+`on_error_gcode`, and a restart clears it too). An `M191` before the latch,
+which is where OrcaSlicer puts its own, sets the target like `M141` and says
+so on the console. If the bed has no target yet, that runs `M141`'s
+calculated bed-target fallback until `PRINT_START` sets the bed.
 
 The direct commands distinguish control from waiting:
 
 | Command | Behavior |
 |---|---|
 | `M141 S40` | Set the chamber control target to 40°C without waiting for it. |
-| `M191 S40` | Set the target and wait for at least `40 - tolerance` °C. The exhaust is off for the wait, and control restarts when it ends. |
-| `M191 R40` | Set the target and wait within `40 ± tolerance` °C. |
-| `M191 S40 TOL2` | Wait for at least 38°C and save a 2°C tolerance for subsequent waits. |
+| `M191 S40` | Set the target and wait for the chamber to reach 40°C. The exhaust is off for the wait, and control restarts when it ends. |
+| `M191 R40` | Set the target and wait for 39-41°C, from above or below. |
+| `M191 S40 TOL2` | Set the target and wait for at least 38°C, for this call only. |
 | `M141 S0` | Turn chamber control off without a wait. |
 
 `M191` uses traditional G-code parameter syntax: write `TOL2`, not `TOL=2`.
-`TOL` is persistent: after the example with `TOL2`, a later `M191 S40` or
-`PRINT_START … CHAMBER=40` also waits for at least 38°C. Setting `TOL10` on a
-later `M191` call restores the default tolerance **and performs that call's
-wait**. These temperatures illustrate command semantics, not material presets.
+Earlier versions waited on `CHAMBER` less a saved tolerance (`ch_wtol`,
+default 10°C), so `CHAMBER=40` waited for 30°C. `CHAMBER` no longer waits,
+and `ch_wtol` is no longer read. These temperatures illustrate command
+semantics, not material presets.
 
 `PRINT_START … CHAMBER=0` issues `M141 S0`, so control left running by an
 earlier job stops. Omitting `CHAMBER` skips the chamber commands and leaves
 control as it was. `M141 S0` stops the chamber
 controller/exhaust and an optional chamber heater; it does not turn off the bed
-or hotend or reset the saved wait tolerance.
+or hotend.
 
 The exhaust controller runs every 60 s while chamber control is on. Once
 nothing heats the chamber - the bed target is 0 and any chamber heater is
