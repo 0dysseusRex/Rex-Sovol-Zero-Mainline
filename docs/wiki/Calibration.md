@@ -176,11 +176,11 @@ Default: **4 points** per axis (Rex wrapper). Override: `SAMPLE_COUNT=5`
 
 ## Step 6 — Load cell Z offset (first layer)
 
-Every print, `PRINT_START` runs:
+Every print, `PRINT_START` runs, with the slicer's first-layer temperature:
 
 ```
 SET_GCODE_OFFSET Z=0
-BED_LOADCELL_Z_OFFSET
+BED_LOADCELL_Z_OFFSET TEMP={hotend}
 G28 Z
 ```
 
@@ -191,12 +191,16 @@ BED_LOADCELL_Z_OFFSET
 G28 Z
 ```
 
-**Tuning squish:** After test print, if first layer too close, note baby-step correction (e.g. +0.240 mm). Set in `probe_pressure.cfg`:
+**Nozzle growth:** the touch is at 150°C and the first layer prints hotter, with a longer nozzle. The offset adds that growth for the first-layer temperature: about +0.08 mm at 223°C, +0.14 at 271°C (280 on Sovol's table), farther from the bed. `z_offset` is your squish for a first layer at `z_offset_tuned_at`, and the console line after the touch shows every part. See [CALIBRATION.md](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/blob/master/docs/CALIBRATION.md#load-cell-z-offset-tuning) for the rate and how to change it.
+
+**Tuning squish:** After a test print at any first-layer temperature, if the first layer is too close, note the baby-step correction (e.g. +0.020 mm) and add it to `z_offset` in `probe_pressure.cfg`:
 
 ```ini
 [probe_pressure]
-z_offset: 0.240
+z_offset: 0.020
 ```
+
+**Updating from a fixed squish:** nothing to re-tune. The first print after the update saves its first-layer temperature as `z_offset_tuned_at` (once, never rewritten), so it prints as before and other temperatures are corrected from it. Tuned for another material? `SAVE_VARIABLE VARIABLE=z_offset_tuned_at VALUE=<its first-layer temperature>`.
 
 Or save via display: **Tune → Save Z Offset Now** (`Z_OFFSET_APPLY_PROBE1` + `SAVE_CONFIG`).
 
