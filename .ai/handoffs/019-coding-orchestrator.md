@@ -391,3 +391,31 @@ detach a USB device — and klippy recorded no gcode, no motion and no errors of
   which is why the absence in event 2 is meaningful, but I cannot date event 1's uv_cp to the millisecond.
 * Until the inspection is done, treat any X homing **and** any hand-push of the toolhead as able to drop
   the link.
+
+# 8.9 REVISION NOTE 2026-12-04c (Order 5A) — new operator evidence demotes AH3
+
+> Filed as **§8.9** rather than §8.6 because §8.6 ("What I did not do") was already occupied when order
+> 5A was written. This is the revision note that order asked for; nothing in §8.1–§8.8 is rewritten.
+
+**New evidence (operator, relayed through the Orchestrator in order 5A):** he **unplugged the Plimsoll
+board** and **X homing still crashed.**
+
+**What that proves, and what it costs**
+
+* The crash **survives removal of the entire Plimsoll sub-system** (sensor, its harness, and — with the
+  board off the header — the ADS1220's 3V3 draw and SPI activity on the toolhead). AH3 is therefore
+  **not necessary** for the homing event → **demoted from Medium to Low** for that event.
+* **AH1 (toolhead USB path) and AH2 (toolhead 24 V feed) stay High.** A fault that reproduces with the
+  sensor removed lives *upstream* of the sensor, and those two are the only remaining single-fault
+  stories that also explain event 2 (the 13:22:57 detach).
+* AH4 (shared 24 V rail sag) stays **Medium-low / homing-only co-factor**; AH5 (X endstop PB3 short)
+  **Low**; AH6 (G431 hardfault) **Very low**. The §8.4 table otherwise stands.
+* **New constraint on every future theory:** any explanation must account for a crash with the Plimsoll
+  **disconnected**. Sensor-side shorts, bridge 3V3 consumption, and ADS1220 SPI traffic are excluded as
+  the *trigger* (they remain possible as *aggravators* while connected).
+* **Caveat, stated plainly:** "unplugged" has not been pinned down to the connector level. If the H36
+  itself was also unplugged/replugged around the attempt — and it *is* currently off the bus, see below —
+  then AH1/AH2 are immediately back in play, which is exactly why they are not demoted.
+* Side fact from the same session, relevant to the load-cell thread: `[load_cell plimsoll]` stays
+  **active** in `printer.cfg` and was verified on 2026-12-04 (order 5A, handoff 024) to **not block
+  klippy config load** with the board absent. Its pins are all on `extruder_mcu`.

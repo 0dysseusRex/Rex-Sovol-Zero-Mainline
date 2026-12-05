@@ -813,3 +813,44 @@ with a ShakeTune compatibility check first. Recorded in handoff 022 §3 item 2.
 * Not touched, per the lead: the main-MCU fan family `cycle_time` values, and the stale comment at
   `printer.cfg:40`. `SAVE_CONFIG` did not reformat anything (auto block starts at :521, unchanged).
 * Tests: `py -3 -m unittest discover -s tests` -> 36 tests, OK.
+
+---
+
+## Task `01a243e0` — Order 5 Part A: full eddy retirement, Cartographer becomes the Z probe (2026-12-04 18:5xZ)
+
+Handoff: `.ai/handoffs/024-coding-orchestrator.md`. Live-config change (ops-only, not committed); docs
+commit local only, not pushed. Backup `/home/rex/printer_data/config-backup-20261204-185355/`.
+
+| Requirement (order 5A step) | What was done | Files touched | Evidence | Result |
+|---|---|---|---|---|
+| (1) retire `sovol_eddy.cfg`/`{include}`, preserve `[bed_mesh]` verbatim | `[include sovol_eddy.cfg]` -> `[include cartographer.cfg]`; `[bed_mesh]` copied byte-identical (sovol_eddy.cfg:26-42) into cartographer.cfg; the old file moved OUT of the config tree to `config-backup-20261204-185355/sovol_eddy.cfg.retired` | live `printer.cfg:22`, new live `cartographer.cfg`, archive | 5 klippy starts; `[bed_mesh]` + `[bed_mesh default]` PRESENT | `[stepper_z]` + `[bed_mesh]` resolve to the cartographer; eddy gone |
+| (2) fix every eddy reference from 021 §3 | 10 dependencies closed: G28 override deleted (stock G28 back), 6 eddy macros deleted, eddy `BED_MESH_CALIBRATE` rapid_scan wrapper deleted, 2 display menus deleted, `[eddy_loadcell_calibrate]` deleted, SAVE_CONFIG eddy block deleted, comments de-eddied | live `printer.cfg`, `Macro.cfg`, `display_macros.cfg` | `grep -rni eddy` over live `.cfg` = **zero non-comment hits** | no live eddy reference remains |
+| (3) enable the cartographer probe, device-probe first, serial commented if absent | device-absent confirmed (no `lsusb` entry, no `/dev/ttyACM*`/`ttyUSB*`, empty by-id); config uses the **v1.2.5 installer-canonical** shape `[mcu scanner]` + `[scanner] mcu: scanner / sensor: cartographer`, transport lines commented | live `cartographer.cfg` | `~/cartographer-klipper/scripts/setup.py` + `scanner.py:294-302`; object list shows `probe`, `scanner`, `mcu scanner` | probe object + probe chip both registered, no device dependency invented |
+| (4) end state = halt exclusively on the cartographer MCU; cfg_check + pin matrix + full grep | reached exactly that halt; two-run proof that no other config error exists (temp serial -> full 195-section load -> revert -> sha-identical) | live config | final `state=error`: `Option 'serial' in section 'mcu scanner' must be specified`; `cfg_check.py` OK; `pin_matrix.py` 60 pins / 0 invalid / 0 problems | **205 -> 195 sections, arithmetic closes** (-9 eddy -2 menus +1 `[mcu scanner]`) |
+| (5) record new operator evidence, keep load cell active, verify it does not block startup | 019 **§8.9** revision note written (AH3 -> **Low** for the homing event, AH1/AH2 stay High, new "must explain a crash with the Plimsoll disconnected" constraint); `[load_cell plimsoll]` untouched and ACTIVE | `.ai/handoffs/019-coding-orchestrator.md` §8.9; live `printer.cfg:510` | `[load_cell plimsoll]` PRESENT in a full config load with the board absent | load cell does not block config load; left active |
+
+**Key facts**
+
+* **The halt is the deliverable, not a failure:** `Option 'serial' in section 'mcu scanner' must be
+  specified`. Deleting the sections instead would leave `[stepper_z]` with no probe chip and `[bed_mesh]`
+  with no probe object — a worse error.
+* The `[mcu cartographer]` + `[probe] pin: cartographer:PA3` placeholder from 021 §3 is the **legacy**
+  `[cartographer]` driver shape and is *not* used. Two traps were reproduced rather than guessed: a bare
+  `[scanner]` instantiates the scanner section itself as an MCU (`Option 'serial' in section 'scanner'`),
+  and `[scanner]` registers the `probe` object itself so a second `[probe]` would collide.
+* Klipper builds all `[mcu …]` objects (`klippy.py:120-121`) **before** loading ordinary sections, which is
+  why a transport-less `[mcu …]` masks everything further down. That mask is what sent me to
+  `scripts/setup.py` for the canonical shape.
+* "cfg_check" on this box = make the whole config load for real with a dummy serial, then revert. Done
+  twice, sha-verified identical after each restore.
+* Pin matrix after retirement: **PB10/PB11 (the eddy's software-I2C) are now claimed by nothing**; the 4
+  duplicate claims are the pre-existing HB2 double `[filament_switch_sensor filament_sensor]` and the
+  shared TMC5160 SPI bus (PB4/PB5/PB6); 0 invalid pins on the G431CB; the cartographer adds **no host pins**.
+* Carried over from the eddy on purpose: `x_offset: -19.8`, `y_offset: -0.75` (flagged in-file as needing
+  re-measurement for the V4 mount) and the eddy-era `[bed_mesh default]` profile.
+* **Not mine:** `printer.cfg` already carried the operator's load-cell keys (`spi_speed: 256000`,
+  `input_mux: AIN0_AIN1`, `vref: internal`, `counts_per_gram: 127.5427`, `reference_tare_counts: -115000`)
+  by the time I edited, and the H36 was already offline (`mcu 'extruder_mcu': Unable to connect`).
+* Final live shas: `printer.cfg 70fa0afa…a943` (17 395 B), `Macro.cfg 8616 B`, `display_macros.cfg`
+  13 761 B, `cartographer.cfg 4100 B`, `probe_pressure.cfg 8635572a…` (3 808 B, **unchanged**).
+* Tests: `py -3 -m unittest discover -s tests` -> 36 tests, OK.
