@@ -859,3 +859,31 @@ shape instead of the stale `[mcu cartographer]` + `[probe] pin: cartographer:PA3
 * Final live shas: `printer.cfg 70fa0afa…a943` (17 395 B), `Macro.cfg 8616 B`, `display_macros.cfg`
   13 761 B, `cartographer.cfg 4100 B`, `probe_pressure.cfg 8635572a…` (3 808 B, **unchanged**).
 * Tests: `py -3 -m unittest discover -s tests` -> 36 tests, OK.
+
+---
+
+## Task `01a24cfd` — Do the six rpcyan586 PRs ask the maintainer anything? (2026-12-06 20:17Z)
+
+**Mode: read-only.** No merge, no comment, no review, no push, no checkout. Handoff
+`.ai/handoffs/026-coding-orchestrator.md`.
+
+| Requirement (from the handoff) | What changed | File paths | Evidence / command | Result |
+|---|---|---|---|---|
+| Per-PR table: state, #comments, #reviews | §3 — one row per PR, plus inline/linked-issue/label columns | `.ai/handoffs/026-coding-orchestrator.md` | `gh pr view <N> --json number,title,author,state,isDraft,createdAt,url,body,commits,comments,reviews,reviewDecision,labels,closingIssuesReferences,mergeable,additions,deletions,changedFiles` for N in 12,14,15,16,17,18 | 6 rows: all **OPEN · MERGEABLE**, comments **1/0/0/0/0/1**, reviews **0**, inline **0**, labels **none**, `reviewDecision` **null**, linked issues **none** |
+| Verbatim quotes of maintainer-directed questions/asks, each reduced to "he wants X decision", or explicit "none found" | §4 — one subsection per PR: the closest passage quoted verbatim, then a one-line translation, then why it is not a question | same file, §4.1–§4.6 | Full corpus pulled (body + single-commit message + issue comments + reviews + inline `--paginate`) and swept for `?` | **none found, 6/6.** Exactly one `?` in the corpus: #16's console hint `Tuned for another material? SAVE_VARIABLE …`, addressed to the printer's end user |
+| Note anything the author flags as needing follow-up AFTER merge | §5 — six-row table (what, who acts, does it block) | same file, §5 | quotes carried from §4 | 6 items, none blocking: #18 tap threshold re-check after divider 2→3; #16 first print must be the material `z_offset` was tuned for else one `SAVE_VARIABLE`, and `Z_OFFSET_APPLY_PROBE1` stays broken ("a separate fix"); #12 `CHAMBER` stops waiting and `CHAMBER_MIN` needs Orca 2.4.1; #17 stock pad not our brass-brush stage; #15 per-unit numbers on PE13; #14 Sovol 1.3.7 + go2rtc, not crowsnest |
+| No merge / comment / review / push | nothing performed; the scan is `gh pr view` + `gh api …/comments` (GET) only | — | `git status --short` | clean apart from untracked `.ai` files; no remote writes |
+
+**Verdict delivered to the operator:** **No — there is no question waiting for us.** All six are
+single-commit, unreviewed, unlabelled, `MERGEABLE`, with `reviewDecision: null`, so there was never a
+review or review thread in which a question could have been raised. The nearest things to a request
+are declarative notes (#18 "the tap threshold is worth a re-check after the change"; #16 "that's a
+separate fix"), logged as post-merge follow-ups rather than as answers owed to the author.
+
+**My reading, kept separate from his words (§6):** the merges do hand *us* three decisions — #12 is a
+behaviour change (`CHAMBER` no longer waits), #18 and part of #14 now only touch the distribution
+template because the live CB1 retired `sovol_eddy.cfg` on 2026-12-04, and #14's 2 µm result was measured
+on the eddy mesh path rather than the Cartographer path the printer now uses.
+
+* Tests: no code changed; the repo suite was not re-run for this task (nothing to test).
+* Commit: docs-only, local. No push.
