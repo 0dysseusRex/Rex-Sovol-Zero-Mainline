@@ -127,7 +127,7 @@ SAVE_CONFIG
 
 **Display menu:** Prepare → Calibration → **Eddy Cal (Load Cell)**
 
-**After calibration:** If Klipper warns `Should set 'max_sensor_hz' to at least …`, raise `max_sensor_hz` in `sovol_eddy.cfg` above the peak frequency in your saved `calibrate` table (Rex default: **5930000**), then `FIRMWARE_RESTART`.
+**After calibration:** If Klipper warns `Should set 'max_sensor_hz' to at least …`, raise `max_sensor_hz` in `sovol_eddy.cfg` above the peak frequency in your saved `calibrate` table (Rex default: **6500000**), then `FIRMWARE_RESTART`.
 
 ---
 
