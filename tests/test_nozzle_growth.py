@@ -144,7 +144,8 @@ class TouchOffsetTest(unittest.TestCase):
         config.read(CONFIG_DIR / "Macro.cfg", encoding="utf-8")
         out = jinja2.Environment("{%", "%}", "{", "}").from_string(
             config["gcode_macro PRINT_START"]["gcode"]).render(
-                params={"BED": "100", "HOTEND": "250"}, rawparams="BED=100 HOTEND=250")
+                params={"BED": "100", "HOTEND": "250"}, rawparams="BED=100 HOTEND=250",
+                printer={"print_stats": {"state": "printing"}})
         self.assertIn("BED_LOADCELL_Z_OFFSET TEMP=250.0", [l.strip() for l in out.splitlines()])
 
 

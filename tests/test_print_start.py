@@ -17,12 +17,14 @@ CONFIG_DIR = Path(os.environ.get(
 
 
 def print_start(rawparams):
-    """PRINT_START reads only its params, so rendering it shows what it sends."""
+    """PRINT_START reads its params and the print state, so rendering it shows what it sends."""
     config = configparser.RawConfigParser(strict=False, inline_comment_prefixes=(";", "#"))
     config.read(CONFIG_DIR / "Macro.cfg", encoding="utf-8")
+    printer = {"print_stats": {"state": "printing"}}
     params = {key.upper(): value for key, value in re.findall(r"(\w+)=(\S+)", rawparams)}
     out = jinja2.Environment("{%", "%}", "{", "}").from_string(
-        config["gcode_macro PRINT_START"]["gcode"]).render(params=params, rawparams=rawparams)
+        config["gcode_macro PRINT_START"]["gcode"]).render(
+        params=params, rawparams=rawparams, printer=printer)
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
