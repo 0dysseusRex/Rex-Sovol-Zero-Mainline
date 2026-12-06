@@ -181,6 +181,10 @@ SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
 G90
 ```
 
+`CHAMBER` sets the chamber target without waiting. With OrcaSlicer 2.4.1 or
+later, add `CHAMBER_MIN=[chamber_minimal_temperature]` to the `START_PRINT`
+line to wait for the filament's minimal chamber temperature first.
+
 **End G-code:**
 ```gcode
 END_PRINT
