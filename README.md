@@ -259,6 +259,15 @@ END_PRINT
 
 If your slicer profile has no chamber variable, use `CHAMBER=0`.
 
+**Upgrade notice: `CHAMBER` alone no longer waits.** Since
+[PR #12](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/pull/12), `CHAMBER`
+only sets the target and nothing else. A start script that passes `CHAMBER` on its
+own used to wait for the chamber, target less the old `ch_wtol` tolerance. It now
+goes straight on to probing and purging, without waiting and without a console
+message. To wait again, pass `CHAMBER_MIN` with the minimum temperature to reach;
+it needs the slicer variable described next, and therefore OrcaSlicer 2.4.1 or
+later.
+
 If your slicer has a minimal chamber temperature (`chamber_minimal_temperature`;
 OrcaSlicer 2.4.1 and later, not Sovol's OrcaSlicer fork), add
 `CHAMBER_MIN=[chamber_minimal_temperature]` to the `START_PRINT` line so the
