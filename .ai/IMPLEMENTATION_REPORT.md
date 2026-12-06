@@ -887,3 +887,35 @@ on the eddy mesh path rather than the Cartographer path the printer now uses.
 
 * Tests: no code changed; the repo suite was not re-run for this task (nothing to test).
 * Commit: docs-only, local. No push.
+
+---
+
+## Task `01a24d10` — Merge the six rpcyan586 PRs, answer #12, note the Orca requirement (2026-12-06)
+
+**Authorised remote writes (operator D-20261206b):** 6 merges + 1 comment + 1 README commit/push.
+Handoff `.ai/handoffs/027-coding-orchestrator.md`. `origin/master` `0475cca` → **`2677732`**.
+
+| Requirement (from the handoff) | What changed | File paths / remote objects | Evidence / command | Result |
+|---|---|---|---|---|
+| Pre-flight write auth | verified as the repo owner with admin | — | `gh api user --jq .login`; `gh api repos/… --jq .permissions` | `0dysseusRex`, `admin=true`; no `push --dry-run` probe used |
+| Merge #18 → #15 → #14 → #17 → #16 → #12 with `--squash` | six squash commits on `origin/master`, one at a time | `origin/master`: `20fdb84`, `a9779d9`, `9d14fe0`, `81a15cd`, `00d9eaa`, `8d550d3` | `gh pr merge <N> --squash --delete-branch=false` + `git fetch origin` + tip check after each | 6/6 MERGED, no conflict, no rebase, 0 open PRs |
+| Reply on #12 about the Orca requirement | one comment | `pull/12#issuecomment-7464506349` | `gh pr comment 12 --body-file`, re-read via `gh api …/issues/12/comments` | posted once, verbatim recorded in §5 |
+| README note (`CHAMBER` set-only, `CHAMBER_MIN` to wait, Orca ≥ 2.4.1, bare-`CHAMBER` scripts go silent) | +9 lines beside the start-gcode block | `README.md`, commit **`2677732`** | detached worktree off `origin/master` → commit → FF-check → `git push origin HEAD:master` | pushed; note sits directly before the `chamber_minimal_temperature` paragraph |
+| Leave local bench master clean; no CB1 / `Live Printer/` / flash / restart touch | local `master` untouched at `5d1c1c9` | — | `git rev-list --count` | 58 ahead / 18 behind — an ff is impossible by design; nothing local pushed |
+
+**Finding, reported and deliberately not fixed:** the merged tree has **3 test errors** (2 in
+`tests/test_print_start.py`, 1 in `tests/test_nozzle_growth.py`) because `PRINT_START` now reads
+`printer.print_stats.state` — added by #12 — while the #14/#16 helpers still render it with
+`params`/`rawparams` only. Neither PR could have caught it alone: #12's 94-test run predates those
+files. A two-line stub patch was proven in a throwaway worktree (**107/107 OK**), kept in
+`.tmp/tests-fix.patch`, and **not** pushed — a seventh `master` commit is outside the authorised
+scope; it needs a go, or can go to the author as a follow-up PR.
+
+**Deviation recorded:** history shows `Merge pull request #11/#13` (merge commits), not squash, and
+only `#9` squash-merged. The explicit `--squash` instruction was followed anyway (it has precedent,
+and the shape is not reversible under the no-force rule); flagged in handoff §4 in case the
+merge-commit style is the real preference.
+
+* Tests: `py -3 -m unittest discover -s tests` on `origin/master`@`2677732` → 107 tests, **3 errors**;
+  with the prepared patch → **107 tests, OK**.
+* Commits: remote — the six merges + `2677732` (authorised). Local — docs only, no push.
