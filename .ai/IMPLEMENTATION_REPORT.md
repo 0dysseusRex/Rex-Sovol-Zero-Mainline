@@ -919,3 +919,32 @@ merge-commit style is the real preference.
 * Tests: `py -3 -m unittest discover -s tests` on `origin/master`@`2677732` → 107 tests, **3 errors**;
   with the prepared patch → **107 tests, OK**.
 * Commits: remote — the six merges + `2677732` (authorised). Local — docs only, no push.
+
+---
+
+## Task `01a24d3b` — Push the test fix, close out #12, record the merge-commit style (2026-12-06)
+
+**Authorised remote writes (operator D-20261206c):** 1 push + 1 comment. Handoff
+`.ai/handoffs/028-coding-orchestrator.md`. `origin/master` `2677732` → **`3f81f53`**.
+
+| Requirement (from the handoff) | What changed | File paths / remote objects | Evidence / command | Result |
+|---|---|---|---|---|
+| Push the parked test fix as a normal non-force commit | `printer` stub at both `PRINT_START` render sites, plus the one-line docstring correction | `tests/test_print_start.py`, `tests/test_nozzle_growth.py`, commit **`3f81f53`** (+6 / −3) | worktree off `2677732` → `git apply` → suite → commit → FF check → `git push origin HEAD:master` | pushed `2677732..3f81f53`; `git ls-remote` confirms `3f81f53…` |
+| Re-run the suite to 107 tests, 0 errors / 0 failures, before push | — | — | `py -3 -m unittest discover -s tests` before the push, and again in a fresh worktree at the pushed tip | `Ran 107 tests` / `OK` both times |
+| Commit message references the merge-sequence side effect | message explains #12's `print_stats.state` vs the #14/#16 helpers and why no single PR could see it | commit `3f81f53` | `git show --stat` | 2 files, +6/−3 |
+| Post one closing comment on #12 (README SHA + fix SHA) | one comment | `pull/12#issuecomment-7465176645` | `gh pr comment 12 --body-file`, re-read via `gh api …/issues/12/comments` | posted once; PR still `MERGED`, `labels=0`, 3 comments total |
+| Record the merge-commit preference for future PRs | handoff §3, governance block for `DECISIONS.md` | `.ai/handoffs/028-coding-orchestrator.md` | — | `gh pr merge --merge` for future rpcyan586 PRs; **do not** rewrite the six squash commits |
+| No CB1 / `Live Printer/` / other GitHub change; one local docs commit | local `master` only | — | `git rev-list --count`, `gh pr view 12 --json state,labels` | 61 ahead / 19 behind, nothing pushed; no PR state, label or branch change |
+
+**Correction recorded in the handoff:** the assignment named `_render_with_macro_params` and
+`_load_kcup_template`; neither exists. The real sites are `print_start()` in
+`tests/test_print_start.py:20` and an inline render at `tests/test_nozzle_growth.py:146`. The patch
+that was actually parked and proven in 027 §8 was applied — same two files, same two edges.
+
+**Judgement calls, both allowed by the assignment and both noted:** the docstring correction was
+included (it is the sentence that caused the bug — a helper documenting a false precondition about the
+macro), and `.tmp/tests-fix.patch` was kept (untracked, gitignored, now superseded by `3f81f53`, cited
+by 027 §8).
+
+* Tests: `py -3 -m unittest discover -s tests` → 107 tests, `OK`, before the push and on the pushed tip.
+* Commits: remote — `3f81f53` (authorised). Local — docs only, no push.
