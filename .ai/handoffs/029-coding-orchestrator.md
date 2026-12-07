@@ -318,3 +318,143 @@ Neither run wrote anything, which is the proof that the guard holds.
 
 Nothing in the tree is in an intermediate state; the only "in progress" thing is the hardware wait.
 
+---
+
+## 13. Branch 3 executed: the same drop, and the board does not come back
+
+The operator reported that after a replug and a power-cycle the problem persists, the cable looks fine, and both boards are alive as two `1d50:614e` devices. That sent me into branch 3. What the box shows is the same drop as before, but with one new and decisive detail: **after the disconnect the V4 does not re-enumerate at all.**
+
+### 13.1 Preconditions — the drop line is unchanged
+
+This boot is fresh (`journalctl -k -b`, all times MST 2026-12-06):
+
+| time | event |
+|---|---|
+| 23:10:51 | `usb 6-1` = `1a86:8091` QinHeng hub enumerates (4 ports) |
+| 23:10:51 | `usb 6-1.2` = `1d50:614e`, `Manufacturer: Cartographer`, `SerialNumber: 4F0028001850303655333520` |
+| 23:10:51 | `usb 6-1.4` = `1d50:614e`, `Manufacturer: Klipper`, `SerialNumber: 470062000B50475531373820` |
+| 23:10:52 | `systemd[1]: Started klipper.service` |
+| 23:10:56 | klippy `Start printer at … (1796623856.7 14.1)` — first session of this boot |
+| **23:11:12** | **`usb 6-1.2: USB disconnect, device number 3`** |
+
+and the log's last lines are exactly the same handoff point as before:
+
+```
+Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )
+MCU 'scanner' config: ADC_MAX=4095 BUS_PINS_spi1=PA6,PA7,PA5 … MCU=stm32g431xx …
+Sending MCU 'scanner' printer configuration...
+b'Got EOF when reading from device'
+```
+
+So the drop line did **not** change; no reassessment was needed, branch 3 was the right branch. The disconnect lands 21 s after enumeration and 16 s after klippy starts, i.e. again at the scanner config send.
+
+### 13.2 Attribution guard applied (two identical VID:PID)
+
+Checked before and after, by serial, not by port:
+
+| | before | after |
+|---|---|---|
+| `1d50:614e` count | 2 | **1** |
+| `/dev/serial/by-id/` | `…_470062…` (H36) + `…_4F002800…` (V4) | **only** `…_470062…` |
+| `lsusb` | `Bus 006 Device 003` + `Device 004` | only `Bus 006 Device 004` |
+| hub port 2 | `configured` | **`not attached`** |
+| hub port 4 | `configured` | `configured` |
+
+Device number **3 = `6-1.2` = the Cartographer**. The H36 is device 4 on `6-1.4` and survived, which matches the operator's observation exactly — board-level detach, not a hub-wide event. Note the port is **2** on this boot; bus/port numbers shift across boots (the earlier session had it on `5-1.1`), so any future report must key on the serial, never on the path.
+
+### 13.3 A real disconnect, not a silent vanish
+
+The kernel logged `usb 6-1.2: USB disconnect, device number 3`. That is a genuine USB detach event, the same class as the H36 signature in 019b §8.5, not a device that keeps its port open and just goes quiet. **But it never came back**: no `new full-speed USB device` line after 23:11:12, port 2 stayed `not attached` for the following ten minutes, `over_current_count=0`. This is new information and it is worse than §12.2: previously the failure was "drops during config send"; now it is "drops during config send and stays dead until power is removed from the board".
+
+### 13.4 Why the staged bisect could not be run
+
+The bisect needs the scanner MCU reachable at restart time. It is not — there is no `by-id` node. With `[mcu scanner]` unable to open its port, klippy dies at `mcu 'scanner': Unable to open serial port` **before a single config byte is sent**, so `[adxl345]` is never exercised and the result would be meaningless; it would also read as "still drops", which would be a false attribution.
+
+Therefore **I did not apply `bisect_on.sh`**. Nothing was switched, nothing was restarted, and the config is byte-identical to the snapshot:
+
+```
+a178fc220da772d90a2c341aa67a271710dadfac3c8e2bba120fc15e5d50f05e  printer.cfg     17979 B
+28165f570f70ba12143fc286a43a7ea7b3bd7bf2c5157e566bb4dd8c51b30aba  cartographer.cfg 4021 B
+```
+
+No restore was needed, so `bisect_off.sh` was not run either. Gating held: no homing, no calibration, no motion, no heat, no Klipper update, no flash, no GitHub, nothing pushed.
+
+### 13.5 Remote revive attempts — all failed
+
+- sysfs, **port 2 only** (port 4/H36 never touched): `echo 1 > 6-1-port2/disable`, 3 s, `echo 0`, then polled every 2 s for 20 s. Port stayed `not attached`, `1d50:614e` stayed at 1, and the kernel logged **no event at all** for the enable.
+- This repeats the earlier attempt from §12.2 (then on the previous boot's port 1).
+
+Conclusion, measured not guessed: a logical port power-cycle cannot revive it. Only removing power from the board can.
+
+### 13.6 Klipper stopped (item 4)
+
+- Measured first: **no churn**. `1401405 B → 1401405 B` over 8 s, PID 514 in state `S`, 5 CPU ticks per 5 s (~1 %). The ~4 KB/3 s loop in §12.1 belonged to the previous boot's PID 1910; this box rebooted at 23:10:51 and that loop is gone.
+- Stopped anyway, on the judgement clause and for a concrete reason: a hung startup process would grab `/dev/serial/by-id/usb-Cartographer_…` the moment the board reappears and immediately send the scanner config — consuming the only test window and re-killing the board before stage 1 is applied.
+- `systemctl stop klipper` → `inactive` / `dead`, MainPID 0, log frozen at 1401405 B. Nothing in the box will touch the V4 until it is started deliberately.
+
+### 13.7 One action for the operator, then tell me
+
+1. Remove power from the V4 specifically if it has its own supply; otherwise power-cycle the printer. **A USB replug alone will not do it** — the firmware is dead to USB (§13.3).
+2. Do **not** start klipper. It is stopped on purpose; that is what preserves the test window.
+3. Say the word that the board is back.
+
+Then I take over: confirm the `…_4F002800…` by-id node exists → apply stage 1 (H36 accelerometer) → `systemctl start klipper` → read the result. Branch from there per §12: survives ⇒ the scanner accelerometer config is the fault and I draft the rpcyan586 repro for you; still drops ⇒ base scanner config or the board, reported, not guessed.
+
+### 13.8 The one question only the operator can answer — **ANSWERED, see 13.11**
+
+I wrote this before D-20261206f landed; keeping it verbatim as the record of what I asked and why:
+
+Is this V4 running **stock/genuine Cartographer firmware, or has it been reflashed** (self-built Klipper, Katapult, anything else)? It advertises `CARTOGRAPHER v4 6.2.0`, 102 commands, and `kconfig: None` — a genuine Cartographer build or a home-grown one look the same from here. That answer decides what "firmware fault" even means: an upstream bug to report, or a build we have to replace. I am not guessing at it.
+
+**Answered by the operator (D-20261206f):** not stock. SHIPPED USB firmware → he flashed the CAN firmware → the CAN path failed → he reflashed *back* to USB firmware via DFU with the official Cartographer flashing software, and it now reports `CARTOGRAPHER v4 6.2.0`. Reflash remains **not authorised**.
+
+### 13.9 The rpcyan586 repro is deliberately not drafted
+
+The plan requires an isolation result before the author is involved, and there is none yet. So that nothing is lost, the two candidate questions are recorded:
+
+- **if stage 1 is clean** — scanner-MCU accelerometer (`cs_pin: scanner:PA3`, `spi_bus: spi1`, exactly what `scripts/setup.py:480-498` writes) makes `CARTOGRAPHER v4 6.2.0` drop USB at `Sending MCU 'scanner' printer configuration…`; removing the scanner `[adxl345]` lines resolves it.
+- **if it still drops** — does that firmware accept *any* scanner config on a Klipper host (host klippy `v0.14.0-7`, 102 commands, `BUS_PINS_spi1=PA6,PA7,PA5` admitted in its own config dump)?
+
+Neither is posted; both wait for your routing and the operator's go.
+
+### 13.10 State as this section closes
+
+| Item | Value |
+|---|---|
+| `printer.cfg` | `a178fc22…`, 17979 B — unchanged, scanner accel active |
+| `cartographer.cfg` | `28165f57…`, 4021 B — unchanged |
+| klipper | **inactive**, stopped deliberately (§13.6) |
+| V4 on USB | **absent**; `6-1-port2 state=not attached`; no `by-id` node |
+| H36 on USB | present, `6-1-port4 configured`, `…_470062…` → `/dev/ttyACM1` |
+| klippy.log | frozen at 1401405 B |
+| `Live Printer/` | **not refreshed — no live file changed state.** The bisect never applied, so there is no second config variant to capture; the only change is hardware presence, which belongs in this section, not in the file snapshot |
+
+### 13.11 Firmware lens (D-20261206f): what the on-box docs say, and what it does to the bisect
+
+Provenance as recorded by the operator: shipped USB firmware → CAN firmware flashed → CAN path failed → **reflashed back to USB via DFU with the official Cartographer software**, now reporting `CARTOGRAPHER v4 6.2.0`. Reflash is not authorised and I have not touched firmware.
+
+**What the on-box repo SAYS** (driver head `d8fbed7`, tag `v1.2.5` — quoted, no inference):
+
+| Fact | Where |
+|---|---|
+| The tree ships **no v4 firmware at all**. `firmware/` holds only `v1/carto-rp2040.uf2` and `v2-v3/*`: `Cartographer_USB_4_0_0_8kib_offset.bin`, `Cartographer_CAN_{250000,500000,1000000}_8kib_offset.bin`, `Katapult_{250k,500k,1m,USB}.bin`, plus `archive/`, `combined-firmware/`, `katapult-deployer/`, `survey/` | `ls firmware/` |
+| On v2-v3, USB and CAN are **separate images with separate filenames** — one transport per flash | `firmware/v2-v3/` |
+| `firmware/v2-v3/README.md` is six lines: Klipper older than `v0.12.0-85` → use `archive/`; newer → the latest file in that folder; the upgrade/downgrade guide lives on **docs.cartographer3d.com**. It says **nothing** about v4, about USB-vs-CAN capability differences, or about DFU | `firmware/v2-v3/README.md` |
+| DFU appears only as a flasher transport: `FlashMethod` = `CAN`, `USB`, `DFU` | `scripts/firmware.py:51` (`DFU = "DFU"`), `:473` (`dfu: "Dfu"`) |
+| **No minimum-firmware-version gate anywhere in the drivers.** `scanner.py:1338` merely records `self.fw_version = self._mcu.get_status()["mcu_version"]`; `:1737` and `:2458`/`:2468` (`_CONFIG_FW_VERSION = "model_fw_version"`) use it only to key/invalidate a saved ScannerModel when the firmware changes; `cartographer.py` has no version check at all | `scanner.py`, `cartographer.py` |
+| The repo adds **zero** MCU config commands of its own — `add_config_cmd` does not appear in any tracked `.py` | `git grep -c add_config_cmd` → 0 |
+
+So: the docs tell us the **v4 flashing procedure is off-box** (docs.cartographer3d.com) and that the repo cannot verify what a v4 image should contain. They do not state a minimum version, and nothing on-box rejects 6.2.0.
+
+**What the box proves, independent of the docs:** the board presented CDC-ACM and completed identify — `Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )` — so it is a build with working USB *and* the Klipper protocol. A CAN-only build cannot do that. The round trip back to USB therefore produced a firmware that boots, enumerates, and speaks.
+
+**A decisive detail about the crash point**, read out of the host source rather than guessed:
+
+- `mcu.py:1069-1070` logs `Sending MCU 'scanner' printer configuration...` **only after** `_finalize_config()` has already serialized every command against the firmware's advertised command list. Reaching that line therefore *proves the firmware advertises every command the host is about to send*; a missing one would have raised a config error earlier (and `_send_cfg_init_commands`, `mcu.py:1035`, only surfaces pin-enumeration errors).
+- What `[adxl345]` on the scanner actually contributes is exactly three commands: `config_spi oid=… pin=… cs_active_high=…` (`klippy/extras/bus.py:53`), `config_adxl345 oid=… spi_oid=…` (`adxl345.py:215`), `query_adxl345 oid=… rest_ticks=0` (`adxl345.py:217`). The `[scanner]` driver adds none (table above).
+- The scanner's own config dump corroborates the capability: `BUS_PINS_spi1=PA6,PA7,PA5`, `BUS_PINS_spi1_PA6_PA7_PA5`, `BUS_PINS_spi2/3…`, `RESERVE_PINS_USB=PA11,PA12`, `CARTOGRAPHER_ADC_SMOOTH_COUNT=16`, `CARTOGRAPHER_SENSOR_FREQ_DIVISOR=8`, `CLOCK_FREQ=170000000`, `MCU=stm32g431xx` — a Cartographer-customised Klipper build with SPI compiled in.
+
+Read together: this is **not** an "unsupported command" failure. The firmware is asked to process a config it has declared it supports, and the device leaves USB while doing it. That is consistent with a fault inside the firmware's handling of the scanner's SPI/accelerometer config — though I will not claim it is proven, because the same config block also carries the non-SPI scanner config, and the device could fault before reaching the SPI commands. The staged bisect separates exactly those two cases, which is why it is still the right next step and unchanged in design.
+
+**The one thing the provenance changes:** each attempt costs a physical power-cycle (§13.3), so the bisect must be done in a single shot with the board freshly powered and klipper stopped — which is the state I have left the box in.
+

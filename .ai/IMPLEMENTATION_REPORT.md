@@ -987,3 +987,46 @@ re-verified without writing.
 * Tests: none run — the gates forbade homing, mesh, shaper and movement. The startup proof is the
   klippy config dump plus the transport failure, both quoted in handoff §7.
 * Commits: local docs only, no push. `origin/master` remains `3f81f53`.
+
+**Follow-up, same task, branch 3 of the agreed conditional plan (handoff 029 §13).** The operator
+reported the problem persisting after a replug and a power-cycle, so the staged accelerometer bisect
+was due. Preconditions were checked first and the drop line was unchanged: this boot enumerated the
+V4 at 23:10:51 (`usb 6-1.2`, serial `4F002800…`), klippy started at 23:10:52, and the kernel logged
+`usb 6-1.2: USB disconnect, device number 3` at 23:11:12, exactly at
+`Sending MCU 'scanner' printer configuration…` followed by `Got EOF`.
+
+| Item | Finding |
+|---|---|
+| Attribution (two identical `1d50:614e`) | device number 3 = `6-1.2` = the Cartographer, by serial; the H36 (`…470062…`, device 4, `6-1.4`) survived. Board-level detach, not hub-wide — matches the operator. |
+| Nature of the loss | a real kernel `USB disconnect`, but **the device never re-enumerates**; port 2 stayed `not attached`, no `new device` line, `over_current_count=0`. Worse than the previous state: dead until power is removed. |
+| Remote revive | sysfs power-cycle of **port 2 only** (`disable` 1 → 0, polled 20 s) did nothing and produced no kernel event. Port 4/H36 never touched. |
+| Staged bisect | **not run, deliberately.** With no `by-id` node, klippy dies at `Unable to open serial port` before any config byte is sent, so `[adxl345]` is never exercised; a run would be meaningless and would read as a false "still drops". |
+| Config state | unchanged and byte-identical: `printer.cfg` `a178fc22…` 17979 B, `cartographer.cfg` `28165f57…` 4021 B. No `bisect_off.sh` needed. |
+| Klipper | measured first (no churn: 1401405 B → 1401405 B over 8 s; the §12.1 loop died with the 23:10:51 reboot), then **stopped deliberately** so a hung startup process cannot grab the port and re-kill the board the moment it reappears. `inactive`, MainPID 0, log frozen. |
+| `Live Printer/` | not refreshed — no live file changed state, so there is no second config variant to capture. |
+
+Gates held throughout: no homing, no calibration, no motion, no heat, no Klipper update, no flash, no
+GitHub, nothing pushed. One question is now with the operator (handoff 029 §13.8): whether the V4 runs
+stock Cartographer firmware or a self-flash — only he knows, and it decides whether a firmware fault is
+an upstream report or a build to replace. The rpcyan586 repro is **not** drafted; it waits for the
+isolation result, as the plan requires.
+
+**Firmware lens, per D-20261206f (handoff 029 §13.11).** Asked to report what the on-box docs *say*
+about USB-vs-CAN, DFU and minimum versions, I read them and did not infer past them. The tree
+(`d8fbed7` / `v1.2.5`) ships **no v4 firmware** — only `v1/carto-rp2040.uf2` and `v2-v3/*`, where USB
+and CAN are separate images with separate filenames; `firmware/v2-v3/README.md` is six lines, gates on
+Klipper `v0.12.0-85` and defers upgrade/downgrade to docs.cartographer3d.com; DFU appears only as a
+flasher transport (`scripts/firmware.py:51`, `:473`); and **no minimum-firmware-version gate exists in
+either driver** (`scanner.py:1338` only records `mcu_version`, `:1737`/`:2458`/`:2468` key a saved
+ScannerModel on it). So the v4 flashing procedure is off-box by the repo's own account.
+
+One host-side fact sharpens the diagnosis without guessing: `mcu.py:1069-1070` prints
+`Sending MCU 'scanner' printer configuration...` **only after** `_finalize_config()` has serialized every
+command against the firmware's advertised command list, so reaching that line proves the firmware
+advertises everything about to be sent — a missing command would have failed earlier. `[adxl345]`
+contributes exactly three commands (`config_spi` at `bus.py:53`, `config_adxl345` at `adxl345.py:215`,
+`query_adxl345 … rest_ticks=0` at `adxl345.py:217`) and the repo's own driver contributes none
+(`add_config_cmd` appears nowhere). The device therefore leaves USB while processing a config it has
+declared it supports — consistent with a firmware fault in the SPI/accelerometer path, not an
+unsupported-command error, and not proof of it either, since the same block carries the non-SPI scanner
+config. Held as "consistent with", with the bisect as the test that separates them.
