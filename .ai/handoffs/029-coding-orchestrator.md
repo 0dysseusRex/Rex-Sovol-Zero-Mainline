@@ -458,3 +458,74 @@ Read together: this is **not** an "unsupported command" failure. The firmware is
 
 **The one thing the provenance changes:** each attempt costs a physical power-cycle (§13.3), so the bisect must be done in a single shot with the board freshly powered and klipper stopped — which is the state I have left the box in.
 
+### 13.12 Third reproduction on the operator's 23:30 power-cycle
+
+He did power-cycle. The box rebooted (journal boot 23:30:47) and the pattern repeated, with one new and better piece of evidence:
+
+- 23:30:47 hub `5-1` enumerates again; V4 back on `5-1.2` (device 3, serial `4F002800…`), H36 on `5-1.4` (device 4). Bus numbers moved again (`6-1` → `5-1`) — third different numbering in three boots.
+- klippy started at uptime 13.9 s; the scanner loaded (`102 commands (CARTOGRAPHER v4 6.2.0 / )`).
+- disconnect at 23:31:07, and this time the log shows **what the host was doing when the device vanished**:
+  ```
+  48636: b'Got error -1 in write: (19)No such device'
+  48637: b'Got EOF when reading from device'
+  ```
+  A failed **write with ENODEV**, not just an EOF. The device disappears *during* the config write, which is a stronger statement than "the stream ended".
+- The V4 did not re-enumerate; `5-1-port2` is `not attached`, `5-1-port4` `configured`, and `/dev/serial/by-id/` again lists only `…_470062…`.
+
+So: three boots, three enumerations, three detaches at the same point, none of them recovering. §13.3 stands and is now the expected behaviour, not a one-off.
+
+### 13.13 Two things found while preparing the run
+
+**a) `Restart=always` + `RestartSec=10`, `NRestarts=15`.** That is the engine behind every "log churning" episode (§12.1, §13.6): when klippy dies, systemd restarts it 10 s later, forever. It also means stopping the unit (not just letting it fail) is the only way to keep a window open — which is what §13.6 did and §13.14 now does deliberately.
+
+**b) Two klippy processes ran concurrently at the 23:30 boot.** The log contains two `Start printer at` records 0.1 s apart in *uptime* (13.9 s and 14.0 s — uptime is monotonic, unlike the wall clock here), and a torn line where one process's config dump is fused with the other's banner:
+
+```
+45280: 	(printer.extruder.temperature >= priStarting Klippy...
+```
+
+while `systemd` logged **one** `Started klipper.service` at 23:30:48. Two processes writing one log is not my doing and not new, but it is a confound for a discriminating run: two hosts streaming config to the same MCU could corrupt the board's input by themselves. It is **not** the root cause — the crash also reproduced on the 23:10:56 boot, which had a single start — but I will not spend the operator's only window on a possibly-doubled host. Hence §13.14 disables auto-start and issues exactly one start, counting processes at the moment of connect.
+
+Also recorded for anyone reading timestamps: this CB1 has no RTC, and `uptime -s` reports 23:34:12 against a journal boot at 23:30:47 — the wall clock steps by minutes after boot. **Order events by `uptime`, not by wall time.**
+
+### 13.14 The discriminating run, armed (nothing running)
+
+Stage 1 is **applied and verified**, and the box is in the one state where the next power-cycle cannot be wasted:
+
+| Item | Value |
+|---|---|
+| `printer.cfg` | `6bc09714614cdab08b67d25f986448bec73cd7c618c2c8ac3a0b60bb9936de1f`, 18134 B — `[adxl345]` now `cs_pin: extruder_mcu:PA4` + `spi_software_{sclk,mosi,miso}_pin: extruder_mcu:PA5/PA7/PA6`; **4 active H36 lines, 0 active scanner lines** |
+| backup | `printer.cfg.pre-bisect-20261206-233801` = the original `a178fc22…` / 17979 B |
+| `cartographer.cfg` | untouched, `28165f57…` / 4021 B |
+| klipper | **inactive and disabled** (`systemctl disable klipper`), 0 klippy processes — nothing can auto-start and either re-kill the board or double up |
+| log | frozen at 1495659 B, delta 0 over 6 s |
+| board | V4 absent (`5-1-port2 not attached`); a power-cycle is required |
+
+Why this shape: on the last boot klippy auto-started 6 s after the CB1 came up and the board was dead 14 s after that — any human race loses. Pre-staging stage 1 and disabling auto-start removes both the race and the double-start, and the board is perfectly stable while no host talks to it.
+
+**Run order when the operator says the board is back (I execute all of it):**
+
+1. `ls /dev/serial/by-id/` must show `…_4F002800…`; if not, stop and report — no power, no guess.
+2. `pgrep -c -f klippy.py` must be 0.
+3. `systemctl start klipper`, then immediately `pgrep -c -f klippy.py` **must be 1** (if 2, the run is void and I stop it).
+4. Read: `Loaded MCU 'scanner' 102 commands` then either `Ready` (stage 1 clean ⇒ the scanner SPI/accelerometer config is what kills the board) or the same `No such device`/`EOF` (⇒ the base config transfer kills it, firmware-build mismatch moves to #1).
+5. `systemctl stop klipper`, restore with the backup, re-enable the service (`systemctl enable klipper`), refresh `Live Printer/`, record both hashes.
+
+Both outcomes are recorded as text in the handoff before anything is restored, so the evidence survives a later mistake.
+
+### 13.15 The official flasher and the docs (item 2, what they SAY)
+
+| Fact | Where |
+|---|---|
+| The flasher in this repo is **hardwired to v2-v3**: `base_path = os.path.join(self.dir_path, "firmware/v2-v3/")` — it cannot address a v4 at all, so the software used for the V4 DFU flash was **not this tool** (or not this version of it) | `scripts/firmware.py:1144` |
+| It sources firmware by **downloading a tarball** of `Cartographer3D/cartographer-klipper` at a branch — i.e. **prebuilt images**, never a build from source | `scripts/firmware.py:2114` |
+| `scripts/README.md` documents "Firmware Flasher Script v0.0.1": `-b/--branch`, `-a/--all`, flash modes CAN/USB/DFU, Katapult. **No** word about building from source, crystal/clock requirements, or matching the host Klipper version | `scripts/README.md` (133 lines) |
+| No v4 firmware on **any** fetched ref (`origin/master`, `develop`, `beta`, five feature branches); `6.2.0` and `cartographer-firmware` → 0 hits; `firmware/` holds only `v1` and `v2-v3` | `git ls-tree` across refs |
+| Clone freshness: last fetched `origin/master` is `d8fbed7`, dated **2026-03-19** — nine months before today. I did **not** fetch; upstream may be newer | `git log -1` |
+
+So, factually: the on-box material answers none of the questions about v4 — not USB-vs-CAN build differences, not whether a USB image must be built from matching source, not crystal/PLL requirements. It documents **prebuilt-image selection for v2-v3** and defers everything v4 to docs.cartographer3d.com. Combined with §13.11 (no minimum-version gate in the driver), the tree can neither confirm nor exclude a firmware/driver mismatch.
+
+One observation that constrains the "wrong crystal/clock" branch of that hypothesis: the scanner **enumerates, completes identify and streams its config dump** (`BUS_PINS_spi1=PA6,PA7,PA5`, `BUS_PINS_spi1a`, `spi2`, `spi3`, `spi3a`, `ADC_MAX=4095`, `RESERVE_PINS_USB=PA11,PA12`), which requires a correctly clocked USB peripheral. A crystal/PLL error severe enough to matter would prevent enumeration. The SPI bus the host asks for is one the firmware itself advertises. That does not clear the firmware build — it narrows which part of it can be at fault.
+
+**And the gate stays shut:** a V4 reflash is not authorised and not mine to call. If the run comes back "still drops", the conclusion "firmware-build mismatch → reflash the correct USB image" goes to the Orchestrator as a *board-flash gate* requiring the operator's explicit go. I will not touch `firmware/`, the DFSDM/DFU path, or `1d50:606f`.
+

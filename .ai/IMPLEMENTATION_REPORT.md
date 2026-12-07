@@ -1030,3 +1030,29 @@ contributes exactly three commands (`config_spi` at `bus.py:53`, `config_adxl345
 declared it supports — consistent with a firmware fault in the SPI/accelerometer path, not an
 unsupported-command error, and not proof of it either, since the same block carries the non-SPI scanner
 config. Held as "consistent with", with the bisect as the test that separates them.
+
+**Third reproduction and the discriminating run, armed (handoff 029 §13.12–13.15).** The operator
+power-cycled; the box rebooted at 23:30:47 and the V4 detached again at 23:31:07 — this time the log
+shows `b'Got error -1 in write: (19)No such device'` immediately before the EOF, i.e. the device left
+*mid config write*. Three boots, three detaches, no recovery.
+
+Two operational facts were found while preparing the run: the unit is `Restart=always` with
+`RestartSec=10` (`NRestarts=15`, the source of every churn episode), and **two klippy processes ran
+concurrently** at that boot — two `Start printer at` records 0.1 s apart in uptime, and a torn log line
+fusing one session's config dump with the other's banner, while systemd logged a single `Started`. It is
+not the root cause (the crash also reproduced on a single-start boot) but it is a confound, so the run
+is now single-start by construction.
+
+Stage 1 is applied and verified — `[adxl345]` moved to `extruder_mcu:PA4` with software SPI on
+PA5/PA7/PA6, 4 active H36 lines and 0 active scanner lines, `printer.cfg` `6bc0971…` / 18134 B, backup
+`printer.cfg.pre-bisect-20261206-233801` holding the original `a178fc22…` — with klipper **inactive and
+disabled** and 0 klippy processes, so the next power-cycle cannot be consumed by an automatic start or a
+doubled host. `cartographer.cfg` untouched. The run order and both outcomes are written into §13.14
+before execution.
+
+Also answered the flasher/docs question factually: `scripts/firmware.py:1144` hardwires the flasher to
+`firmware/v2-v3/` (so it cannot flash a v4), `:2114` downloads a branch tarball (prebuilt images, never
+a source build), `scripts/README.md` says nothing about source builds, crystal/clock or Klipper-version
+matching, no v4 image exists on any fetched ref, and the clone's `origin/master` is `d8fbed7` from
+2026-03-19. The on-box material cannot confirm or exclude a firmware/driver mismatch; a reflash stays
+behind the operator's explicit go and was not attempted.
