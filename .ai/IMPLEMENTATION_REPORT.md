@@ -948,3 +948,34 @@ by 027 §8).
 
 * Tests: `py -3 -m unittest discover -s tests` → 107 tests, `OK`, before the push and on the pushed tip.
 * Commits: remote — `3f81f53` (authorised). Local — docs only, no push.
+
+---
+
+## Task `01a24f0f` — Cartographer V4 live bring-up on the CB1 (2026-12-06)
+
+**Live-config edits authorised for this scope (D-20261206d).** Handoff
+`.ai/handoffs/029-coding-orchestrator.md`. **Status: config fixed and proven valid; startup blocked
+by the board leaving USB.** No homing, no mesh, no shaper, no reboot, no flash, no push.
+
+| Requirement (from the handoff) | What changed | File paths | Evidence / command | Result |
+|---|---|---|---|---|
+| 1 — diagnose + fix the config shape | `[scanner] mcu: cartographer` → `mcu: scanner`; status header rewritten | CB1 `~/printer_data/config/cartographer.cfg` | `Unknown config object 'mcu cartographer'` was the legacy driver's name; klippy then built every object | **fixed** — error gone |
+| 1 — serial preserved, device verified | untouched | same | `ls /dev/serial/by-id/` → `usb-Cartographer_stm32g431xx_4F002800…` on `5-1.1`; H36 is the separate `470062000B50…` on `5-1.4`; klippy reported `CARTOGRAPHER v4 6.2.0`, 102 commands | correct device, operator's path kept byte-for-byte |
+| 1 — clean startup | — | — | scanner connected, then `usb 5-1.1: USB disconnect` 11 s later at `Sending MCU 'scanner' printer configuration…` | **BLOCKED (hardware)** — needs a physical replug; two hypotheses recorded, none guessed |
+| 2 — probe offsets | `x_offset: -19.8 → 0.0`, `y_offset: -0.75 → 19.22` | `cartographer.cfg` | config dump shows `x_offset = 0.0  y_offset = 19.22` | done |
+| 3 — input-shaper accel → cartographer | `[adxl345]` repointed to `cs_pin: scanner:PA3` + `spi_bus: spi1`; H36 chip kept commented | CB1 `printer.cfg` | shape is `cartographer-klipper` v1.2.5 `scripts/setup.py:480-498`; verified against klippy `0.14.0-7` `bus.py:124` (bus resolves on the `cs_pin` MCU) and the scanner's `BUS_PINS_spi1=PA6,PA7,PA5` | done, **unproven on hardware** |
+| 3 — `[resonance_tester]` | unchanged (`accel_chip: adxl345` already) | `shaketune.cfg:40` | section name is what the tester references, so no edit needed | resolves to the scanner chip |
+| 4 — Z travel +6.5 mm | `[stepper_z] position_max: 155 → 161.5` | CB1 `printer.cfg` | config dump shows `position_max = 161.5` | done; **no `[printer] max_z` exists in Klipper** (Z options are `max_z_velocity`/`max_z_accel`), so `position_max` is the only clamp, and `pause_cancel_macros.cfg:70` reads it dynamically |
+| 5 — housekeeping | snapshot + manifest + README state block + one local docs commit | `Live Printer/` (gitignored), `.ai/handoffs/029…` | `snap_live.py` re-fetch + sha verify | `printer.cfg` 17979 B `a178fc22…`, `cartographer.cfg` 4021 B `28165f57…`; manifest 18→17 rows |
+
+**Do not touch, and did not:** `probe_pressure.cfg`, `[load_cell plimsoll]`, `sovol_eddy.cfg` (still
+retired/absent), `Macro.cfg`, `display_macros.cfg`. Backups on the box:
+`config-backup-20261206-225325/` plus `cartographer.cfg.pre-01a24f0f` / `printer.cfg.pre-01a24f0f`.
+
+**Honest caveat recorded in the handoff:** the operator's own 2-byte delta in `printer.cfg`
+(17395 → 17397 B) is not attributable — no pre-operator copy of that file survived on the box, so it
+could not be diffed; nothing in it is malformed, since klippy built every object from it.
+
+* Tests: none run — the gates forbade homing, mesh, shaper and movement. The startup proof is the
+  klippy config dump plus the transport failure, both quoted in handoff §7.
+* Commits: local docs only, no push. `origin/master` remains `3f81f53`.
