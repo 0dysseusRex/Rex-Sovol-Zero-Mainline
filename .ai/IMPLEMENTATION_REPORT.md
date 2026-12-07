@@ -1116,3 +1116,59 @@ scope.
 
 * Tests: none run — this turn was documentation only; nothing was executed against the printer.
 * Commits: local docs only, no push.
+
+## Phase 0 of the v6.3 re-flash — pre-stage complete, window armed (task 01a24f51, D-20261206j)
+
+The operator authorised flashing the V4 to 6.3.0 USB FULL with the official on-printer updater. He flashes;
+this side supports and verifies. Phase 0 is done; Phase 1 is waiting on his completion signal.
+
+**Documentation, as fetched from `docs.cartographer3d.com` on the CB1** (facts, not inference):
+
+* The updater is `cd ~/cartographer_firmware && ./fw_update.sh`, run on the printer host. It detects V3/V4 and
+  USB/CAN "by reading your klippy.log, by querying Moonraker, and by querying the Cartographer API", then
+  offers protocol → version (latest default) → Full/Lite (Full = option 1), and prints the exact path and
+  interface before writing.
+* The docs text is older than the firmware repo: its examples still say 6.2.0 and it never names 6.3. The
+  version menu is populated from the repo, so this is stale prose, not a conflict — the repo really has 6.3.0.
+* Full vs Lite, verbatim: "Full and Lite firmware behave the same, except that Lite sends fewer samples to
+  the host to reduce its load. Use Lite if your host is a lower-powered board … or if you see connection
+  losses with Full. Otherwise use Full." FULL is the documented default and correct for a CB1.
+* `_8kib_offset.bin` is the update image and is written **through Katapult**; `combined-firmware/` is DFU-only
+  at `0x08000000`. 6.3.0 ships **no** combined image — the combined images in the repo are older, so a DFU
+  recovery would land on an older image. DFU is out of scope here and `1d50:606f` is never touched.
+
+**Pre-stage performed on the CB1:**
+
+* Cloned `~/cartographer_firmware` (it did not exist), head `4678981f…`, `git describe` = **6.3.0**, dated
+  2026-12-04, `lis2dw-support` merge, clean tree. No Moonraker `update_manager` entry was added, so nothing
+  auto-updates. The target image the operator's selection resolves to is
+  `firmware/v4/firmware/6.3.0/CartographerV4_6.3.0_USB_full_8kib_offset.bin`, 34672 B, sha256
+  `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3`.
+* `systemctl disable --now klipper` (root, password path) → service **disabled**, **inactive**,
+  `pgrep -f klippy` = **0**, no process holding `/dev/serial/by-id/usb-Cartographer_…`. Moonraker stays up.
+  The UI will report "Klippy Host not connected" for the duration — intentional, that is the port being free.
+* Restore source verified intact: `printer.cfg.pre-bisect-20261206-233801`, sha `a178fc22…`, 17979 B, with
+  `[adxl345] cs_pin: scanner:PA3` + `spi_bus: spi1` active. Current stage-1 live file `6bc097…`, 18134 B,
+  preserved as `printer.cfg.bisect-stage1-20261207-001004` so the revert is a single copy.
+* Baseline captured: both by-id nodes present (V4 `4F0028001850303655333520` → `ttyACM0`, H36
+  `470062000B50475531373820` → `ttyACM1`), both enumerated 7.5 s after boot, no USB event since; last good
+  log line `Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )` — the string Phase 1 must see
+  become 6.3.0.
+* `klippy-env` snapshotted to `/tmp/v63-presnap` plus the plugin file hashes, because the updater's
+  `min_plugin_version` gate uses `pip list`, our plugin is a git checkout (not pip-installed), and the script
+  will therefore pip-install `cartographer3d-plugin` unattended. The loaded Klipper module is the symlinked
+  git checkout in `klippy/extras`, so attribution survives; the diff will be reported either way.
+* Script behaviour recorded: detection understands `[mcu scanner]`; it enters the bootloader through
+  `flash_usb.enter_bootloader` and needs the port free; it calls no `systemctl`, so Phase 1 must bring klipper
+  back manually.
+
+**Phase 1 (armed, not started):** identity by serial → restore `a178fc22…` → `enable` + single `start` →
+`pgrep` = 1 → session-scoped log read → confirm **6.3.0** in `Loaded MCU 'scanner'` →
+`Sending MCU 'scanner' printer configuration…` → `Configured MCU 'scanner'` → Ready. Survivors get the
+`Live Printer/` snapshot re-pointed back to production and the accel saga closed; a drop on 6.3.0 captures
+everything, reverts to stage 1, and converts the hypothesis without any further flip. Full runbook, exact
+commands, expected strings and abort rules are in `.ai/handoffs/030-coding-orchestrator.md`.
+
+* Tests: none run against the printer. Phase 0 was read-only on the machine plus the two state changes named
+  above (`disable --now klipper`, the updater clone) and one local file copy.
+* Commits: local docs only, no push.

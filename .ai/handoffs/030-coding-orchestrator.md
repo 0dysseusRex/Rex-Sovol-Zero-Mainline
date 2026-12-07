@@ -1,0 +1,201 @@
+# Handoff 030 — Coding → Orchestrator
+
+**Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash.
+**Authorisation:** D-20261206j. Operator flashes via the official on-printer updater; I support and verify only.
+**Status: PHASE 0 COMPLETE — the CB1 is pre-staged and holding, waiting for the operator's flash.**
+**Phase 1 is not started.** Nothing has been flashed, no motion, no calibration, nothing pushed.
+
+---
+
+## 0. Phase 0 — what was done and what is true now
+
+### 0.1 Documentation read (from the CB1, curl, 2026-12-07)
+
+Pages fetched: `https://docs.cartographer3d.com/cartographer-probe/firmware/updating-firmware/` and
+`https://docs.cartographer3d.com/cartographer-probe/firmware/` (the firmware overview that carries the
+Full-vs-Lite section). Saved at `.tmp/fwupd2.txt` and `.tmp/fwover.txt`.
+
+What the updating page actually says:
+
+* Update method: `cd ~/cartographer_firmware` then `./fw_update.sh` — it runs **on the printer host**, over
+  USB or CAN, and it is the same script for both.
+* Detection, verbatim: it detects "whether you have a V3 or V4, whether it is on USB or CAN, and flashes
+  the right file", "by reading your klippy.log, by querying Moonraker, and by querying the Cartographer API."
+* Menu: protocol (USB shown first) → **version, latest selected by default** → Full or Lite, "Full is the
+  default (option 1)".
+* Before writing it "shows which firmware it will write, from which path, and over which interface …
+  If anything looks off, press N".
+* After writing: "You are done … Restart Klipper and run your calibration again if the release notes ask
+  for it."
+* A manual fallback exists "if the script cannot find your probe but it is connected over USB and responds
+  normally": first `enter_bootloader` through `flash_usb`, then wait for the Katapult by-id node, then flash
+  through Katapult.
+
+**The v6.3 version number is NOT in the docs.** The page's worked examples still say 6.2.0 (dated 2026-05-29)
+— the docs text is older than the firmware repo. The version list is read from the repo, not the page, so
+this is a stale-prose artefact, not a contradiction. The operator's v6.3 target is real (see 0.2).
+
+What the firmware overview says about Full vs Lite, verbatim:
+
+> "Full and Lite firmware behave the same, except that Lite sends fewer samples to the host to reduce its
+> load. Use Lite if your host is a lower-powered board such as the one in a Creality K1 or K2, a Qidi, or a
+> Raspberry Pi Zero 2, or if you see connection losses with Full. Otherwise use Full."
+
+Recorded as a fact only: the operator chose FULL, which is the documented default and the correct choice for
+a CB1 (not a low-power host). The page does not describe Lite as a fix for a firmware-activation fault.
+
+It also defines the two image families: `..._8kib_offset.bin` is the **update** image, written **through
+Katapult** (app at `0x08002000`); `combined-firmware/Katapult_plus_...` is written **only via DFU at
+`0x08000000`** and must never be written through Katapult or at `0x08002000`. This matters for 0.2.
+
+### 0.2 Updater staged on the CB1 (pre-stage action, disclosed)
+
+`~/cartographer_firmware` did not exist. I cloned it (read-only w.r.t. this project, no Moonraker
+`update_manager` entry added, so nothing auto-updates):
+
+* head `4678981fcc5a6edb65a9074c38e12b0928a9420b`, `git describe` = **6.3.0**, dated 2026-12-04,
+  `Merge pull request #11 from Cartographer3D/lis2dw-support`, working tree clean.
+* `fw_update.sh` present; `v4_switch.sh` present (USB/CAN switching); `firmware_list.csv` is what populates
+  the menu.
+
+The target image the operator's selection resolves to:
+
+| field | value |
+|---|---|
+| path | `~/cartographer_firmware/firmware/v4/firmware/6.3.0/` |
+| USB full | `CartographerV4_6.3.0_USB_full_8kib_offset.bin` |
+| size / sha256 | 34672 B / `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3` |
+
+The 6.3.0 directory contains exactly four images: USB full, USB lite, CAN 1M full, CAN 1M lite — all
+`_8kib_offset` update images.
+
+**Facts about the script that bear on the window** (read from the staged copy; I did not modify it):
+
+1. Detection prefers `klippy.log` and looks for `[mcu cartographer]` **and** `[mcu scanner]`. Our log has
+   `[mcu scanner]`, so detection still has a source with klipper stopped. The Moonraker and Cartographer-API
+   queries will fail while klipper is down; the log path is the one that carries us.
+2. It flashes by first calling `flash_usb.enter_bootloader('/dev/serial/by-id/<cartographer node>')` and then
+   waiting for a `katapult` by-id node. **This requires the port to be free and a Cartographer app node to be
+   present — both true right now.** It does not need a button press.
+3. It calls **no** `systemctl`. It will not restart klipper; Phase 1 does that.
+4. `min_plugin_version` for the 6.3.0 USB full row is `1.6.0`, and the same number applies to the 6.2.0 rows
+   we are running today, so the firmware/plugin pairing is not a new mismatch. **But** the script's plugin
+   check uses `pip list` in `klippy-env`, and our plugin is a git checkout symlinked into
+   `klipper/klippy/extras` (v1.2.5, `cartographer3d-plugin` is NOT pip-installed). The function returns early
+   when the pip package is absent, the comparison then sees no installed version, and the script will
+   therefore decide the plugin is below 1.6.0 and **run `pip install --upgrade cartographer3d-plugin`
+   unattended**. Expected console line: `Firmware 6.3.0 needs cartographer3d-plugin 1.6.0 or newer …`.
+   Impact on attribution: the running Klipper plugin code is the symlinked git checkout, and Klipper loads
+   from `klippy/extras`, so site-packages cannot quietly replace the loaded module — but `klippy-env` does
+   acquire a package mid-window. I snapshotted the pre-state (`/tmp/v63-presnap/pip-freeze.txt`,
+   `pip-list.txt`) and the plugin file hashes, and will diff after the flash. **Decision for you/operator,
+   not for me:** accept the pip line, or have him abort (Ctrl-C) if it appears. I recommend accepting it and
+   diffing — it is the documented tool doing its documented thing.
+5. 6.3.0 ships **no** combined-firmware (Katapult+Cartographer DFU) image; the combined images in the repo
+   are older (6.2.0 row present). So a DFU recovery, if it were ever needed, lands back on an older combined
+   image, not on 6.3.0. That is a recovery-scope fact for the operator, not a Phase 1 step; DFU is not in my
+   scope and `1d50:606f` is never touched.
+
+### 0.3 Box state — turnkey
+
+| item | state |
+|---|---|
+| `klipper.service` | **disabled**, **inactive** — stopped 2026-12-07 00:08:42 box-local; `pgrep -f klippy` = **0** |
+| port holders | none (`fuser` on the Cartographer node: nothing) |
+| `moonraker` | **active** (the web UI is up and will show "Klippy Host not connected" — that is intentional) |
+| V4 node | `usb-Cartographer_stm32g431xx_4F0028001850303655333520-if00` → `ttyACM0` (this boot) |
+| H36 node | `usb-Klipper_stm32g431xx_470062000B50475531373820-if00` → `ttyACM1` (this boot) |
+| boot | `up 29 minutes` at 07:14Z; both ACMs enumerated 7.5 s after boot; **no USB event since** |
+| running config | `.ai`-recorded **bisect stage 1**, sha `6bc09714614cdab08b67d25f986448bec73cd7c618c2c8ac3a0b60bb9936de1f`, 18134 B |
+| restore source | `printer.cfg.pre-bisect-20261206-233801`, sha `a178fc220da772d90a2c341aa67a271710dadfac3c8e2bba120fc15e5d50f05e`, 17979 B — **intact**, `[adxl345] cs_pin: scanner:PA3` + `spi_bus: spi1` active |
+| revert source | `printer.cfg.bisect-stage1-20261207-001004`, same sha as the running stage-1 file (verified) |
+| last known good log line | `Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )` — the version Phase 1 must see change to 6.3.0 |
+
+The machine is **not usable for printing until Phase 1 finishes.** That is the cost of freeing the port.
+
+### 0.4 What the operator should see / not do
+
+* He should see the probe detected as V4 over USB, be offered protocol → version (6.3.0) → Full, and get the
+  pre-write summary with path `.../firmware/v4/firmware/6.3.0/CartographerV4_6.3.0_USB_full_8kib_offset.bin`.
+* He should **not** try to restart Klipper from the UI afterwards — the service is disabled, so a UI RESTART
+  will fail or race. He tells you, and Phase 1 brings it back.
+* He should **not** run `v4_switch.sh` or any protocol switch. The target is USB, which is what it already is.
+* Bench rule stands: **no UI RESTART while booting or during the test.**
+* If the updater cannot identify the probe and offers the manual path, he should stop and tell you — not
+  guess. The manual path is still his action; I will not run a flasher.
+
+---
+
+## 1. Phase 1 — the guarded window (only after you tell me the flash is done)
+
+**Budget: one power-cycle, only if the board is absent.** One guarded klipper start. No further config
+flips, no second window, no calibration.
+
+### 1.1 Sequence
+
+1. **Identity, before touching anything**
+   `ls -l /dev/serial/by-id/` → expect `usb-Cartographer_stm32g431xx_4F0028001850303655333520-if00`.
+   Serial only — bus/port numbers move every boot.
+   *Absent* → ask you for one operator power-cycle, re-check, and if still absent stop and report.
+   *Present but named `katapult` or visible as `0483:df11`* → the board did not leave the bootloader; stop,
+   report, operator decides. I do not flash.
+2. **Restore production config**
+   `cd ~/printer_data/config && cp -p printer.cfg.pre-bisect-20261206-233801 printer.cfg`
+   then `sha256sum printer.cfg` → must read `a178fc22…` and 17979 bytes. This re-activates
+   `[adxl345] cs_pin: scanner:PA3` / `spi_bus: spi1` — the exact production shape that failed 3/3.
+3. **Re-enable and start, single process**
+   `sudo systemctl enable klipper` → `sudo systemctl start klipper` → `pgrep -c -f klippy` must be **1**.
+   Two processes ⇒ stop and investigate; that condition confounded the 23:30 boot.
+4. **Session-scoped log reading only.** Take `start=$(grep -a -n "Starting Klippy" klippy.log | tail -1)`
+   and work from `tail -n +$start`. Naive greps match the previous sessions' ENODEV lines and have already
+   produced one false positive.
+5. **Version, then the three-line test**
+   * `Loaded MCU 'scanner' … (CARTOGRAPHER v4 6.3.0 / )` — **confirm the 6.3.0**, that is the whole point.
+   * `Sending MCU 'scanner' printer configuration...`
+   * `Configured MCU 'scanner' (1024 moves)` and `state: ready`.
+6. **Ready proof**: Moonraker `curl -s http://127.0.0.1:7125/printer/info` → `"state": "ready"`; then
+   `objects/query?mcu=scanner` and note `send_seq`/`receive_seq` equality and `mcu_version`.
+
+### 1.2 If it SURVIVES (cure confirmed)
+
+* Leave it running; services normal; klipper **enabled**.
+* `Live Printer/` snapshot goes back to the **production** config — `a178fc22…` is again both live and
+  snapshotted, so snapshot==live realignment is free. Update `manifest.tsv` (re-point the printer.cfg row)
+  and `README.txt` with the 6.3.0 outcome.
+* Handoff section closes the whole accel saga: the fault was the 6.2.0 flash image, the cure was 6.3.0, and
+  `SHAPER_CALIBRATE` now measures the V4 rather than the H36 toolhead. Record the version transition
+  (6.2.0 → 6.3.0) with both log lines as evidence.
+* **Do not** run homing, mesh, `CARTOGRAPHER_CALIBRATE` or `SHAPER_CALIBRATE` — that chain is the operator's.
+
+### 1.3 If it STILL DROPS on 6.3.0 (the fault is not the image)
+
+* Capture immediately, before anything else: the 6.3.0 `Loaded MCU` line, the drop markers
+  (`Got error -1 in write: (19)No such device`, `Got EOF when reading from device`), the kernel
+  `USB disconnect` line with its bus/port, `dmesg | grep -i usb | tail`, `pgrep`, and the port's
+  `over_current_count`/`disable` if the port is still present.
+* Stop klipper (`systemctl stop`), revert:
+  `cp printer.cfg.bisect-stage1-20261207-001004 printer.cfg` → sha `6bc097…`.
+* `systemctl enable klipper`, start it, verify one process and Ready, and stop there.
+* Report: v6.3 changes the hypothesis from "bad flash" to "something in the scanner's SPI/accelerometer
+  path", and the recorded §14.3 limits still hold. **No further power-cycles, no further config flips** —
+  the operator decides next.
+
+### 1.4 Known limits of this window
+
+* It tests one axis (firmware version) and one config (production `[adxl345]` on `scanner:PA3`). A survive
+  confirms the cure; a drop does not identify which of the three commands faults — that lever is retired.
+* If the updater's detection fails with klipper down, the operator's manual path is documented but is his
+  action; the window then slips and I report rather than improvise.
+* The pip line in 0.2 mutates `klippy-env` during the window; I will diff against `/tmp/v63-presnap` and say
+  so in the result either way.
+
+---
+
+## Artifacts
+
+* Local: `.tmp/fwupd.html|txt`, `.tmp/fwupd2.txt`, `.tmp/fwover.html|txt`, run scripts `.tmp/n1.sh`–`.tmp/n22.out`.
+* On box: `~/cartographer_firmware` (6.3.0), `/tmp/v63-presnap/{pip-freeze,pip-list}.txt`,
+  `~/printer_data/config/printer.cfg.bisect-stage1-20261207-001004`.
+* Updater image identity: `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3`.
+
+**Waiting on:** the flash-done signal via the lead. I am holding; nothing else on this machine is touched.
