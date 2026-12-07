@@ -91,6 +91,9 @@ The 6.3.0 directory contains exactly four images: USB full, USB lite, CAN 1M ful
    `pip-list.txt`) and the plugin file hashes, and will diff after the flash. **Decision for you/operator,
    not for me:** accept the pip line, or have him abort (Ctrl-C) if it appears. I recommend accepting it and
    diffing — it is the documented tool doing its documented thing.
+   → **DECIDED (lead, 2026-12-07): let it run.** Rationale adopted: it is the documented tool's own path, the
+   loaded driver stays the symlinked checkout so attribution holds, and `/tmp/v63-presnap` is the control.
+   Any diff beyond the expected `cartographer3d-plugin` addition gets reported as a finding.
 5. 6.3.0 ships **no** combined-firmware (Katapult+Cartographer DFU) image; the combined images in the repo
    are older (6.2.0 row present). So a DFU recovery, if it were ever needed, lands back on an older combined
    image, not on 6.3.0. That is a recovery-scope fact for the operator, not a Phase 1 step; DFU is not in my
