@@ -8,8 +8,8 @@ fallback, in the operator's hands. D-20261207b: the one-line `cartographer.cfg` 
 node, then Phase 1. I support and verify only; I execute no part of the flash, and the only addressable device
 is the V4's own by-id node.
 **Status: the board is on 6.3.0 (§0.9), the accel fault REPRODUCED, and the §1.3 verdict is CLAIMED under
-D-20261207c (the gate token mismatch was ruled acceptable by the lead). Machine reverted to stage 1 and stopped;
-HOLDING for the operator's power-cycle report — recovery is then one guarded start and nothing else.**
+D-20261207c. The operator power-cycled, the machine is back on bisect stage 1 and Ready inside a clean session
+(§0.10), and the `Live Printer/` snapshot has been realigned to that live state. Nothing else is running.**
 
 ---
 
@@ -484,18 +484,86 @@ flips, no second window, no calibration.
 * The pip line in 0.2 mutates `klippy-env` during the window; I will diff against `/tmp/v63-presnap` and say
   so in the result either way.
 
+### 0.10 Recovery executed — power cycle received, machine back on stage 1 and Ready
+
+*When:* operator power-cycled per the lead's relay; verified on the box 07:53–07:59Z. The CB1 has no RTC, so
+every ordering statement below is **monotonic**, not wall-clock.
+
+**1. Enumeration — both nodes back, neither in a bootloader:**
+
+```
+usb-Klipper_stm32g431xx_4F0028001850303655333520-if00 -> ../../ttyACM0   V4 on 6.3.0
+usb-Klipper_stm32g431xx_470062000B50475531373820-if00 -> ../../ttyACM1   H36 toolhead
+```
+
+No `katapult`, no `0483:df11`, no `1d50:606f` in the toolhead chain.
+
+**2. Config state — exactly the authorised edits, nothing else:**
+
+| file | bytes | sha256 |
+|---|---|---|
+| `printer.cfg` (bisect stage 1) | 18134 | `6bc09714614cdab08b67d25f986448bec73cd7c618c2c8ac3a0b60bb9936de1f` |
+| `cartographer.cfg` (new serial, line 45) | 4016 | `683f61dac97b236297c8eb9efe35b16c8a32e5465ac9b261c57c10fb6508a938` |
+
+**3. klipper — no start command issued, and that is deliberate.** The unit is `enabled`, so the boot brought
+klippy up itself at monotonic **9.84 s**; issuing a start would have required a stop first, which is exactly the
+extra cycle the bench rule forbids. The end state is the one the scope asked for:
+
+* `is-enabled` = `enabled`, `is-active` = `active`, **one** klippy process (PID 514), `NRestarts=0`, `MainPID`
+  unchanged across every check.
+* Moonraker: `{"state": "ready", "state_message": "Printer is ready"}`; toolhead position `[0, 0, 0, 0]`, no
+  axes homed.
+
+**4. Version + configuration proof** (current printer session, klippy log from line 28010):
+
+```
+Loaded MCU 'mcu' 140 commands
+Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0 / )     <- 6.2.0 read 102
+Loaded MCU 'extruder_mcu' 143 commands
+Sending MCU 'mcu' printer configuration...
+Sending MCU 'scanner' printer configuration...
+Sending MCU 'extruder_mcu' printer configuration...
+Configured MCU 'mcu' (1024 moves)
+Configured MCU 'scanner' (1024 moves)
+Configured MCU 'extruder_mcu' (2048 moves)
+```
+
+The scanner is live, not merely connected: `mcu_version` = `CARTOGRAPHER v4 6.3.0`, internal `freq ≈ 169 999 676`,
+`coil_temp 26.5 C`, counters advancing, `print_time` frozen at 11.169 with no motion queued.
+
+**Command count correction:** the scope's step 3 expected `102 commands`; the board reports **103**. The count is
+a property of the **firmware image**, not of the config (6.2.0 = 102, 6.3.0 = 103 — measured in Phase 1 and
+again now), so 103 is the correct 6.3.0 number and not a deviation. Flagged rather than smoothed.
+
+**5. Boot-time churn, recorded honestly — it is NOT the accel fault.** The boot was not quiet: the hub brought
+the toolhead chain up at monotonic 63 s and re-enumerated it at 77 s, so klippy's first two printer sessions lost
+MCUs (`Failed automated reset of MCU 'scanner'` in `moonraker.log`; klippy logged `Restarting printer` at 63.5 s
+and 78.3 s) before the third session came up at **78.3 s**. Since then: no kernel USB event, no EOF, no shutdown,
+no `Unable to open`, `NRestarts` still 0 — **≈ 370 s quiet** at capture, Moonraker `ready` throughout. The
+distinction matters: the accel fault never re-enumerates at all (the device is gone until a power cycle), and
+stage 1 carries no scanner SPI/accel section, so this boot had nothing to trip it.
+
+**6. Snapshot realigned — `Live Printer/` (snapshot only, never committed to git).** `printer.cfg`
+(18134 / `6bc09714…`) and `cartographer.cfg` (4016 / `683f61da…`, new `usb-Klipper_…` serial on line 45)
+refreshed from the box; `manifest.tsv` rewritten (duplicate `cartographer.cfg` row deduped); `README.txt` header
+sha updated plus a new closing block covering the flash verdict, the node rename, the refined bisect outcome, the
+live state and the boot-churn caveat.
+
+**Verdict:** machine is back on the accepted stage-1 configuration, Ready on 6.3.0, the cure still unknown and
+parked with the operator (lis2dw docs-reading first). Nothing else was run.
+
 ---
 
 ## Artifacts
 
-* Local: `.tmp/fwupd.html|txt`, `.tmp/fwupd2.txt`, `.tmp/fwover.html|txt`, run scripts `.tmp/n1.sh`–`.tmp/n22.out`.
+* Local: `.tmp/fwupd.html|txt`, `.tmp/fwupd2.txt`, `.tmp/fwover.html|txt`, run scripts `.tmp/n1.sh`–`.tmp/n22.out`,
+  recovery scripts `.tmp/n65.sh`–`.tmp/n73.out`, `.tmp/snap_live.py` + `.tmp/snap-now.out`, `.tmp/msg-032.txt`.
 * On box: `~/cartographer_firmware` (6.3.0), `/tmp/v63-presnap/{pip-freeze,pip-list}.txt`,
   `~/printer_data/config/printer.cfg.bisect-stage1-20261207-001004`.
 * Updater image identity: `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3`.
 
-**Waiting on:** the operator's **power-cycle report**, relayed by the lead. I hold until that arrives — the
-lead cannot authorise the operator's hands, so there is no action for me before it. On that report the recovery
-scope is exactly, and only:
+**Update: the power-cycle report arrived and the recovery has been executed — §0.10.** The list below is the
+scope as it was pre-agreed, kept so the record shows the plan matched the doing. I hold the scope exactly:
 
 1. `ls -l /dev/serial/by-id/` → `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00` present (serial only;
    bus/port move every boot). Absent or `katapult`/`0483:df11` ⇒ stop and report.

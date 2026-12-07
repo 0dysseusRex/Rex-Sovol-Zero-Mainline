@@ -1293,3 +1293,34 @@ production re-test, no calibration.
 
 * Tests: none this turn — documentation only, no host or box command beyond read-only file verification.
 * Commits: local docs only, no push.
+
+## Recovery executed: stage-1 live, Ready on 6.3.0, snapshot realigned (D-20261207c)
+
+Operator power-cycled; the recovery ran inside the pre-approved scope and nothing else.
+
+* Enumeration: `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00` (V4, ttyACM0) and
+  `usb-Klipper_stm32g431xx_470062000B50475531373820-if00` (H36, ttyACM1). No `katapult`, no `0483:df11`, no
+  `1d50:606f` anywhere in the toolhead chain.
+* Config: `printer.cfg` 18134 B `6bc09714…` (bisect stage 1), `cartographer.cfg` 4016 B `683f61da…` (new
+  `usb-Klipper_…` serial on line 45).
+* klipper: **no start command issued, deliberately** — the enabled unit had already brought klippy up at
+  monotonic 9.84 s, and a start would have required a stop first, i.e. the extra cycle the bench rule forbids.
+  One process (PID 514), `NRestarts=0`, Moonraker `{"state": "ready", "state_message": "Printer is ready"}`,
+  toolhead position 0 and no axes homed.
+* Proof: `Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0 / )` → `Sending MCU 'scanner' printer
+  configuration...` → `Configured MCU 'scanner'`, with `mcu` 140 and `extruder_mcu` 143 configured alongside;
+  scanner live afterwards (`freq ≈ 169 999 676`, `coil_temp 26.5 C`, counters advancing).
+* Correction flagged rather than smoothed: the scope expected `102 commands`, the board reports **103**. The
+  command count is a firmware-image property (6.2.0 = 102, 6.3.0 = 103, measured twice), so 103 is the correct
+  6.3.0 number.
+* Boot churn recorded honestly: the hub brought the toolhead chain up at monotonic 63 s and re-enumerated at
+  77 s, which cost klippy two printer sessions (`Failed automated reset of MCU 'scanner'`, `Restarting printer`
+  at 63.5 s and 78.3 s) before the 78.3 s session came up clean. Since then ≈370 s quiet, no kernel USB event,
+  no EOF, no shutdown. Distinct from the accel fault, which never re-enumerates at all.
+* Snapshot realigned (`Live Printer/`, snapshot only, never committed): stage-1 `printer.cfg` + new-serial
+  `cartographer.cfg`, `manifest.tsv` rewritten from the box (duplicate `cartographer.cfg` row deduped),
+  `README.txt` header sha updated and a new closing block added.
+
+* Tests: read-only verification only — by-id listing, hashes/sizes, unit state, session-scoped klippy log,
+  Moonraker REST state, kernel USB log. No restart, no motion, no homing, no calibration, no production re-test.
+* Commits: local docs only, no push.
