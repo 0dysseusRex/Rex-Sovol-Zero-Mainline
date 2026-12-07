@@ -1209,6 +1209,14 @@ only the version folder/file changed, as that page itself instructs. It carries 
 disabled, `pgrep` 0, by-id present, pinned sha), per-step expected outcomes, and the stop rule on a non-zero
 exit. Route (ii) is the operator's call and it is his paste; I never execute a flash.
 
+**Authorisation updated:** the operator chose route (ii) — **D-20261207a** (committed `c1fa94e`) — so the
+governing authorisations are now **D-20261206j + D-20261207a**: the flash is the documented manual USB fallback,
+performed by his hands, with this side doing pre/post verification only. Handoff 030's header carries the same
+line. Two corrections now in the block: the transport is addressed with `-d` (device path), never `-u`
+(`flashtool.py` parses `-u` as the CAN uuid via `int(args.uuid, 16)`), and the post-flight now includes checks
+he can run himself — the Cartographer app node must come back (not a `katapult` node, not `0483:df11`, not
+`1d50:606f`), plus the `pip list` probe for a leftover `cartographer3d-plugin` against `/tmp/v63-presnap`.
+
 * Tests: read-only probes (four REST lookups + uuid lookup, Moonraker object query) and the restore
   verification listed above. No flash, no motion, no calibration, no post.
 * Commits: local docs only, no push.

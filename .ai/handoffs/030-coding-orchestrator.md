@@ -1,9 +1,13 @@
 # Handoff 030 — Coding → Orchestrator
 
 **Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash.
-**Authorisation:** D-20261206j. Operator flashes via the official on-printer updater; I support and verify only.
-**Status: PHASE 0 COMPLETE — the CB1 is pre-staged and holding, waiting for the operator's flash.**
-**Phase 1 is not started.** Nothing has been flashed, no motion, no calibration, nothing pushed.
+**Authorisation:** **D-20261206j + D-20261207a**. D-20261206j: operator flashes via the official on-printer
+updater. D-20261207a (operator's choice of route (ii), commit `c1fa94e`): the documented manual USB fallback,
+performed **by the operator's hands** — `enter_bootloader` through `flash_usb`, then the image written through
+Katapult. I support and verify only; I execute no part of the flash, and the only addressable device is the V4's
+own by-id node.
+**Status: pre-stage done (§0), updater route blocked at the vendor registry (§0.5), machine restored to service
+(§0.6), manual-fallback paste block prepared for the operator (§0.7). Phase 1 (§1) not started.**
 
 ---
 
@@ -212,8 +216,13 @@ you to make: "For a different release, change the folder and file name to match.
 * `systemctl is-enabled klipper` → `disabled`; `is-active` → `inactive`; `pgrep -c -f klippy` → `0`; no `fuser`
   holder on the node. (Today it is enabled+running, so this is my one command.)
 * `ls -l /dev/serial/by-id/` shows `usb-Cartographer_stm32g431xx_4F0028001850303655333520-if00`.
-* Image: `~/cartographer_firmware/firmware/v4/firmware/6.3.0/CartographerV4_6.3.0_USB_full_8kib_offset.bin`,
-  34672 B, sha256 `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3`.
+* Image verified **before** flashing: `sha256sum ~/cartographer_firmware/firmware/v4/firmware/6.3.0/
+  CartographerV4_6.3.0_USB_full_8kib_offset.bin` → `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3`,
+  34672 B. Any other hash ⇒ stop, do not flash.
+* Backups intact, so nothing is at risk: live config stage 1 `6bc0971…`/18134 B, production
+  `a178fc22…`/17979 B (`printer.cfg.pre-bisect-20261206-233801`), stage-1 copy
+  `printer.cfg.bisect-stage1-20261207-001004`. Recovery of the board, if it were ever needed, is the 6.2.0
+  combined image by DFU — not this procedure.
 * Tools present: `~/klipper/scripts/flash_usb.py` and `~/katapult/scripts/flash_can.py` (symlink to
   `flashtool.py`, katapult head `ec59b9b`, 2026-03-20).
 
@@ -243,10 +252,29 @@ Expected: a progress bar in square brackets, then `Waiting for USB Reconnect.` a
 should come back as the `usb-Cartographer_…` node (the app firmware re-enumerates) — same name and serial as
 before, because the USB device name and chip UID do not change with the firmware version.
 
+> **Flag note — `-d`, not `-u`.** This transport is USB, so the device is addressed with `-d`. In
+> `flashtool.py` the two options are different things: `-d, --device` is "Flash device to connect to (serial
+> device path)", while `-u, --uuid` is "Can device uuid" and is parsed with `int(args.uuid, 16)`. Passing the
+> chip UID through `-u` would take the CAN branch and fail. The vendor's manual USB section also uses `-d`.
+
 **If Step 2 exits non-zero or reports a failure:** stop. Do not retry, do not power-cycle, do not run anything
 else. The board is recoverable (it will still enumerate in katapult, and DFU recovery via an older combined
 image exists for 6.2.0) but that is an operator/vendor decision, not mine. `1d50:606f` is never touched, and
 the only device this procedure may address is the V4's own by-id node.
+
+**Post-flight he can run himself (same SSH session):**
+
+```
+ls -l /dev/serial/by-id/                      # must show usb-Cartographer_stm32g431xx_4F002800…-if00
+lsusb | grep -i -E '0483:df11|1d50' || echo "no DFU / no katapult-style node visible"
+~/klippy-env/bin/pip list | grep -i cartographer || echo "cartographer3d-plugin not installed"
+```
+
+Success looks like: the **Cartographer application node is back** — not a `katapult` node, not `0483:df11`
+(that DFU identity would mean the board is sitting in the ST bootloader, which is a stop-and-report condition),
+and not `1d50:606f` (never a target here). If `pip list` shows `cartographer3d-plugin`, the earlier updater run
+did pip-install it; the control is `/tmp/v63-presnap/pip-list.txt` from Phase 0. I run the full diff either way
+and report anything beyond that single package.
 
 **Post-flight (mine, Phase 1 unchanged):** `systemctl enable klipper` → single `start` → `pgrep` = 1 →
 session-scoped log → confirm `CARTOGRAPHER v4 6.3.0` in `Loaded MCU 'scanner'` → `Sending MCU 'scanner'
