@@ -9,7 +9,9 @@ node, then Phase 1. I support and verify only; I execute no part of the flash, a
 is the V4's own by-id node.
 **Status: the board is on 6.3.0 (§0.9), the accel fault REPRODUCED, and the §1.3 verdict is CLAIMED under
 D-20261207c. The operator power-cycled, the machine is back on bisect stage 1 and Ready inside a clean session
-(§0.10), and the `Live Printer/` snapshot has been realigned to that live state. Nothing else is running.**
+(§0.10), and the `Live Printer/` snapshot has been realigned to that live state. A read-only docs pass (§0.11)
+has now found the likely real fault — the scanner accel chip-select is the V3 pin `PA3`, and V4.0/V4.1 want
+`PA0` — and is waiting on the lead for one guarded test; nothing has been changed on the box.**
 
 ---
 
@@ -393,6 +395,11 @@ changelog/docs and the plugin checkout searched for an actual `[lis2dw]` section
 zero config flips. Only if the vendor's own text names the section does it become a config question, and that
 question goes to the lead before anything on the box changes.
 
+→ **That docs-reading has since been done (§0.11): it retires this lever.** For a V4.0/V4.1 the section is not
+`[lis2dw]` at all — the fault is the **chip-select pin** (`PA3` is the V3 pin; V4.0/V4.1 want `PA0` on the same
+`spi1`), and the vendor documents the wrong pin as causing an endless boot loop. §0.11 holds the verdict and the
+one test it would take, gated on the lead.
+
 **Window hygiene, checked after the fact:** `/tmp/v63-presnap` pip diff = **none**, `cartographer3d-plugin` still
 not pip-installed, plugin symlinks intact (`cartographer.py`, `scanner.py` → `~/cartographer-klipper`). The
 manual path never touched the plugin, so nothing in this test is contaminated by a package change.
@@ -551,6 +558,93 @@ live state and the boot-churn caveat.
 
 **Verdict:** machine is back on the accepted stage-1 configuration, Ready on 6.3.0, the cure still unknown and
 parked with the operator (lis2dw docs-reading first). Nothing else was run.
+
+### 0.11 Docs-read: the correct onboard-accel shape is `cs_pin: scanner:PA0` — our PA3 is the V3 pin
+
+Task `01a24f8c`, read-only (docs fetches + SSH reads; **no board writes, no restarts, no power cycles** — the
+printer stayed `ready` on stage 1 throughout). Appended to 030 rather than a new 031: it is the same live thread
+and the same saga, and §0.9a's "next lever" line is what this answers.
+
+**Sources actually read (not recalled):**
+
+| source | what it says |
+|---|---|
+| `docs.cartographer3d.com/cartographer-probe/installation-and-setup/software-configuration/klipper-setup/` (current plugin) | version-keyed accelerometer table, quoted verbatim below |
+| `docs.cartographer3d.com/legacy/scanner-plugin/klipper-configuration/` (**our** plugin generation, last updated 2024-12-11) | one block for "adxl345 based probes" and one for "lis2dw based probes", **both at `scanner:PA3` / `spi1`** |
+| `docs.cartographer3d.com/cartographer-probe/which-version/` | V1–V4 generation chart; "V4 and newer"; legacy pages marked superseded |
+| `~/cartographer-klipper` (`d8fbed7`, v1.2.5) `scripts/setup.py:480-499` | writes `[adxl345] cs_pin: scanner:PA3 / spi_bus: spi1` unconditionally; `git log -S "PA0"` = **no commit has ever touched PA0** |
+| `~/cartographer_firmware` (6.3.0) `firmware_list.csv` | firmware is keyed to `probe_version=v4` only — **the vendor does not ship separate images per V4 sub-revision** |
+| `~/cartographer_firmware/firmware/v4/firmware/{6.2.0,6.3.0}/*_USB_full_*.bin` | binaries carry no recoverable command/accel strings, so the images cannot be diffed for sensor support (checked with a printable-run extractor, 0 accel/spi hits in both) |
+
+**The vendor's current table, verbatim:**
+
+> **Danger — The wrong cs_pin causes an endless boot loop. Use only the block for your probe version.**
+> Cartographer V3 (ADXL345): `[adxl345] cs_pin: cartographer:PA3 spi_bus: spi1`
+> Cartographer V4.0 and V4.1 (ADXL345): `[adxl345] cs_pin: cartographer:PA0 spi_bus: spi1`
+> Cartographer V4.2 (LIS2DW, requires firmware 6.3.0): `[lis2dw] i2c_mcu: cartographer i2c_bus: i2c1_PA13_PA14 i2c_address: 25`
+
+(`cartographer:` there is their `[mcu cartographer]` prefix; our MCU is `[mcu scanner]`, so the same pin is
+`scanner:PA0`.)
+
+**What we are actually running** (production config line 71-72, still on the box as
+`printer.cfg.pre-bisect-20261206-233801`):
+
+```
+[adxl345]
+cs_pin: scanner:PA3        <- the V3 pin
+spi_bus: spi1
+```
+
+So the shape the whole saga has been testing is the **Cartographer V3 block applied to a V4** board — and the
+vendor documents that exact mistake as causing an **endless boot loop**. That also disposes of the comment I
+wrote into that file on 2026-12-04 ("V4 onboard LIS2DW ... SPI1 with PA3"): it is wrong on both counts for a V4.0
+— the sensor in the V4.0/V4.1 block is an ADXL345, and the pin is PA0. My LIS2DW guess came from the 6.3.0 merge
+title, not from the vendor's revision table, and it should not be repeated as fact.
+
+**Answers:**
+
+1. **Correct config for a V4.0 on 6.3.0 USB FULL:** `[adxl345]` with `cs_pin: scanner:PA0` and `spi_bus: spi1`;
+   `[resonance_tester] accel_chip: adxl345` is already right in `shaketune.cfg` and needs no change. **Not**
+   `[lis2dw]` — that block is V4.2-only *and* is I2C (`i2c_mcu: scanner`, `i2c_bus: i2c1_PA13_PA14`,
+   `i2c_address: 25`). **Not PA3** — that is the V3 pin.
+2. **PA3/spi1 does not match V4.0 hardware.** spi1 is still the right bus; the chip-select pin is not. Nothing in
+   the firmware suggests the sensor *moved* in 6.3.0 — 6.3.0 added the V4.2 LIS2DW variant, it did not re-pin
+   V4.0/V4.1.
+3. **Correlation with the fault — this is the first hypothesis that explains every observation:**
+   * the drop happens exactly at `Sending MCU 'scanner' printer configuration...`, i.e. where `config_spi` and
+     `config_adxl345` are first transmitted — the only thing stage 1 removes;
+   * it is identical on 6.2.0 and 6.3.0, which a *config* fault predicts and a firmware bug does not;
+   * it ends with a USB detach that never re-enumerates, i.e. the MCU-side hang the vendor calls an endless boot
+     loop, and only a power cycle clears it;
+   * stage 1 boots clean forever because no CS pin is ever driven.
+   **Caveat, stated plainly:** the vendor documents *that* the wrong pin boot-loops; they do not document the
+   mechanism, and I have not measured PA0. "The documented mistake matches our symptom" is a strong inference,
+   not a proof — the proof is the one test below.
+4. **Root cause of the installer path:** `cartographer-klipper` v1.2.5 `setup.py` hard-codes the V3 pin, and the
+   2024 legacy docs repeat it for both chip variants. Any V4.0/V4.1 user who runs that installer gets PA3. This
+   is the repro worth having internally; it stays internal per D-20261206i, nothing posted.
+
+**ONE recommended next step (needs the lead's go — it implies a boot, and possibly a power cycle):**
+
+Change exactly two lines of the production accel block — `cs_pin: scanner:PA3` → `cs_pin: scanner:PA0`, keep
+`[adxl345]` and `spi_bus: spi1` — restore the production `printer.cfg` (byte-check `a178fc22…`), and run **one**
+guarded start.
+
+**Explicit go/no-go gate:**
+
+* **GO only if** (a) the lead authorises one guarded config test, and (b) the operator re-confirms the probe is
+  **V4.0 or V4.1** and not V4.2. If he says V4.2, the shape changes completely to the `[lis2dw]`/I²C block and
+  the PA0 test must not be run.
+* **Success =** `Loaded MCU 'scanner'` → `Sending MCU 'scanner' printer configuration...` → **no EOF** →
+  `Configured MCU 'scanner'` → `ready`. That would close the saga: the fault was never the flash and never the
+  firmware version.
+* **Stop rules / no-go:** any detach ⇒ capture, revert to stage 1, stop, operator power cycle, **no retry**.
+  Budget is one start and at most one power cycle — the same envelope as before.
+* Not in this step: `CARTOGRAPHER_CALIBRATE`, homing, mesh, `SHAPER_CALIBRATE` — those stay the operator's chain
+  after a clean boot.
+
+**Not done, deliberately:** no config edit, no restart, no flash, no live-box write, no lis2dw test, no vendor
+contact.
 
 ---
 

@@ -1324,3 +1324,37 @@ Operator power-cycled; the recovery ran inside the pre-approved scope and nothin
 * Tests: read-only verification only — by-id listing, hashes/sizes, unit state, session-scoped klippy log,
   Moonraker REST state, kernel USB log. No restart, no motion, no homing, no calibration, no production re-test.
 * Commits: local docs only, no push.
+
+## Docs-read: the accel pin is the fault — `scanner:PA3` is the V3 pin, V4.0/V4.1 want `scanner:PA0` (D-20261207d)
+
+Read-only investigation (task `01a24f8c`): vendor docs, the firmware repo on the CB1, and the plugin checkout.
+No board writes, no restarts, no power cycles; the printer stayed `ready` on stage 1.
+
+Vendor's current klipper-setup page, verbatim: *"Danger — The wrong cs_pin causes an endless boot loop. Use only
+the block for your probe version."* V3 (ADXL345) = `cs_pin: cartographer:PA3`; **V4.0 and V4.1 (ADXL345) =
+`cs_pin: cartographer:PA0`**; V4.2 (LIS2DW, requires 6.3.0) = `[lis2dw]` over I²C (`i2c1_PA13_PA14`, address 25).
+Our MCU is `[mcu scanner]`, so the pin is `scanner:PA0`.
+
+What we have been running, in production and in the failed bisect: `[adxl345] cs_pin: scanner:PA3 spi_bus: spi1`
+— the **V3** block on a V4 board. The plugin's own installer is the source: `cartographer-klipper` v1.2.5
+`scripts/setup.py` hard-codes PA3, and `git log -S "PA0"` shows no commit has ever touched it. The 2024 legacy
+scanner-plugin docs repeat PA3 for both chip variants.
+
+Why this is the first hypothesis that fits every observation: the drop occurs exactly where `config_spi` and
+`config_adxl345` are first sent (the only thing stage 1 removes); it is identical on 6.2.0 and 6.3.0 (a config
+fault predicts that, a firmware bug does not); it ends in a detach that never re-enumerates, i.e. the vendor's
+"endless boot loop", cleared only by a power cycle. Caveat recorded: the docs state the outcome, not the
+mechanism, and PA0 has not been measured — this is a strong inference, not proof.
+
+Correction recorded: my 2026-12-04 config comment claiming "V4 onboard LIS2DW ... SPI1 with PA3" is wrong on both
+counts for a V4.0; it came from the 6.3.0 merge title, not the vendor's revision table.
+
+**Recommended next step, gated on the lead:** change those two lines to `cs_pin: scanner:PA0` (keep `[adxl345]`
+and `spi_bus: spi1`), restore production `a178fc22…`, one guarded start. GO only if the lead authorises one
+guarded test and the operator re-confirms V4.0/V4.1 (not V4.2, which would require the `[lis2dw]`/I²C block
+instead). Success = `Configured MCU 'scanner'` + `ready`; any detach = capture, revert, stop, one operator power
+cycle, no retry. Calibration/homing/mesh/shaping stay the operator's chain.
+
+* Tests: none run on hardware — documentation and repository reads only (docs fetches, `git log`/`git show`,
+  `grep`, in-repo binary string scan which found no recoverable accel strings).
+* Commits: local docs only, no push.
