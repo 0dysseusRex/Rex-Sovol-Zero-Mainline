@@ -1220,3 +1220,46 @@ he can run himself — the Cartographer app node must come back (not a `katapult
 * Tests: read-only probes (four REST lookups + uuid lookup, Moonraker object query) and the restore
   verification listed above. No flash, no motion, no calibration, no post.
 * Commits: local docs only, no push.
+
+## Post-flash verification: 6.3.0 is on the board and the accel fault reproduces (D-20261207b)
+
+The operator ran route (ii) himself at 00:35:16 box-local (Katapult `1d50:6177` at 3016 s, back from the write
+at 3038 s as `1d50:614e` with Manufacturer `Klipper`, hub/mainboard re-enumeration at 3060-3061 s). D-20261207b
+authorised the single-line `cartographer.cfg` serial update plus Phase 1.
+
+**What was done, all on instruction and all reversible:**
+
+* `cartographer.cfg` backup `cartographer.cfg.pre-v63-20261207-004116`, then line 45 → the renamed node
+  `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00`; new sha256 `683f61da…`. Only that line touched.
+* Production config restored for the test (`a178fc22…`/17979 B, scanner `[adxl345]` active), one guarded start,
+  one process, `NRestarts=0`.
+
+**Result — the fault is not the image.** The board identifies as **`CARTOGRAPHER 6.3.0`** and advertises 103
+commands (6.2.0 advertised 102), then `Sending MCU 'scanner' printer configuration...` →
+`b'Got EOF when reading from device'` → kernel `usb 5-1.2: USB disconnect, device number 7` at 3390.56 s, with
+**no re-enumeration**. The scanner node is gone; only the H36 ACM remains. That is the identical signature the
+6.2.0 image produced three times out of three, so a clean 6.3.0 USB FULL image written through the documented
+path does not cure it — the fault is in the scanner's accelerometer/SPI path.
+
+**Gate mismatch, flagged rather than smoothed over:** the authorised string was `CARTOGRAPHER v4 6.3.0`; the
+build reports `CARTOGRAPHER 6.3.0` (no `v4` token). Version is right, drop is real, but the literal gate does
+not match, so the lead decides whether that counts as 6.3.0 identification. No survive/drop verdict claimed here
+beyond the observed behaviour.
+
+**State left behind:** `printer.cfg` back to stage 1 (`6bc0971…`/18134 B); `cartographer.cfg` keeps the new
+serial (the only name 6.3.0 answers on); klipper **stopped** (enabled/inactive, 0 processes) because the unit
+would otherwise restart forever against an absent board. A power cycle is required before the machine is usable
+again, and that is the operator's action.
+
+**Hygiene:** `/tmp/v63-presnap` pip diff = none, `cartographer3d-plugin` still absent, plugin symlinks intact.
+No package contamination of the test.
+
+**Recorded, not acted on:** 6.3.0's head is the `lis2dw-support` merge and the command count rose by one, while
+the plugin still writes `[adxl345] cs_pin: scanner:PA3` / `spi_bus: spi1`. Whether the 6.3.0 config for the
+onboard accel should now be `[lis2dw]` is a vendor-docs question and a config change — it needs authorisation and
+was not attempted. Watch item: the renamed `usb-Klipper_…` node will also defeat the vendor updater's REST
+detection next time, so future updates need the same manual path or a vendor-side fix.
+
+* Tests: the single guarded Phase 1 start above, plus the pip diff and node-descriptor checks. No calibration, no
+  homing, no mesh, no motion, no post.
+* Commits: local docs only, no push.

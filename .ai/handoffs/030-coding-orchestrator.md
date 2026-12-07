@@ -1,13 +1,13 @@
 # Handoff 030 — Coding → Orchestrator
 
 **Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash.
-**Authorisation:** **D-20261206j + D-20261207a**. D-20261206j: operator flashes via the official on-printer
-updater. D-20261207a (operator's choice of route (ii), commit `c1fa94e`): the documented manual USB fallback,
-performed **by the operator's hands** — `enter_bootloader` through `flash_usb`, then the image written through
-Katapult. I support and verify only; I execute no part of the flash, and the only addressable device is the V4's
-own by-id node.
-**Status: pre-stage done (§0), updater route blocked at the vendor registry (§0.5), machine restored to service
-(§0.6), manual-fallback paste block prepared for the operator (§0.7). Phase 1 (§1) not started.**
+**Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`). D-20261206j:
+operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
+fallback, in the operator's hands. D-20261207b: the one-line `cartographer.cfg` serial update for the renamed
+node, then Phase 1. I support and verify only; I execute no part of the flash, and the only addressable device
+is the V4's own by-id node.
+**Status: the board is on 6.3.0 (§0.9) and the accel fault REPRODUCED — gate token mismatch flagged for the
+lead. Machine reverted to stage 1 and stopped pending an operator power cycle.**
 
 ---
 
@@ -311,12 +311,70 @@ Consequences, all observed:
 **Pending a one-question answer from the lead:** authorisation for the single-line live edit
 `cartographer.cfg:45` → `serial: /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00`
 (timestamped on-box backup first, no git, snapshot refresh deferred), which is the only way to read the version
-string and therefore the only way to start Phase 1.
+string and therefore the only way to start Phase 1. **Answered: D-20261207b — GO, executed in §0.9.**
 
 **Do not assume the image is 6.3.0 from the rename.** The manufacturer switch is consistent with the
 2026-12-04 `lis2dw-support` build, but it could equally be a different image. The first `Loaded MCU 'scanner'`
 line settles it: expect `CARTOGRAPHER v4 6.3.0`. Anything else ⇒ verdict "wrong image", stop and report — not a
 survive/drop result.
+
+## 0.9 Phase 1 executed — 6.3.0 confirmed, and the accel fault reproduces
+
+Authorised by D-20261207b. Steps and raw results:
+
+1. **Serial line updated** (`cartographer.cfg`, the only line touched): backup
+   `cartographer.cfg.pre-v63-20261207-004116`, then line 45 →
+   `serial: /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00`. New sha256
+   `683f61dac97b236297c8eb9efe35b16c8a32e5465ac9b261c57c10fb6508a938`. Production config restored for the
+   test: `printer.cfg` = `a178fc22…`/17979 B, `[adxl345] cs_pin: scanner:PA3` + `spi_bus: spi1` active.
+2. **Single guarded start** — one process, `NRestarts=0`.
+3. **The firmware identifies as 6.3.0 and then the fault fires**, same shape as the 6.2.0 failures:
+
+```
+Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0 / )
+...
+Sending MCU 'scanner' printer configuration...
+b'Got EOF when reading from device'
+[ 3390.563851] usb 5-1.2: USB disconnect, device number 7
+```
+
+   The scanner node never came back: `/dev/serial/by-id/` now holds only the H36 node, `lsusb` shows only one
+   `1d50:614e`. That is the known "detach without re-enumeration" signature, and the board needs a power cycle
+   to return. 6.2.0 advertised **102** commands, this build advertises **103**.
+
+4. **Gate mismatch — flagged, not papered over.** The authorised gate required the first `Loaded MCU 'scanner'`
+   line to read `CARTOGRAPHER v4 6.3.0`; it reads **`CARTOGRAPHER 6.3.0`** — the `v4` token is gone. The version
+   number is right and the drop is real, but by the letter of the gate I do not declare the §1.3 verdict on my
+   own authority. The lead decides whether the string is an acceptable 6.3.0 identification.
+5. **Machine state now**: `printer.cfg` reverted to stage 1 (`6bc0971…`/18134 B); `cartographer.cfg` **keeps**
+   the new serial (it is the only name the 6.3.0 firmware answers on); klipper **stopped** to halt the churn
+   (`enabled/inactive`, 0 processes, `NRestarts=0`), because with the board absent klippy fails
+   `mcu 'scanner': Unable to connect` and the unit restarts forever. A power cycle is needed before the machine
+   is usable, and that is the operator's action.
+
+**What this establishes.** The "bad 6.2.0 flash image" hypothesis is **refuted**: a clean 6.3.0 USB FULL image,
+flashed through the documented path, reproduces the identical fault at the identical point. The fault lives in
+the scanner's accelerometer/SPI path, not in the image that was on the board.
+
+**Next diagnostic lever, recorded and NOT acted on:** 6.3.0's head is the 2026-12-04 `lis2dw-support` merge and
+the command count went 102 → 103, while the plugin still writes `[adxl345] cs_pin: scanner:PA3` + `spi_bus:
+spi1` (the plugin's own `setup.py` still emits exactly that). If the 6.3.0 image moved the onboard accel to a
+different interface, the vendor's config for it may now be a `[lis2dw]` section rather than `[adxl345]`. That is
+a vendor-docs question and a config change, so it needs authorisation — it was not tested.
+
+**Window hygiene, checked after the fact:** `/tmp/v63-presnap` pip diff = **none**, `cartographer3d-plugin` still
+not pip-installed, plugin symlinks intact (`cartographer.py`, `scanner.py` → `~/cartographer-klipper`). The
+manual path never touched the plugin, so nothing in this test is contaminated by a package change.
+
+**Watch item (do not act):** because the new firmware stamps the USB manufacturer as `Klipper`, the node is
+`usb-Klipper_…` instead of `usb-Cartographer_…`. The vendor updater resolves USB probes through
+`api.cartographer3d.com/q/device_name/<node name>`, so a renamed node will fail its detection again next time —
+which is exactly the §0.5 outcome, now with a second cause.
+
+**Ordering note for the record:** the on-box order was flash (00:35:16) → this side's restore proof (00:31,
+already committed) → lead's GO on the serial edit. The operator ran route (ii) from his own knowledge of the
+docs, before the paste block was relayed. No governance breach; his hands assumed. The klipper churn that
+forced the earlier stop was the unit's `Restart=always` retrying a dead by-id path, not a fault of ours.
 
 ---
 
