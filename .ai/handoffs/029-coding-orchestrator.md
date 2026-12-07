@@ -259,3 +259,62 @@ One adjacent, unexplained entry: `can: raw protocol` registered at 22:57:36, 2 s
 Order items 1–5 are complete **except the startup proof**, which is blocked on hardware and needs §8 step 1. Nothing else in this task can progress without the board.
 
 Once it is back: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → a fresh mesh → `SHAPER_CALIBRATE` (which will also confirm or refute the `axes_map` assumption). Order 6 stays parked.
+
+---
+
+## 12. Conditional plan agreed with the Orchestrator, and one self-inflicted incident
+
+The question in §11 was answered with a three-branch plan. Recorded here so the next session does not have to re-derive it:
+
+1. **Operator replugs and restarts.** Wait for his report. Nothing else happens until then.
+2. **Clean start** → hypothesis B (cable/port). **Do not bisect.** Confirm the startup proof, keep the `-62` history on record, close the task recommending a dedicated strain-relieved USB run or a different hub port for the V4 (same shape as 019b §8.5 for the H36).
+3. **Drops again at `Sending MCU 'scanner' printer configuration…`** → run the staged adxl bisect **myself first**, before involving rpcyan586:
+   - **bisect clean** (H36 accel, scanner config otherwise unchanged) → the scanner's onboard accelerometer is the fault → draft a tight repro for rpcyan586 (board `CARTOGRAPHER v4 6.2.0`, host klippy, exact config-send disconnect, dropping the scanner `[adxl345]` lines resolves it) and **hand the text to the Orchestrator — do not post it**: author outreach needs the operator's go.
+   - **still drops** → the base scanner config or the board is the suspect, not the accelerometer. Report, do not guess.
+
+### 12.1 The incident: I applied bisect stage 1 by accident
+
+While staging the bisect I ran both scripts with a `check` argument to prove their needles match the live file:
+
+```
+py -3 .tmp/pssh2.py run .tmp/bisect_on.sh check
+```
+
+**The argument was silently dropped.** `pssh2.py run` only forwarded `argv[2]` (the script path) and ignored the rest, so the script saw no argument, defaulted to `apply`, and did what it was written to do:
+
+- switched `[adxl345]` to the H36 chip in the live `printer.cfg` (17976 B), saving `printer.cfg.pre-bisect`;
+- **restarted klipper** (23:08:26).
+
+`bisect_off.sh check` then ran the same way and restored the scanner block, saving `printer.cfg.pre-restore-adxl`. No second restart.
+
+**Why no harm came of it:**
+
+- klippy never reached any MCU pin configuration: the scanner was absent, and the session died at `mcu 'scanner': Unable to open serial port: … No such file or directory`. The restarted config was therefore **never applied to any board**.
+- Nothing homes on startup, and no macro, move, mesh or shaper was requested. No motion, no heat, no flash.
+- The restore is **byte-exact**: `printer.cfg` is now `a178fc220da772d90a2c341aa67a271710dadfac3c8e2bba120fc15e5d50f05e`, **17979 B** — identical to the value written into the snapshot in §9, so the live file is exactly what this handoff documents. Only the scanner block is active (`cs_pin: scanner:PA3`, `spi_bus: spi1`), H36 lines commented.
+
+**What it did change:** klippy is now a **fresh process (PID 1910, since 23:08:26)** stuck in `startup` after the explicit serial-open error, instead of the older process hung at `Got EOF`. Consequence: the log now grows continuously (~4 KB / 3 s) with load-cell `analog_in_state` traffic from the main MCU, which the previous hung session was not producing. Nothing else differs, and a clean start ends it.
+
+**Guard added so it cannot recur:** `pssh2.py run <script> [args…]` now forwards the extra arguments (`shlex.quote`d into the exec string), and both bisect scripts are built around an asserted `check` mode. Re-verified after the fix:
+
+```
+$ py -3 .tmp/pssh2.py run .tmp/bisect_on.sh check
+check ok: needles match, would switch to the H36 chip
+$ py -3 .tmp/pssh2.py run .tmp/bisect_off.sh check
+state: already on the scanner chip (nothing to do)
+```
+
+Neither run wrote anything, which is the proof that the guard holds.
+
+### 12.2 State of the box as this handoff closes
+
+| Item | Value |
+|---|---|
+| `printer.cfg` | `a178fc22…`, 17979 B — matches snapshot, scanner accel active |
+| `cartographer.cfg` | `28165f57…`, 4021 B |
+| V4 on USB | **absent** (`/dev/serial/by-id/` lists only the H36) |
+| klippy | active, `state=startup`, PID 1910, stuck at the scanner serial-open error, log churning |
+| Extraneous files | `printer.cfg.pre-01a24f0f` (his pre-edit), `printer.cfg.pre-bisect` (the H36 variant, kept as the bisect artefact), `printer.cfg.pre-restore-adxl` (current state) |
+
+Nothing in the tree is in an intermediate state; the only "in progress" thing is the hardware wait.
+

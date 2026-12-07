@@ -976,6 +976,14 @@ retired/absent), `Macro.cfg`, `display_macros.cfg`. Backups on the box:
 (17395 → 17397 B) is not attributable — no pre-operator copy of that file survived on the box, so it
 could not be diffed; nothing in it is malformed, since klippy built every object from it.
 
+**Incident, self-inflicted, no harm (handoff 029 §12.1):** while staging the bisect, a `check`
+argument was silently dropped by the SSH helper, so the stage-1 script applied itself — the scanner
+accelerometer was switched to the H36 for about forty seconds and **klipper was restarted** at
+23:08:26. klippy died at `Unable to open serial port` before any pin configuration reached a board,
+so nothing was applied and nothing moved; the restore is byte-exact (`a178fc22…`, 17979 B, matching
+the snapshot). The helper now forwards arguments and both scripts carry an asserted `check` mode,
+re-verified without writing.
+
 * Tests: none run — the gates forbade homing, mesh, shaper and movement. The startup proof is the
   klippy config dump plus the transport failure, both quoted in handoff §7.
 * Commits: local docs only, no push. `origin/master` remains `3f81f53`.
