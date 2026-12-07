@@ -96,6 +96,23 @@ The 6.3.0 directory contains exactly four images: USB full, USB lite, CAN 1M ful
    image, not on 6.3.0. That is a recovery-scope fact for the operator, not a Phase 1 step; DFU is not in my
    scope and `1d50:606f` is never touched.
 
+### 0.2b Transport, variant and disclosure — read out of the staged script, not inferred
+
+* **The flash is over USB serial, not the board's network.** Line 1194 calls
+  `enter_bootloader('/dev/serial/by-id/${carto}')` through klippy-env's `flash_usb`, then flashes through
+  `lib/canboot/flash_can.py` (or `lib/katapult/flashtool.py`) with `-u <uuid>` against the Katapult node.
+  That is the reason the port must be free, and the reason Phase 0 disabled klipper.
+* The V4's own networking is only the **detection** channel: `FWU_V4_VIA` ∈ {`api_usb`, `api_uuid`,
+  `moonraker`} — lookups against `https://api.cartographer3d.com/q/device_name` and `/q/uuid`, plus
+  Moonraker on `127.0.0.1:7125`, plus `klippy.log`. Internet is available on the CB1; our log carries
+  `[mcu scanner]`, so detection has a live source with klipper stopped.
+* **FULL is the right variant on this host.** `FWU_USB_BUILD=full` is the default; `lite` is forced only when
+  `/etc/os-release` contains `ID=buildroot` (K1/K2/Qidi style hosts). The CB1 is not buildroot, so the
+  operator's Full selection is what gets flashed.
+* Disclosure, for the record: the tool sends an anonymous usage report to
+  `https://api.cartographer3d.com/report` — protocol, identifier (device name derived from the serial path),
+  firmware, flavour, probe version, and baudrate on CAN. Visibility only; nothing here is posted.
+
 ### 0.3 Box state — turnkey
 
 | item | state |
