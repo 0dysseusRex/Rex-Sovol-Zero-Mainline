@@ -1172,3 +1172,43 @@ commands, expected strings and abort rules are in `.ai/handoffs/030-coding-orche
 * Tests: none run against the printer. Phase 0 was read-only on the machine plus the two state changes named
   above (`disable --now klipper`, the updater clone) and one local file copy.
 * Commits: local docs only, no push.
+
+## The updater's detection dead end, and the machine returned to service (task 01a24f51, same day)
+
+The operator ran `fw_update.sh`, it found `klippy.log`, found `[mcu scanner]`, parsed the V4 serial and chose
+the USB link, then stopped at "Could not determine probe type automatically". He halted instead of improvising,
+which was the instructed outcome.
+
+**Cause — vendor-side, not local.** Probe type comes only from `query_cartographer_api_v4` (line 387/393,
+`https://api.cartographer3d.com/q/device_name/<name>?update=1`, needs HTTP 200 plus a body carrying
+`serial_number|device_uuid|mcu_type|firmware_version`) or from Moonraker via `is_v4_mcu_in_response` (line 508,
+line 511 = `grep -qiE 'stm32g431|stm32g474'`). Live lookups from the CB1 returned **404 "No record found"** for
+every plausible name (`usb-…-if00`, `Cartographer_…-if00`, `Cartographer_…`, the bare chip UID) and for
+`/q/uuid/4F002800…`. The probe has no record in the vendor registry, so the USB REST path cannot succeed.
+
+**The klipper-start workaround is refuted, by the vendor's own code and by live data.** Line 507 says "V4 CAN
+probes: Moonraker object query often reports stm32g431xx (USB path uses REST API instead)"; the fallback at
+line 561 hardcodes `mcu cartographer` while our MCU is `scanner`; and the live `mcu scanner` object reports
+`mcu_version: "CARTOGRAPHER v4 6.2.0"` with `mcu_build_versions: ""`, so line 511's grep could never match.
+No boot cycle was spent testing it.
+
+**No manual type selection exists** — no `getopts`, no flags, no `FWU_*` type/skip override, no prompt.
+`show_firmware_recommendation` (1297) returns with `FWU_FW_SELECTED_PATH` empty and the flash is gated at 1890
+by `if [[ -n "${FWU_FW_SELECTED_PATH:-}" ]]`, so **nothing can be written at that screen** — exiting is inert.
+
+**Machine restored** on the lead's instruction: `printer.cfg` back to stage 1 (`6bc0971…`, 18134 B), klipper
+enabled and started, one process, `NRestarts=0`, session-scoped log shows
+`Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )` → `Configured MCU 'scanner' (1024 moves)`, and
+Moonraker reports `state: ready`, "Printer is ready". Re-entering the flash window is one command, run only on
+instruction.
+
+**Prepared, not run:** handoff 030 §0.7 holds a copy-paste block for the vendor's documented manual USB
+fallback (`enter_bootloader` then `flash_can.py -f CartographerV4_6.3.0_USB_full_8kib_offset.bin -d <katapult
+node>`), taken verbatim from the updating-firmware page's "Manual update via Katapult over USB" section with
+only the version folder/file changed, as that page itself instructs. It carries the pre-flight (klipper
+disabled, `pgrep` 0, by-id present, pinned sha), per-step expected outcomes, and the stop rule on a non-zero
+exit. Route (ii) is the operator's call and it is his paste; I never execute a flash.
+
+* Tests: read-only probes (four REST lookups + uuid lookup, Moonraker object query) and the restore
+  verification listed above. No flash, no motion, no calibration, no post.
+* Commits: local docs only, no push.

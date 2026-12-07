@@ -118,6 +118,9 @@ The 6.3.0 directory contains exactly four images: USB full, USB lite, CAN 1M ful
 
 ### 0.3 Box state — turnkey
 
+> **Superseded by §0.6.** This was the window state before the updater's detection dead end. The machine has
+> since been returned to service on stage 1; re-entering the window is one command, on instruction.
+
 | item | state |
 |---|---|
 | `klipper.service` | **disabled**, **inactive** — stopped 2026-12-07 00:08:42 box-local; `pgrep -f klippy` = **0** |
@@ -177,6 +180,78 @@ script; the cause is not the Phase-0 disable.
 
 State after the stop: nothing flashed, board untouched, klipper still disabled, port free, production config
 untouched, stage-1 preserved — so the host can be returned to service at any time.
+
+---
+
+## 0.6 Machine returned to service (lead instruction, after the updater dead end)
+
+`printer.cfg` restored from `printer.cfg.bisect-stage1-20261207-001004`; `systemctl enable --now klipper`.
+Proof, session-scoped from the new `Starting Klippy` (log line 3394):
+
+* `printer.cfg` = `6bc09714614cdab08b67d25f986448bec73cd7c618c2c8ac3a0b60bb9936de1f`, 18134 B — stage 1.
+* `Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )` → `Configured MCU 'scanner' (1024 moves)`.
+* Moonraker `/printer/info` → `"state": "ready"`, `"Printer is ready"`; `is-enabled` = enabled, `is-active` =
+  active, `NRestarts=0`, one klippy process.
+* Bonus evidence for §0.5: the live `mcu scanner` object reports `mcu_version: "CARTOGRAPHER v4 6.2.0"` and
+  `mcu_build_versions: ""` — no `stm32g431` anywhere, so line 511's grep can never match. The Moonraker route
+  is dead not just by code reading but by observed data.
+* Re-entering the window is one command (`systemctl disable --now klipper`) and I run it only on instruction.
+
+---
+
+## 0.7 Appendix — the documented manual fallback, PREPARED, NOT RUN
+
+Only if the operator explicitly approves route (ii). **I never execute any of this**; it is his paste, his
+hands. Source: the vendor's own page, section "If the script cannot find your probe but it is connected over
+USB and responds normally" → "Manual update via Katapult over USB" (docs.cartographer3d.com/cartographer-probe/
+firmware/updating-firmware/). The commands below are the page's, with the only change the page itself tells
+you to make: "For a different release, change the folder and file name to match."
+
+**Pre-flight (mine, before he starts — must all be true):**
+
+* `systemctl is-enabled klipper` → `disabled`; `is-active` → `inactive`; `pgrep -c -f klippy` → `0`; no `fuser`
+  holder on the node. (Today it is enabled+running, so this is my one command.)
+* `ls -l /dev/serial/by-id/` shows `usb-Cartographer_stm32g431xx_4F0028001850303655333520-if00`.
+* Image: `~/cartographer_firmware/firmware/v4/firmware/6.3.0/CartographerV4_6.3.0_USB_full_8kib_offset.bin`,
+  34672 B, sha256 `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3`.
+* Tools present: `~/klipper/scripts/flash_usb.py` and `~/katapult/scripts/flash_can.py` (symlink to
+  `flashtool.py`, katapult head `ec59b9b`, 2026-03-20).
+
+**Step 1 — enter bootloader (his; page's snippet, page's "Step 1 - Enter bootloader mode"):**
+
+```
+ls -l /dev/serial/by-id/
+cd ~/klipper/scripts
+~/klippy-env/bin/python -c 'import flash_usb as u; u.enter_bootloader("/dev/serial/by-id/usb-Cartographer_stm32g431xx_4F0028001850303655333520-if00")'
+```
+
+Expected: the command returns in about a second and the `usb-Cartographer_…` node is **gone**, replaced by a
+`usb-katapult_stm32g431xx_…` node. (`flash_usb.enter_bootloader` uses the 1200-baud DTR touch; it needs the
+port free, which is why klipper is stopped.) The `stm32g431xx` in that name is the page's own V4 marker.
+If the katapult node does not appear: **stop**, do not retry, report — the board is in bootloader and only the
+lead/operator decides the next move.
+
+**Step 2 — flash (his; page's "V4" tab, version folder/file updated per the page's instruction):**
+
+```
+KATAPULT=$(ls /dev/serial/by-id/ 2>/dev/null | grep -i katapult | head -n 1)
+cd ~/cartographer_firmware/firmware/v4/firmware/6.3.0
+~/klippy-env/bin/python ~/katapult/scripts/flash_can.py -f CartographerV4_6.3.0_USB_full_8kib_offset.bin -d /dev/serial/by-id/$KATAPULT
+```
+
+Expected: a progress bar in square brackets, then `Waiting for USB Reconnect.` and a zero exit. The by-id
+should come back as the `usb-Cartographer_…` node (the app firmware re-enumerates) — same name and serial as
+before, because the USB device name and chip UID do not change with the firmware version.
+
+**If Step 2 exits non-zero or reports a failure:** stop. Do not retry, do not power-cycle, do not run anything
+else. The board is recoverable (it will still enumerate in katapult, and DFU recovery via an older combined
+image exists for 6.2.0) but that is an operator/vendor decision, not mine. `1d50:606f` is never touched, and
+the only device this procedure may address is the V4's own by-id node.
+
+**Post-flight (mine, Phase 1 unchanged):** `systemctl enable klipper` → single `start` → `pgrep` = 1 →
+session-scoped log → confirm `CARTOGRAPHER v4 6.3.0` in `Loaded MCU 'scanner'` → `Sending MCU 'scanner'
+printer configuration…` → `Configured MCU 'scanner'` → Ready. Note that this path does **not** touch the
+plugin, so the pip-install caveat in §0.2 does not arise here.
 
 ---
 
