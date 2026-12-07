@@ -1,13 +1,15 @@
 # Handoff 030 — Coding → Orchestrator
 
 **Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash.
-**Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`). D-20261206j:
+**Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`), plus the ruling
+**D-20261207c** (commit `7546ba8`) that `CARTOGRAPHER 6.3.0` satisfies the version gate. D-20261206j:
 operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
 fallback, in the operator's hands. D-20261207b: the one-line `cartographer.cfg` serial update for the renamed
 node, then Phase 1. I support and verify only; I execute no part of the flash, and the only addressable device
 is the V4's own by-id node.
-**Status: the board is on 6.3.0 (§0.9) and the accel fault REPRODUCED — gate token mismatch flagged for the
-lead. Machine reverted to stage 1 and stopped pending an operator power cycle.**
+**Status: the board is on 6.3.0 (§0.9), the accel fault REPRODUCED, and the §1.3 verdict is CLAIMED under
+D-20261207c (the gate token mismatch was ruled acceptable by the lead). Machine reverted to stage 1 and stopped;
+HOLDING for the operator's power-cycle report — recovery is then one guarded start and nothing else.**
 
 ---
 
@@ -342,25 +344,54 @@ b'Got EOF when reading from device'
    `1d50:614e`. That is the known "detach without re-enumeration" signature, and the board needs a power cycle
    to return. 6.2.0 advertised **102** commands, this build advertises **103**.
 
-4. **Gate mismatch — flagged, not papered over.** The authorised gate required the first `Loaded MCU 'scanner'`
+4. **Gate string — flagged, then ruled sufficient.** The authorised gate required the first `Loaded MCU 'scanner'`
    line to read `CARTOGRAPHER v4 6.3.0`; it reads **`CARTOGRAPHER 6.3.0`** — the `v4` token is gone. The version
-   number is right and the drop is real, but by the letter of the gate I do not declare the §1.3 verdict on my
-   own authority. The lead decides whether the string is an acceptable 6.3.0 identification.
+   number is right and the drop is real, but by the letter of the gate I did not declare the §1.3 verdict on my
+   own authority; the lead decides whether the string is an acceptable 6.3.0 identification.
+   → **Ruled (D-20261207c, commit `7546ba8`): `CARTOGRAPHER 6.3.0` satisfies the gate.** The `v4` token is a
+   build-string artefact of this image, not an ambiguity about the version, so the verdict below is mine to
+   claim. Recorded as ruled, not smoothed over: the mismatch was real and was escalated before the claim.
 5. **Machine state now**: `printer.cfg` reverted to stage 1 (`6bc0971…`/18134 B); `cartographer.cfg` **keeps**
    the new serial (it is the only name the 6.3.0 firmware answers on); klipper **stopped** to halt the churn
    (`enabled/inactive`, 0 processes, `NRestarts=0`), because with the board absent klippy fails
    `mcu 'scanner': Unable to connect` and the unit restarts forever. A power cycle is needed before the machine
    is usable, and that is the operator's action.
 
-**What this establishes.** The "bad 6.2.0 flash image" hypothesis is **refuted**: a clean 6.3.0 USB FULL image,
-flashed through the documented path, reproduces the identical fault at the identical point. The fault lives in
-the scanner's accelerometer/SPI path, not in the image that was on the board.
+**What this establishes (the verdict itself is claimed in §0.9a).** The "bad 6.2.0 flash image" hypothesis is
+**refuted**: a clean 6.3.0 USB FULL image, flashed through the documented path, reproduces the identical fault at
+the identical point. The fault lives in the scanner's accelerometer/SPI path, not in the image that was on the
+board.
+
+### 0.9a §1.3 verdict — CLAIMED
+
+The gate was satisfied by D-20261207c, so the verdict is claimed formally here rather than left implied:
+
+> **The drop reproduces on 6.3.0. The bad-image hypothesis is dead. The fault lives in the scanner's
+> accelerometer/SPI config path, not in the firmware image that was on the board.**
+
+What that closes and what it does not:
+
+* Closed by test: the 6.2.0-vs-6.3.0 axis. A clean 6.3.0 USB FULL image, flashed through the documented path,
+  fails at the identical point (EOF on `Sending MCU 'scanner' printer configuration` → USB detach, no
+  re-enumeration), so re-flashing cannot be the cure and the "something went awry when flashing" theory (§0.5)
+  is retired.
+* Retired: the `config_spi` lever stays retired; nothing about the drop is a version-selection problem.
+* Not closed: **which** part of the accel/SPI path faults. §1.4's limit stands — the drop does not name one of
+  the three commands. The only live lever is the `[lis2dw]`-vs-`[adxl345]` question below, and that is the
+  operator's call, not a window I can open on my own authority.
+* Recorded as the state of the machine: board absent pending one operator power cycle, klipper
+  `enabled/inactive`, `NRestarts=0`, stage 1 live-ready, production config intact.
 
 **Next diagnostic lever, recorded and NOT acted on:** 6.3.0's head is the 2026-12-04 `lis2dw-support` merge and
 the command count went 102 → 103, while the plugin still writes `[adxl345] cs_pin: scanner:PA3` + `spi_bus:
 spi1` (the plugin's own `setup.py` still emits exactly that). If the 6.3.0 image moved the onboard accel to a
 different interface, the vendor's config for it may now be a `[lis2dw]` section rather than `[adxl345]`. That is
 a vendor-docs question and a config change, so it needs authorisation — it was not tested.
+
+**If that lever is green-lit, the first move is docs-reading, not a machine window:** the vendor's own 6.3
+changelog/docs and the plugin checkout searched for an actual `[lis2dw]` section, costing **zero** cycles and
+zero config flips. Only if the vendor's own text names the section does it become a config question, and that
+question goes to the lead before anything on the box changes.
 
 **Window hygiene, checked after the fact:** `/tmp/v63-presnap` pip diff = **none**, `cartographer3d-plugin` still
 not pip-installed, plugin symlinks intact (`cartographer.py`, `scanner.py` → `~/cartographer-klipper`). The
@@ -384,6 +415,11 @@ forced the earlier stop was the unit's `Restart=always` retrying a dead by-id pa
 flips, no second window, no calibration.
 
 ### 1.1 Sequence
+
+> **This sequence is superseded by execution — §0.9 and §0.9a hold the results.** It was written for the
+> pre-6.3.0 box: the node is now `usb-Klipper_…`, the version reads `CARTOGRAPHER 6.3.0`, and the production
+> re-test is closed because the drop reproduced. What survives of it after the operator's power cycle is the
+> recovery list at the end of §0.9 — one guarded start, Ready proof, snapshot — not steps 2–5 below.
 
 1. **Identity, before touching anything**
    `ls -l /dev/serial/by-id/` → expect `usb-Cartographer_stm32g431xx_4F0028001850303655333520-if00`.
@@ -410,6 +446,10 @@ flips, no second window, no calibration.
 
 ### 1.2 If it SURVIVES (cure confirmed)
 
+> **VOID — this branch did not occur.** The drop reproduced on 6.3.0 (§0.9a), so nothing in this branch may be
+> executed: there is no cure to confirm, no production re-test, and no `SHAPER_CALIBRATE` hand-off. Kept only so
+> the record shows what was planned before the result.
+
 * Leave it running; services normal; klipper **enabled**.
 * `Live Printer/` snapshot goes back to the **production** config — `a178fc22…` is again both live and
   snapshotted, so snapshot==live realignment is free. Update `manifest.tsv` (re-point the printer.cfg row)
@@ -431,6 +471,9 @@ flips, no second window, no calibration.
 * Report: v6.3 changes the hypothesis from "bad flash" to "something in the scanner's SPI/accelerometer
   path", and the recorded §14.3 limits still hold. **No further power-cycles, no further config flips** —
   the operator decides next.
+* **Status of this branch: EXECUTED, minus the last step — see §0.9a.** Capture, stop and revert are done. The
+  re-enable/start is deliberately not done, because the board is absent after the detach and a start would only
+  churn `Restart=always`; it waits on the operator's one power cycle and is then a single guarded start.
 
 ### 1.4 Known limits of this window
 
@@ -450,4 +493,16 @@ flips, no second window, no calibration.
   `~/printer_data/config/printer.cfg.bisect-stage1-20261207-001004`.
 * Updater image identity: `0df98daf160483f569b3e8bb0e99c3a3321745c9eb83fc3db1b4e1e6bb9d64d3`.
 
-**Waiting on:** the flash-done signal via the lead. I am holding; nothing else on this machine is touched.
+**Waiting on:** the operator's **power-cycle report**, relayed by the lead. I hold until that arrives — the
+lead cannot authorise the operator's hands, so there is no action for me before it. On that report the recovery
+scope is exactly, and only:
+
+1. `ls -l /dev/serial/by-id/` → `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00` present (serial only;
+   bus/port move every boot). Absent or `katapult`/`0483:df11` ⇒ stop and report.
+2. **One** `systemctl start klipper` (`enabled` already set). No enable/disable, no config flips.
+3. `pgrep -c -f klippy` = 1, `NRestarts` stays 0, session-scoped log from the new `Starting Klippy` →
+   `Loaded MCU 'scanner' … (CARTOGRAPHER 6.3.0 / )` → `Sending MCU 'scanner' printer configuration…` →
+   stage-1 stable with Moonraker `"state": "ready"`.
+4. Refresh `Live Printer/` to **stage-1-live + the new `usb-Klipper_…` serial line** so the record matches the
+   box again (snapshot only — never committed to git).
+5. Report, then stop: no production re-test, no calibration, no bisect, nothing else.

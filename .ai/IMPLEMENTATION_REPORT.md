@@ -1263,3 +1263,33 @@ detection next time, so future updates need the same manual path or a vendor-sid
 * Tests: the single guarded Phase 1 start above, plus the pip diff and node-descriptor checks. No calibration, no
   homing, no mesh, no motion, no post.
 * Commits: local docs only, no push.
+
+## Verdict claimed: drop reproduces on 6.3.0, bad-image hypothesis dead (D-20261207c)
+
+The lead ruled (D-20261207c, committed `7546ba8`) that **`CARTOGRAPHER 6.3.0` satisfies the version gate** — the
+missing `v4` token is a build-string artefact of this image, not an ambiguity about the version. With the gate
+satisfied, the §1.3 verdict is now claimed formally in handoff 030 **§0.9a**:
+
+> The drop reproduces on 6.3.0. The bad-image hypothesis is dead. The fault lives in the scanner's
+> accelerometer/SPI config path, not in the firmware image that was on the board.
+
+Closed by test: the 6.2.0-vs-6.3.0 axis — a clean 6.3.0 USB FULL image, written through the documented path,
+fails at the identical point, so re-flashing cannot be the cure and the "something went awry when flashing" theory
+is retired. Retired with it: the `config_spi` lever. Not closed: which command in the accel/SPI path faults —
+§1.4's limit stands, and the only live lever is the `[lis2dw]`-vs-`[adxl345]` question, which is the operator's
+call.
+
+**Docs updated in this turn (030):** header status and authorisations now name D-20261207c; §0.9 item 4 records the
+ruling instead of leaving the mismatch open; new §0.9a claims the verdict with what it does and does not close; the
+lis2dw lever carries the first-move rule (docs-reading of the vendor's 6.3 changelog/docs and the plugin checkout,
+zero power cycles, no config flip without a lead decision); §1.1 and §1.2 are marked superseded/VOID so the stale
+runbook cannot be read as live instructions; the tail states the hold and the exact five-step recovery scope.
+
+**State: HOLD.** The board is absent after the detach and needs one operator power cycle, which the lead cannot
+authorise — the request went to the operator. Nothing on the box is touched until he reports it done; the recovery
+is then one `systemctl start klipper`, Ready/stage-1 confirmation, and a `Live Printer/` snapshot refresh to
+stage-1-live plus the new `usb-Klipper_…` serial line (snapshot only, never committed). No config flips, no
+production re-test, no calibration.
+
+* Tests: none this turn — documentation only, no host or box command beyond read-only file verification.
+* Commits: local docs only, no push.
