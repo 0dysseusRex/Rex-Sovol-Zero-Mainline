@@ -1085,3 +1085,34 @@ firmware boots with), production file preserved as `printer.cfg.pre-bisect-20261
 both variants recorded in its README. A tight rpcyan586 repro is drafted in §14.4 and **not posted**; the
 one physical power-cycle that remains is held until the author actually wants the extra discrimination.
 No firmware touched, no reflash, no movement, no push.
+
+**Thread finalisation — the operator's four decisions (handoff 029 §14.8).** Facts as relayed by the
+lead; nothing inferred.
+
+| # | Decision |
+|---|---|
+| 1 | **No post, anywhere.** The §14.4 rpcyan586 draft is archived evidence, not a pending action. His rationale: the Cartographer setup is live-printer-only while other users of the repo run eddy or loadcell, so an upstream issue or an rpcyan586 message has no audience. Not to be offered later unless he reopens it. |
+| 2 | **The DFU-disclosure paragraph is moot** — with no post there is nothing to include or strike. Directive noted-and-void. |
+| 3 | **Q1 answered:** he used the **official Cartographer firmware flasher** per docs.cartographer3d.com (*v4-switching-from-usb-to-can* and *switching-protocols*; URLs as given, not fetched here), and in his words "possible something went awry when flashing." An incomplete or faulty final DFU flash is therefore the leading root cause of the accel-path fault — consistent with, not proof of, the §14.3 conclusion. |
+| 4 | **Q2 closed:** he clicked **RESTART** in the UI mid-boot at 23:30, which is exactly the second klippy process. No mystery starter exists; the §13.13 anomaly is retired. |
+
+### Permanent bench rule
+
+**No UI RESTART — Mainsail, Fluidd or Moonraker — while the machine is booting, and none during a
+controlled test.** It bypasses `systemctl disable`, spawns a second klippy racing the first for the same
+MCU, and it is what produced the 23:30 double-start. On this box that is not cosmetic: two hosts
+streaming config to one scanner MCU is the one condition never to have during a firmware investigation.
+Restart of klippy for a controlled test is done from the shell, single-start, with the process count
+verified.
+
+**Open, held by the lead:** re-flash the V4 USB firmware with the official tool as the candidate cure —
+go or no-go. **No-go** ⇒ stage 1 becomes the accepted permanent state, the `config_spi` lever is retired
+unspent, and the thread closes with the accel path recorded as a known limitation of this board's
+current flash. **Go** ⇒ guide-and-verify only: the operator performs physical DFU entry and runs the
+official flasher from Windows; I verify on the CB1 before and after (by-id serial, then the firmware
+version string at the next boot) and re-run the staged scanner-accelerometer test in one guarded window.
+I flash nothing; the only permissible target is the V4's own DFU identity, and `1d50:606f` is never in
+scope.
+
+* Tests: none run — this turn was documentation only; nothing was executed against the printer.
+* Commits: local docs only, no push.

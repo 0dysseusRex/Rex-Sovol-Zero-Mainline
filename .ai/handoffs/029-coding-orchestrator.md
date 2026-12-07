@@ -571,7 +571,15 @@ scanner: mcu_awake=0.022 ... bytes_write=1185 bytes_read=15284
 
 This is precisely the branch the plan called "bisect clean ⇒ the scanner onboard accelerometer config is the fault on this board/firmware combo".
 
-### 14.4 Drafted rpcyan586 repro — for you to route, I post nothing
+### 14.4 Drafted rpcyan586 repro — ARCHIVED EVIDENCE, NOT FOR POSTING
+
+> **STATUS: never to be posted.** The operator decided (recorded in §14.8) that this stays internal: the
+> Cartographer setup is live-printer-only and other users of the repo run eddy or loadcell, so there is
+> no upstream issue and no message to rpcyan586. It is kept as the record of what was found and how it
+> was isolated. Do not "offer" it later unless the operator reopens the question. The DFU-disclosure
+> paragraph below is moot and its directive is noted-and-void.
+
+Original draft, for the record:
 
 > **Cartographer v4 (firmware 6.2.0) drops off USB when the scanner's `[adxl345]` config is applied — reproduced 3/3**
 >
@@ -633,4 +641,22 @@ My recommendation: run lever 1 **only if** the author asks for the extra discrim
 - The double-start anomaly (§13.13) did not recur here (1 process, `NRestarts=0`), but remains unexplained.
 - Pre-existing and untouched: main MCU firmware `v0.13.0-579` against host `v0.14.0-7`.
 - Still owed to the operator, unchanged: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh → `SHAPER_CALIBRATE`. None run by me; the first cannot usefully happen while the accel config is the thing under suspicion.
+
+### 14.8 Operator decisions — the thread is finalised, facts only
+
+All four answered by the lead from the operator. Nothing here is my inference; where a statement came from the operator it is marked as his.
+
+| # | Decision |
+|---|---|
+| 1 | **No post, anywhere.** §14.4 stays internal and is archived evidence, not a pending action. His rationale: the Cartographer setup is live-printer-only, while other users of the repo run eddy or loadcell, so an upstream issue or an rpcyan586 message has no audience. Not to be "offered" later either unless he reopens it. |
+| 2 | **DFU-disclosure paragraph: moot, directive noted-and-void.** With no post there is nothing to include or strike. |
+| 3 | **Q1 answered — which flasher, and the leading root cause is now a bad final flash.** He used the **official Cartographer firmware flasher**, following **docs.cartographer3d.com**, specifically the *v4-switching-from-usb-to-can* and *switching-protocols* pages (URLs as he gave them; I did not fetch them). In his words, "possible something went awry when flashing." So on the current evidence — the scanner runs, identifies, and accepts its base config, but faults on the SPI/accelerometer path only (§14.2) — an **incomplete or faulty final DFU flash** is the leading root cause of that specific fault. This is consistent with, not proof of, §14.3: an image that is one write away from complete would explain a device that is healthy everywhere the flash landed and fatal where it did not. |
+| 4 | **Q2 closed — the double-start is explained.** He clicked **RESTART** in the UI mid-boot at 23:30, which is exactly the second process. No mystery starter exists, and §13.13's anomaly is retired. |
+
+**Permanent bench rule (goes in IMPLEMENTATION_REPORT too):** *no UI RESTART — Mainsail/Fluidd/Moonraker — while the machine is booting, and none during a controlled test.* It bypasses `systemctl disable`, produces a second klippy racing the first for the same MCU, and it is what produced the 23:30 double-start. On this box that is not cosmetic: two hosts streaming config to one scanner MCU is the one condition we never want during a firmware investigation.
+
+**What this leaves open:** exactly one question, held by the lead — re-flash the V4 USB firmware with the official tool as the candidate cure, go or no-go.
+
+- **No-go** ⇒ stage 1 (§14.5) becomes the accepted permanent state; the `config_spi` lever (§14.6) is retired unspent, and this thread closes with the accel path documented as a known limitation of this board's current flash.
+- **Go** ⇒ my role is **guide-and-verify only**. He performs the physical DFU entry and runs the official flasher from his Windows side; I verify on the CB1 before and after (by-id serial present, then the firmware version string at the next boot) and then re-run the staged scanner-accelerometer test in one guarded window. I flash nothing. The only permissible target is the V4's own DFU identity; nothing else on any bus, and `1d50:606f` is never in scope.
 
