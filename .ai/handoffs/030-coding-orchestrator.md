@@ -281,6 +281,43 @@ session-scoped log → confirm `CARTOGRAPHER v4 6.3.0` in `Loaded MCU 'scanner'`
 printer configuration…` → `Configured MCU 'scanner'` → Ready. Note that this path does **not** touch the
 plugin, so the pip-install caveat in §0.2 does not arise here.
 
+## 0.8 The flash was executed (route (ii)), and it renamed the USB node
+
+Between the restore (§0.6) and the relay of §0.7, the operator ran the manual path himself. Kernel timeline
+(seconds since boot; boot ≈ 23:45 box-local, so 3016 s ≈ 00:35:16):
+
+| t (s) | event |
+|---|---|
+| 3016.6 | `usb 5-1.2: USB disconnect, device number 3` |
+| 3016.9 | `idVendor=1d50, idProduct=6177 … Manufacturer: katapult, SerialNumber: 4F0028001850303655333520` — **V4 in Katapult** |
+| 3038.3 | disconnect |
+| 3038.6 | `idProduct=614e … Manufacturer: Klipper, Product: stm32g431xx` — **back from the write, 22 s later** |
+| 3060.5–3061.8 | hub re-enumeration: `usb 8-1 → 1d50:606f` (H743 mainboard, its normal identity; never a target) and both stm32g431 nodes back as `614e` |
+
+Consequences, all observed:
+
+* **The by-id name changed.** 6.2.0 reported `Manufacturer: Cartographer`; the new image reports
+  `Manufacturer: Klipper`. Node is now
+  `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00` → `ttyACM0` (serial unchanged, still
+  `4F0028001850303655333520`, still `1d50:614e`, `bcdDevice 1.00`).
+* `cartographer.cfg` line 45 still had the old name, so the klippy session that started at 00:31 (on stage 1,
+  which was fine for four minutes) could not reconnect after 3016 s:
+  `mcu 'scanner': Unable to open serial port … No such file or directory` → `mcu 'scanner': Unable to connect`.
+* **Klipper stopped to halt the churn**: `is-active: inactive`, `is-enabled: enabled`, 0 klippy processes,
+  `NRestarts=0`. Nothing is looping and the port is free.
+* **Nothing here was run by me.** No flash tool was invoked from this shell at any point; the only host actions
+  in this turn were `systemctl enable --now klipper` (§0.6) and then `systemctl stop klipper` above.
+
+**Pending a one-question answer from the lead:** authorisation for the single-line live edit
+`cartographer.cfg:45` → `serial: /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00`
+(timestamped on-box backup first, no git, snapshot refresh deferred), which is the only way to read the version
+string and therefore the only way to start Phase 1.
+
+**Do not assume the image is 6.3.0 from the rename.** The manufacturer switch is consistent with the
+2026-12-04 `lis2dw-support` build, but it could equally be a different image. The first `Loaded MCU 'scanner'`
+line settles it: expect `CARTOGRAPHER v4 6.3.0`. Anything else ⇒ verdict "wrong image", stop and report — not a
+survive/drop result.
+
 ---
 
 ## 1. Phase 1 — the guarded window (only after you tell me the flash is done)
