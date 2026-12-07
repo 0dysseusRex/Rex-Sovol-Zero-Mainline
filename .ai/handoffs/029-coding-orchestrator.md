@@ -559,6 +559,7 @@ scanner: mcu_awake=0.022 ... bytes_write=1185 bytes_read=15284
 - `NRestarts=0` for the session — no crash, so no systemd restart.
 - The session's own config dump proves stage 1 was in force while it ran: `[adxl345] cs_pin = extruder_mcu:PA4`, `spi_software_{sclk,mosi,miso}_pin = PA5/PA7/PA6`, `[resonance_tester] accel_chip = adxl345`.
 - The H36 software-SPI path worked, so no unrelated failure crept in and the isolation is clean (precedent: `printer-20261202_231020.cfg` carries the same block active).
+- **Stability re-checked ~8 min in (23:53:33, session from 23:45:45):** live Moonraker round-trip returns `webhooks: {"state":"ready","state_message":"Printer is ready"}` at `eventtime 544.8`, 1 process (PID 1546, state S, ~1.5 % CPU), `NRestarts=0`, and **zero** `No such device` / `Got EOF` / disconnect lines anywhere in the session. Both by-id nodes still present, `5-1-port2 configured`, both hashes unchanged. Note for anyone reading the log: `Stats` lines stop after startup because the printer is idle, but the log keeps growing on the driver's `network_status refresh` lines — that is idleness, not a hang.
 
 ### 14.3 What that means — and what it does not
 
