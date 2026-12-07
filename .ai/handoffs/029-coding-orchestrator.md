@@ -529,3 +529,107 @@ One observation that constrains the "wrong crystal/clock" branch of that hypothe
 
 **And the gate stays shut:** a V4 reflash is not authorised and not mine to call. If the run comes back "still drops", the conclusion "firmware-build mismatch → reflash the correct USB image" goes to the Orchestrator as a *board-flash gate* requiring the operator's explicit go. I will not touch `firmware/`, the DFSDM/DFU path, or `1d50:606f`.
 
+---
+
+## 14. BISECT RESULT: stage 1 is clean — the scanner's SPI/accelerometer config is what kills the V4
+
+### 14.1 How the run was made valid
+
+The operator power-cycled at **23:44:00** (new boot; V4 back on `5-1.2` device 3, H36 `5-1.4` device 4 — bus numbering changed for the fourth time, serial-only attribution again). Because klipper was **disabled** from §13.14, nothing auto-started: the log was still untouched from 23:31:07 when I looked, so the window was intact rather than consumed 14 s after power-on.
+
+Gate before start (fail-closed, passed): `/dev/serial/by-id/` contained **both** `…_4F002800…` and `…_470062…`; `pgrep -c -f klippy.py` = 0; `printer.cfg` hash = `6bc0971…` (stage 1). Then **one** `systemctl start klipper`, and the process count was verified as 1 immediately after — not the doubled host of §13.13.
+
+### 14.2 Result: SURVIVES
+
+```
+Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )
+Sending MCU 'scanner' printer configuration...
+Configured MCU 'scanner' (1024 moves)
+```
+
+and then, from the scanner's own stats at ~122 s uptime:
+
+```
+scanner: mcu_awake=0.022 ... bytes_write=1185 bytes_read=15284
+         send_seq=173 receive_seq=173 freq=169999512 ...
+```
+
+- Moonraker `/printer/info` → `"state":"ready"`; `Printer is ready`.
+- **No** `No such device`, **no** `Got EOF`, **no** kernel USB event after the 23:44:09 enumeration; `5-1-port2` stayed `configured` for the whole run.
+- `NRestarts=0` for the session — no crash, so no systemd restart.
+- The session's own config dump proves stage 1 was in force while it ran: `[adxl345] cs_pin = extruder_mcu:PA4`, `spi_software_{sclk,mosi,miso}_pin = PA5/PA7/PA6`, `[resonance_tester] accel_chip = adxl345`.
+- The H36 software-SPI path worked, so no unrelated failure crept in and the isolation is clean (precedent: `printer-20261202_231020.cfg` carries the same block active).
+
+### 14.3 What that means — and what it does not
+
+**Facts.** With `cs_pin: scanner:PA3` + `spi_bus: spi1` present, the board left USB at the scanner config send in **3 of 3** boots, twice with `No such device` mid-write, and never re-enumerated. With those two lines absent — same board, same firmware, same host, same daemon, same everything else — it reached `ready` and stayed enumerated.
+
+**Inference.** The trigger is the scanner-MCU SPI/accelerometer config, i.e. exactly the three commands `[adxl345]` contributes (`config_spi`, `config_adxl345`, `query_adxl345 … rest_ticks=0`). Two earlier hypotheses are now **excluded**: "the firmware cannot accept any config" (the base transfer is fine) and "wrong crystal/clock" (it enumerates, streams its dump, and clocks at `169999512`).
+
+**Not claimed.** *Which* of the three commands faults, and why. That would need a second lever and another power-cycle, and §14.6 explains why I am not asking for one yet.
+
+This is precisely the branch the plan called "bisect clean ⇒ the scanner onboard accelerometer config is the fault on this board/firmware combo".
+
+### 14.4 Drafted rpcyan586 repro — for you to route, I post nothing
+
+> **Cartographer v4 (firmware 6.2.0) drops off USB when the scanner's `[adxl345]` config is applied — reproduced 3/3**
+>
+> Environment: Sovol Zero, BTT CB1 host (Armbian), klippy `v0.14.0-7-ge6c3e65f`, cartographer-klipper `v1.2.5` (`d8fbed7`). Scanner MCU: `CARTOGRAPHER v4 6.2.0`, 102 commands, serial `4F0028001850303655333520`, on a USB hub port (no CAN involved). Second device on the same hub is the toolhead MCU, so identification is by `/dev/serial/by-id`, not by USB position.
+>
+> Config is the one `scripts/setup.py:481-486` generates, unmodified:
+> ```
+> [adxl345]
+> cs_pin: scanner:PA3
+> spi_bus: spi1
+> [resonance_tester]
+> accel_chip: adxl345
+> ```
+>
+> Symptom, at every klippy start, immediately after the scanner has identified successfully:
+> ```
+> Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )
+> Sending MCU 'scanner' printer configuration...
+> b'Got error -1 in write: (19)No such device'
+> b'Got EOF when reading from device'
+> ```
+> The kernel logs `usb 5-1.2: USB disconnect, device number 3`, and the device **never re-enumerates** — a per-port power cycle does nothing; only removing power from the board brings it back. `over_current_count=0`. It is not a cable (the other board on the same hub is unaffected across the event).
+>
+> Isolation: with the two lines above removed and `[adxl345]` moved to the toolhead MCU instead (`cs_pin: extruder_mcu:PA4` + software SPI), the **same board on the same firmware** reaches `ready` — `Configured MCU 'scanner' (1024 moves)`, scanner counters advancing, zero disconnects. So the base scanner config transfer is fine and only the SPI/accelerometer part is fatal. Reaching `Sending MCU 'scanner' printer configuration...` also proves the firmware advertises `config_spi`, `config_adxl345` and `query_adxl345`, i.e. this is not an unsupported-command error.
+>
+> Note the scanner advertises `BUS_PINS_spi1=PA6,PA7,PA5` in its own config dump, so the bus the host requests is one the firmware claims to support.
+>
+> Questions: (1) is `[adxl345]` still the correct section for a v4, or should it be `[lis2dw]` (both appear in `setup.py`'s header list)? (2) is there a known-fatal interaction between `config_adxl345`/`query_adxl345` and v4 firmware 6.2.0? (3) what firmware version does `v1.2.5` expect on a v4 — is 6.2.0 matched, newer, or mismatched?
+>
+> Disclosure, possibly relevant to (2)/(3): this board's firmware is **not** stock as shipped — it was flashed to CAN and then reflashed back to USB via DFU with the official flashing tooling. Say the word and I will drop that paragraph before it goes anywhere.
+
+### 14.5 State left on the box
+
+| Item | Value |
+|---|---|
+| `printer.cfg` | `6bc09714614cdab08b67d25f986448bec73cd7c618c2c8ac3a0b60bb9936de1f`, 18134 B — **stage 1, live** |
+| backup | `printer.cfg.pre-bisect-20261206-233801` = `a178fc22…` / 17979 B — the production, crashing variant |
+| `cartographer.cfg` | untouched, `28165f57…` / 4021 B |
+| klipper | re-enabled and running, `state: ready`, 1 process |
+| V4 | enumerated, `5-1.2` `configured`, `…_4F002800…` present |
+| `Live Printer/` | **refreshed** — manifest `printer.cfg` = 18134 B / `6bc0971…`; README carries both variants and states plainly that the accelerometer is currently the H36's, not the ordered Cartographer |
+
+Per your instruction the config stays in the working bisect state: it is the only configuration this V4 firmware will boot with, and restoring the production file would just reproduce three more crashes.
+
+### 14.6 Why I am not asking for a second power-cycle yet
+
+Remaining candidate levers, cheapest first, all needing a fresh cycle because the first one kills the board:
+
+1. **`config_spi` alone** — keep `[adxl345]` on the scanner but change only `spi_bus: spi1` to a different advertised bus (e.g. `spi2`/`spi3`), or drop to software SPI on scanner pins. Separates "SPI bus init faults" from "accelerometer command faults". This is the single most informative next lever.
+2. **`config_adxl345` + `query_adxl345` only** — an intentional host-side probe is not possible without a driver change, so this needs a throwaway `[adxl345]` on a *dummy* bus, which is more invasive than lever 1.
+
+My recommendation: run lever 1 **only if** the author asks for the extra discrimination, because the repro is already actionable ("upstream's own config crashes the board, removing it fixes it"). Spending an operator cycle should buy information the author actually wants.
+
+### 14.7 Residual risk
+
+- The clean case is n=1 against n=3 for the failure. Everything else was held constant (same board, firmware, host, service), but it is one run.
+- The scanner shows `bytes_retransmit=9`; mild, not investigated, and it did not correlate with a failure.
+- `[adxl345]` now points at the H36, so `SHAPER_CALIBRATE` would measure the toolhead, **not** the cartographer the order asked for. Recorded, not worked around.
+- The double-start anomaly (§13.13) did not recur here (1 process, `NRestarts=0`), but remains unexplained.
+- Pre-existing and untouched: main MCU firmware `v0.13.0-579` against host `v0.14.0-7`.
+- Still owed to the operator, unchanged: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh → `SHAPER_CALIBRATE`. None run by me; the first cannot usefully happen while the accel config is the thing under suspicion.
+

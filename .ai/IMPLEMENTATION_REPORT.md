@@ -1056,3 +1056,32 @@ a source build), `scripts/README.md` says nothing about source builds, crystal/c
 matching, no v4 image exists on any fetched ref, and the clone's `origin/master` is `d8fbed7` from
 2026-03-19. The on-box material cannot confirm or exclude a firmware/driver mismatch; a reflash stays
 behind the operator's explicit go and was not attempted.
+
+**BISECT RESULT — stage 1 is clean (handoff 029 §14).** The operator power-cycled at 23:44:00; because
+klipper had been disabled, nothing auto-started and the window was intact (the log was still untouched
+from 23:31:07). Gate passed on both serials and the stage-1 hash, then exactly one start, with the
+process count verified as 1 rather than the doubled host seen earlier.
+
+Result, with `[adxl345]` moved to the H36 and **no** SPI/accelerometer config reaching the scanner:
+
+```
+Loaded MCU 'scanner' 102 commands (CARTOGRAPHER v4 6.2.0 / )
+Sending MCU 'scanner' printer configuration...
+Configured MCU 'scanner' (1024 moves)
+```
+
+`state: ready`, scanner counters advancing (`send_seq=173 receive_seq=173`, clock `169999512`), no
+kernel disconnect after the 23:44:09 enumeration, `5-1-port2` stayed `configured`, `NRestarts=0`. The
+session's own config dump confirms stage 1 was in force while it ran.
+
+Conclusion held to what was measured: the trigger is the scanner-MCU SPI/accelerometer config — exactly
+the three commands `[adxl345]` contributes — while the base scanner config transfer is fine. That
+excludes "firmware accepts no config at all" and "wrong crystal/clock" (it enumerates, streams its dump
+and clocks correctly). Which of the three commands faults is **not** claimed.
+
+Left on the box: `printer.cfg` `6bc0971…` / 18134 B (stage 1, live and the only configuration this
+firmware boots with), production file preserved as `printer.cfg.pre-bisect-20261206-233801`
+(`a178fc22…`), `cartographer.cfg` untouched, klipper re-enabled and ready, `Live Printer/` refreshed with
+both variants recorded in its README. A tight rpcyan586 repro is drafted in §14.4 and **not posted**; the
+one physical power-cycle that remains is held until the author actually wants the extra discrimination.
+No firmware touched, no reflash, no movement, no push.
