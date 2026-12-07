@@ -611,7 +611,7 @@ This is precisely the branch the plan called "bisect clean ⇒ the scanner onboa
 | `cartographer.cfg` | untouched, `28165f57…` / 4021 B |
 | klipper | re-enabled and running, `state: ready`, 1 process |
 | V4 | enumerated, `5-1.2` `configured`, `…_4F002800…` present |
-| `Live Printer/` | **refreshed** — manifest `printer.cfg` = 18134 B / `6bc0971…`; README carries both variants and states plainly that the accelerometer is currently the H36's, not the ordered Cartographer |
+| `Live Printer/` | **kept as the pre-test truth, per D-20261206g.** I had refreshed it to the staged variant before that decision landed; it is now re-pointed to variant **A**: `config/printer.cfg` = `a178fc22…` / 17979 B, `manifest.tsv` updated to match (and de-duplicated back to 17 rows), README carries both variants and states that the staged variant is live on the box but deliberately not snapshotted |
 
 Per your instruction the config stays in the working bisect state: it is the only configuration this V4 firmware will boot with, and restoring the production file would just reproduce three more crashes.
 
