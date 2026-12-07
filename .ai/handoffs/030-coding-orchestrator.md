@@ -146,6 +146,40 @@ The machine is **not usable for printing until Phase 1 finishes.** That is the c
 
 ---
 
+## 0.5 The updater's stop-condition: detection never gets a probe type
+
+The operator ran `fw_update.sh`, it found `klippy.log`, found `[mcu scanner]`, parsed the V4 serial and chose
+the USB link, then stopped at "Could not determine probe type automatically". Traced in the staged 6.3.0
+script; the cause is not the Phase-0 disable.
+
+* Type comes from exactly two places: `query_cartographer_api_v4` (line 387, URL line 393
+  `https://api.cartographer3d.com/q/device_name/<name>?update=1`, success needs HTTP 200 plus a body with
+  `serial_number|device_uuid|mcu_type|firmware_version`), and Moonraker via `is_v4_mcu_in_response`
+  (line 508, and line 511 is `grep -qiE 'stm32g431|stm32g474'`).
+* **The REST input is missing at the vendor, not on this box.** Live lookups from the CB1: four name variants
+  (`usb-…-if00`, `Cartographer_…-if00`, `Cartographer_…`, bare UID) all return **404**
+  `{"error":"Not found","message":"No record found with device name …"}`, and `/q/uuid/4F002800…` returns
+  **404** too. The probe has no registry record, so the USB REST path cannot succeed.
+* **Moonraker cannot rescue it**, on the vendor's own evidence: line 507 says "V4 CAN probes: Moonraker object
+  query often reports stm32g431xx (**USB path uses REST API instead**)". Even the fallback queries the wrong
+  object (line 561 hardcodes `mcu cartographer`, ours is `scanner`) and the `stm32g431` grep cannot match a
+  `mcu_version` of `CARTOGRAPHER v4 6.2.0` (our log: `Loaded MCU 'scanner' 102 commands (CARTOGRAPHER
+  v4 6.2.0 / )`). **Starting klipper is therefore pointless** — the lead's option (b) is refuted by code, and
+  it would have cost a boot cycle.
+* **No manual type selection exists**: no `getopts`, no flags, no `FWU_*` type/skip override, no prompt.
+  `show_firmware_recommendation` (1297) returns with `FWU_FW_SELECTED_PATH` empty, and the flash is gated at
+  1890 by `if [[ -n "${FWU_FW_SELECTED_PATH:-}" ]]`. **At that screen the tool cannot flash anything** — it
+  ends at the thanks/stats prompt. Exiting writes nothing.
+* Legitimate ways forward, both the operator's call: (i) get the probe into Cartographer's registry and re-run
+  the same script, or (ii) the documented manual path (`enter_bootloader`, then `flash_can.py -u
+  4F0028001850303655333520 -f …/CartographerV4_6.3.0_USB_full_8kib_offset.bin`, sha256 `0df98daf…`) — the
+  manual route the lead already excluded; named here only as the other documented mechanism, not recommended.
+
+State after the stop: nothing flashed, board untouched, klipper still disabled, port free, production config
+untouched, stage-1 preserved — so the host can be returned to service at any time.
+
+---
+
 ## 1. Phase 1 — the guarded window (only after you tell me the flash is done)
 
 **Budget: one power-cycle, only if the board is absent.** One guarded klipper start. No further config
