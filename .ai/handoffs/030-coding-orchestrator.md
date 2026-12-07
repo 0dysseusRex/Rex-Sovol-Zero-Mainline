@@ -646,6 +646,55 @@ guarded start.
 **Not done, deliberately:** no config edit, no restart, no flash, no live-box write, no lis2dw test, no vendor
 contact.
 
+### 0.11a Follow-up: 6.3.0 release contents, the merge, and the plugin's `[lis2dw]` handling
+
+Added after the lead's brief asked specifically for the 6.3.0 release notes / `lis2dw-support` merge contents /
+plugin handling, and fixed the identity as **V4.0** (not "V4 generically"). Still read-only: SSH reads, the PyPI
+sdist, and docs fetches; the printer stayed `ready`.
+
+**6.3.0 has no changelog, and its own artefacts say nothing about the accelerometer.** The repo ships no
+CHANGELOG/release file (`ls`: `firmware/ firmware_list.csv fw_update.sh resources/ v4_switch.sh`), and the release
+commit body is literally `6.3.0 Initial Push` (`38830da`, 2026-12-03). The `lis2dw-support` branch is a **single
+commit**, and its merge (`4678981`, 2026-12-04) changes **5 files, 4 insertions**: four new binaries
+(`CAN_1M_full/lite` 33888 B, `USB_full/lite` 34672 B) plus four `firmware_list.csv` rows. Nothing removed, no
+config schema, no pin table. So the only place the vendor says "LIS2DW needs 6.3.0" is the **docs**, and that
+statement is scoped to **V4.2**.
+
+**Plugin `[lis2dw]` handling: none exists.** In `cartographer-klipper` v1.2.5 (`d8fbed7`) `lis2dw` appears at
+exactly one place — `scripts/setup.py:25`, the list of section headers it *comments out* when rewriting config.
+It never writes a `[lis2dw]` block; `setup.py:480-499` writes `[adxl345] cs_pin: scanner:PA3 spi_bus: spi1`
+unconditionally, and `grep -r PA0` over the whole repo returns nothing, on any revision or branch.
+
+**The current plugin doesn't touch the accelerometer either.** `cartographer3d-plugin` 1.11.0 (PyPI sdist,
+downloaded read-only) contains **no** `adxl345`, `lis2dw`, `cs_pin`, `accel` or `resonance` string anywhere in the
+package. So neither plugin generation owns the pin — it is documentation-only, which is exactly how the V3 pin can
+survive inside an installer for years.
+
+**Host side confirms both shapes are structurally legal** (`~/klipper/klippy/extras/`): `lis2dw.py` emits
+`config_lis2dw` + `query_lis2dw` and accepts **SPI** (`cs_pin`) *or* **I²C** (`i2c_mcu`/`i2c_bus`/`i2c_address`);
+`adxl345.py` builds its bus with `MCU_SPI_from_config` (i.e. `cs_pin` + `spi_bus`). `[lis2dw]` over SPI is valid
+Klipper — it is simply not what a V4.0 board carries.
+
+**Answers in the brief's numbering**
+
+1. **V4.0 @ 6.3.0 USB FULL:** `[adxl345]`, `cs_pin: scanner:PA0`, `spi_bus: spi1` — section name unchanged, bus
+   unchanged, **pin changed**; `[resonance_tester] accel_chip: adxl345` unchanged. PA3/spi1 is **not** right for a
+   V4.0; PA3 is the V3 pin per the vendor's own table. (No separate "input shaper" page exists on the current
+   docs site — the accel block lives on the `klipper-setup` page — and the only input-shaper block that mentions
+   `scanner:PA3` is the superseded 2024 legacy scanner-plugin page.)
+2. **Did 6.3 move/rename it?** No. 6.3.0 added the V4.2 LIS2DW path and changed nothing about the V4.0/V4.1 ADXL
+   interface. Our shape is therefore not "made wrong by 6.3" — it was equally wrong on 6.2.0, which is precisely
+   why the drop reproduced identically. And it is **not merely stale but actively fault-inducing**: the vendor
+   documents the wrong `cs_pin` as causing an **endless boot loop**, which is the failure class we observe (hard
+   MCU hang at the first accel config send, no re-enumeration, power-cycle-only recovery).
+3. **Correlation verdict:** switching to PA0 is the leading explanation and is expected to avoid the drop —
+   (i) the only difference between the clean stage-1 shape and the failing production shape is the accel/SPI
+   config, (ii) the failure is firmware-version-independent, (iii) the vendor ties this exact config to this exact
+   failure. The competing hypothesis — *the firmware crashes on any ADXL init on this MCU* — is **not** excluded by
+   the evidence so far. PA0 is the experiment that separates them: **clean on PA0 ⇒ the pin was the fault;
+   identical drop on PA0 ⇒ the fault is in the firmware's ADXL init path**, and the next documented shape to try is
+   the V4.2 `[lis2dw]` block (which 6.3.0 now supports). One boot each, neither authorised.
+
 ---
 
 ## Artifacts

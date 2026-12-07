@@ -1358,3 +1358,15 @@ cycle, no retry. Calibration/homing/mesh/shaping stay the operator's chain.
 * Tests: none run on hardware — documentation and repository reads only (docs fetches, `git log`/`git show`,
   `grep`, in-repo binary string scan which found no recoverable accel strings).
 * Commits: local docs only, no push.
+
+**Addendum the lead asked for (030 §0.11a), probe fixed as V4.0:** 6.3.0 ships **no changelog** — the release
+commit body is `6.3.0 Initial Push` and the `lis2dw-support` merge (`4678981`) touches 5 files with 4 insertions
+(four binaries + four CSV rows). So 6.3.0's own artefacts say nothing about the accelerometer; the "LIS2DW needs
+6.3.0" statement exists only in the docs and is scoped to **V4.2**. The plugin does not own the pin at all:
+`cartographer-klipper` v1.2.5 mentions `lis2dw` only in the list of headers it comments out, writes
+`[adxl345] cs_pin: scanner:PA3` unconditionally, and has no `PA0` anywhere; the current `cartographer3d-plugin`
+1.11.0 (PyPI sdist) contains no accel/pin code whatsoever. Host-side, `lis2dw.py` supports SPI *or* I²C and
+`adxl345.py` builds its bus from `cs_pin`+`spi_bus`, so both shapes are legal Klipper — the choice is hardware.
+Verdict unchanged and sharpened: 6.3 did **not** move the V4.0 interface, PA3 is the V3 pin, the vendor documents
+that mistake as an endless boot loop, and PA0-vs-PA3 is the experiment that separates "wrong pin" from "firmware
+crashes on any ADXL init". One boot, not authorised.
