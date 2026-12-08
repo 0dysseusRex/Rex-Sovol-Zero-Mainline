@@ -1635,3 +1635,60 @@ what this window proves is that the **bounds** can no longer abort it.
   (typo-broken) invalid-sample warning.
 * One-line revert, if needed: `sudo cp -p ~/printer_data/config/cartographer.cfg.pre-meshbounds-20261207-232514
   ~/printer_data/config/cartographer.cfg` then one stop/start — back to `683f61da…`/4016 B (`mesh_min: 12,12`).
+
+## §0.19 Calibration sequence derived from the installed driver, handed to the operator (task `01a223bf`, 2026-12-08)
+
+State when the derivation started (Moonraker `printer.objects.query`, no motion): `homed_axes: 'xy'` — **Z is not homed** —
+toolhead `[74.5, 72.5, 5.0]`, `scanner.model: None`, `last_sample: None`, `mode: scan`, `trigger_distance 2.0`,
+extruder 28.09 °C / bed 24.07 °C, `[stepper_z] endstop_pin: probe:z_virtual_endstop`, `[safe_z_home]` present.
+With `model: None` the scanner cannot home Z at all (`_update_thresholds` returns early when `dist_to_freq` is `None`,
+`scanner.py:1764-1768`), so `G28` / `G28 Z` / `BED_MESH_CALIBRATE` are all blocked behind `CARTOGRAPHER_CALIBRATE`.
+The order is not a preference; it is forced by the chicken-and-egg.
+
+### §0.19.1 Two code facts that decide the procedure
+
+* **The manual-probe branch deliberately lies about Z, and that is safe.** `_start_calibration` with `z` unhomed takes the
+  `else` branch: `pos[2] = axis_maximum[2] - 2.0 - ceil(cal_ceil)`, `set_position(pos, homing_axes=[2, "z"])`,
+  `forced_z = True` (`scanner.py:1614-1631`). With `position_max 161.5` and `cal_ceil 5.0` the printer will declare
+  **Z = 154.5 and mark Z homed**, while the nozzle has not moved. Everything after that is relative: on `ACCEPT` the
+  helper re-sets the kinematic frame to the accepted height, and `_calibrate` then computes
+  `cal_min_z = touch_z - 0.1 + 0.1 = touch_z` and `cal_max_z = touch_z - 0.1 + 5.0 = touch_z + 4.9`
+  (`scanner.py:1671-1674`). The absolute lie cancels; the **displayed Z number is meaningless during the jog** and must
+  not be used to judge clearance.
+* **`SKIP_MANUAL_PROBE=1` is a dead branch in this build.** It calls `_calibrate(..., cal_nozzle_z=None, manual_mode=False)`,
+  and `_calibrate` then raises *"A calculated nozzle Z position is required if not in manual mode, this is an error in our
+  code."* (`scanner.py:1675-1679`). So the touch is not optional here, regardless of how well Z is known.
+
+### §0.19.2 The handed-over sequence (operator runs; I verify from Moonraker/logs, never by asking them to read numbers)
+
+0. `SCANNER_QUERY` — no motion. Expect `Last reading: <Hz>Hz, <T>C, no model` (`scanner.py:2151`). Confirms I2C/CAN
+   liveness before anything moves.
+1. `CARTOGRAPHER_CALIBRATE` — response-curve fit, the step that creates the model. It declares `z 154.5`, marks `z`
+   homed, moves the **nozzle** to `touch_location` at 40 mm/s, then enters Klipper's `ManualProbeHelper`.
+   `touch_location` here is `zero_reference_position` = **(77.50, 76.25)** (`scanner.py:156-162`) — a *nozzle* target
+   even though the same pair is a *probe* position for `[bed_mesh]`; the frame is re-applied later by
+   `curpos[1] -= offset["y"]` (`:1690-1691`), which lands the nozzle at y 57.03 so the **probe** ends on 76.25.
+   Operator jogs down with `TESTZ Z=-1` / `-0.1` until the nozzle just kisses the bed (paper drag), then `ACCEPT`
+   (`ABORT` bails out cleanly). Then it is hands-off: it lifts to `touch_z + 4.9 + backlash_comp`, shifts to the probe
+   spot, and descends at `cal_speed 1.0 mm/s` (~5 s) while streaming, fits a degree-9 polynomial on `1/freq`,
+   sets `[scanner model default]`, re-applies the trigger threshold, sets the nozzle frame to `cal_floor 0.1`, hops 5.1,
+   and prints `Scanner calibrated at ... from ... to ..., speed 1.00 mm/s, temp ...C` (`scanner.py:1687-1760`).
+   Expect a `SAVE_CONFIG` prompt at the end — the model is **dirty config**, not yet on disk.
+2. `SAVE_CONFIG` — writes the model block and restarts klippy (second controlled restart). `printer.cfg` sha will change
+   from `7feaabab…`/18192 B with nobody editing it. Wait for `Printer is ready`.
+3. `SCANNER_QUERY` — now expect a real distance in mm instead of `no model`.
+4. `G28` — full home; X/Y to their endstops, then `[safe_z_home]` `home_xy_position: 76.2, 76.2` → probe at
+   (76.2, 95.42), on the bed, so the Z home is now legitimate.
+5. *(optional, cheap, improves Z repeatability)* `CARTOGRAPHER_ESTIMATE_BACKLASH`.
+6. `BED_MESH_CALIBRATE` — the bounds are already fixed (§0.18), first path point is probe-frame `(12.000, 20.000)` →
+   nozzle `(12.000, 0.780)`. Acceptance evidence is the **positive** `Sampled N total points over N runs` and
+   `Samples binned in N clusters` lines; the absence of `!! Encountered N invalid samples!` proves nothing
+   (`_is_valid_position` typo, §0.18.3). A successful scan calls `save_profile("default")` → **another** `SAVE_CONFIG`
+   prompt, otherwise the mesh is lost on the next restart and the stale eddy-era 15×15 `[bed_mesh default]` survives.
+7. `SHAPER_CALIBRATE` — separate job on the H36 accelerometer (PA4 stage-1), unaffected by the scanner; do it after the
+   mesh, not as part of the probe chain.
+
+**Not done by me:** nothing was executed on the printer. No config was touched in this task; the only live mutations are
+the ones the operator's `SAVE_CONFIG` will perform. Owed after the run: capture the model block, the fresh
+`[bed_mesh default]`, and the post-`SAVE_CONFIG` shas — and re-snapshot `cartographer.cfg.pre-*` **after** a mesh, not
+before (§0.18.6).

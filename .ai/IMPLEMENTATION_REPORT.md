@@ -1715,3 +1715,29 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
 * Not run, deliberately: `BED_MESH_CALIBRATE` — `calibrate()` does not guard on `model is None` (`scanner.py:3361`), so
   a scan would move at 150 mm/s with an unvalidated probing height on a still-uncalibrated scanner.
 * Commits: local only, no push.
+
+## 2026-12-08 — Cartographer calibration: the ordered sequence, derived from the driver before anything moves
+
+* Scope: handoff 030 §0.19. Read-only code inspection + Moonraker state query; **no command executed on the printer**,
+  no config edited, no restart. The operator asked for the commands and runs them personally.
+* Live state pinned first: `homed_axes: 'xy'` (Z **not** homed), toolhead `[74.5, 72.5, 5.0]`, `scanner.model: None`,
+  `mode: scan`, `trigger_distance 2.0`, extruder 28.09 °C, bed 24.07 °C.
+* Why the order is forced, not chosen: with `model: None`, `_update_thresholds` returns before touching
+  `trigger_freq`/`untrigger_freq` (`scanner.py:1764-1768`), so `probe:z_virtual_endstop` has no threshold to trigger on
+  and `G28` / `G28 Z` / `BED_MESH_CALIBRATE` cannot be the first step. `CARTOGRAPHER_CALIBRATE` is the only entry point.
+* Two driver behaviours that shaped the instructions:
+  - The manual-probe branch **declares** Z at `position_max - 2.0 - ceil(cal_ceil)` = **154.5** and marks `z` homed
+    without moving (`scanner.py:1614-1631`). It is safe because the fit is fully relative —
+    `cal_min_z = touch_z`, `cal_max_z = touch_z + 4.9` (`:1671-1674`) — but the displayed Z must not be trusted while
+    jogging, and that is called out in the handover.
+  - `SKIP_MANUAL_PROBE=1` is unreachable code: it calls `_calibrate(..., cal_nozzle_z=None, manual_mode=False)` and
+    `_calibrate` raises *"A calculated nozzle Z position is required if not in manual mode, this is an error in our
+    code."* (`:1675-1679`). The touch is mandatory in this build.
+* Frame note worth keeping: `touch_location` is `zero_reference_position` = `(77.50, 76.25)` (`:156-162`), used as a
+  **nozzle** target, while the same pair is a **probe** position for `[bed_mesh]`. `_calibrate` re-applies the offset
+  (`:1690-1691`), so the nozzle sits at y 57.03 while the probe lands on 76.25.
+* Post-calibration chain handed over: `SAVE_CONFIG` (model is dirty config; second controlled restart) → `SCANNER_QUERY`
+  (expect a mm reading) → `G28` (`[safe_z_home] 76.2, 76.2` ⇒ probe at (76.2, 95.42), on the bed) →
+  `CARTOGRAPHER_ESTIMATE_BACKLASH` (optional) → `BED_MESH_CALIBRATE` (bounds already fixed; then **another**
+  `SAVE_CONFIG`, else the mesh is lost and the stale eddy 15×15 profile survives) → `SHAPER_CALIBRATE` separately.
+* Commits: local only, no push.
