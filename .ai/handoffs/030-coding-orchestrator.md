@@ -1661,8 +1661,9 @@ The order is not a preference; it is forced by the chicken-and-egg.
 
 ### §0.19.2 The handed-over sequence (operator runs; I verify from Moonraker/logs, never by asking them to read numbers)
 
-0. `SCANNER_QUERY` — no motion. Expect `Last reading: <Hz>Hz, <T>C, no model` (`scanner.py:2151`). Confirms I2C/CAN
-   liveness before anything moves.
+0. `CARTOGRAPHER_QUERY` — no motion. Expect `Last reading: <Hz>Hz, <T>C, no model` (`scanner.py:2151`). Confirms I2C/CAN
+   liveness before anything moves. **Correction (§0.21):** this line first said `SCANNER_QUERY`, which is not a
+   registered command; the prefix comes from the `sensor:` option, not from the `[scanner]` section name.
 1. `CARTOGRAPHER_CALIBRATE` — response-curve fit, the step that creates the model. It declares `z 154.5`, marks `z`
    homed, moves the **nozzle** to `touch_location` at 40 mm/s, then enters Klipper's `ManualProbeHelper`.
    `touch_location` here is `zero_reference_position` = **(77.50, 76.25)** (`scanner.py:156-162`) — a *nozzle* target
@@ -1676,7 +1677,8 @@ The order is not a preference; it is forced by the chicken-and-egg.
    Expect a `SAVE_CONFIG` prompt at the end — the model is **dirty config**, not yet on disk.
 2. `SAVE_CONFIG` — writes the model block and restarts klippy (second controlled restart). `printer.cfg` sha will change
    from `7feaabab…`/18192 B with nobody editing it. Wait for `Printer is ready`.
-3. `SCANNER_QUERY` — now expect a real distance in mm instead of `no model`.
+3. `CARTOGRAPHER_QUERY` — now expect a real distance in mm instead of `no model` (originally written here as
+   `SCANNER_QUERY`; that name is not registered — see §0.21).
 4. `G28` — full home; X/Y to their endstops, then `[safe_z_home]` `home_xy_position: 76.2, 76.2` → probe at
    (76.2, 95.42), on the bed, so the Z home is now legitimate.
 5. *(optional, cheap, improves Z repeatability)* `CARTOGRAPHER_ESTIMATE_BACKLASH`.
@@ -1755,3 +1757,41 @@ defect; otherwise the same TypeError returns the moment a model exists.
   homing, so nothing may move in Z until the next `CARTOGRAPHER_CALIBRATE` / `G28`.
 * Observed and out of scope: `axis_twist_pressure.py:132` is inverted (`if calibrater.results is not None: return 0.`),
   i.e. it drops compensation exactly when results exist. Noted for whoever owns that module; not touched.
+
+## §0.21 Calibration PASSED, model persisted, crash path gone — plus a naming correction I owe the operator (2026-12-08)
+
+Operator: "it calibrated. `SCANNER_QUERY` gives an unknown command error." Forensics `p829`/`p830`, read-only.
+
+### §0.21.1 The naming error was mine, in §0.19.2
+
+`SCANNER_QUERY` does not exist. The driver registers its commands as `self.name.upper() + "_..."`, and `self.name` is the
+**`sensor:` option** (`sensor: cartographer`), not the section name. So the whole family is `CARTOGRAPHER_*`:
+`CARTOGRAPHER_QUERY`, `_CALIBRATE`, `_TOUCH`, `_MODEL_LIST/SELECT/SAVE/REMOVE`, `_ESTIMATE_BACKLASH`,
+`_THRESHOLD_SCAN`. The object is still `[scanner]`, and `[scanner]`'s status keys are still `scanner.*` — the section name
+and the command prefix are simply different strings. §0.19.2 items 0 and 3 are corrected in place rather than silently
+rewritten, because the operator acted on the wrong text.
+
+### §0.21.2 Result of the re-run: everything we wanted
+
+* `Scanner calibrated at 77.500,57.030 from 140.500 to 145.400, speed 1.00 mm/s, temp 26.40C` — clean, no exception.
+* `SAVE_CONFIG` wrote `printer.cfg` and made its own backup (`printer-20261208_000651.cfg`).
+  `printer.cfg` is now **`6263e5de…`**, 72 `#*#` lines, and `#*# [scanner model default]` with `model_coef` is on disk.
+* `[axis_twist_compensation]` is commented at `probe_pressure.cfg:86` (`fa8e0c47…`), and the **running** config confirms
+  it: `configfile.settings` has no `axis_twist_compensation` key.
+* **The crash is gone and the model works**: `scanner.last_received_sample.dist = 4.981302089277267` — an enriched,
+  model-backed sample with `mod_axis_twist_comp is None`, which is the exact code path that raised the TypeError in
+  §0.20. `Printer is ready`, no shutdown.
+* Live scanner config for reference: `mode scan`, `probe_speed 5`, `speed 5`, `samples 5` (`median`, tolerances
+  0.2/retries 4), `trigger_distance 2.0`, `backlash_comp 0.5`, `x_offset 0.0`, `y_offset 19.22`,
+  `safe_z_home {home_xy_position: [76.2, 76.2], z_hop 5.0}` — no `[probe]` section is required; the plugin registers the
+  `probe` object itself.
+
+### §0.21.3 Remaining chain (operator)
+
+`CARTOGRAPHER_QUERY` (expect a mm reading) → `G28` (`homed_axes` is empty after the SAVE_CONFIG restart) →
+`BED_MESH_CALIBRATE` → `SAVE_CONFIG` again, because the mesh profile is saved the same staged way and the stale
+eddy-era 15×15 `[bed_mesh default]` must be replaced. `CARTOGRAPHER_ESTIMATE_BACKLASH` stays optional.
+
+Note for the record: this run's touch landed at machine z `140.500` (i.e. ~14 mm of jogging), whereas the crashed run's
+was `32.000` (~122 mm). Same command, same forced `154.5` start — the only variable is how high the gantry was left. The
+jog length is therefore never a red flag; the declared Z is meaningless both times.

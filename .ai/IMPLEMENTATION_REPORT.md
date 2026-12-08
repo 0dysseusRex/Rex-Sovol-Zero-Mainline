@@ -1764,3 +1764,19 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
 * Not persisted: `printer.cfg` unchanged (`7feaabab…`/18192 B, 62 `#*#` lines) ⇒ the model was lost with the crash;
   re-calibration is required.
 * Commits: local only, no push.
+
+## 2026-12-08 — Cartographer calibration PASSED and persisted; command-name correction (`SCANNER_QUERY` → `CARTOGRAPHER_QUERY`)
+
+* Scope: handoff 030 §0.21. Read-only verification (`p829`, `p830`); nothing executed on the printer.
+* Calibration: `Scanner calibrated at 77.500,57.030 from 140.500 to 145.400, speed 1.00 mm/s, temp 26.40C`, then
+  `SAVE_CONFIG` wrote `printer.cfg` (`7feaabab…` → `6263e5de…`, 72 `#*#` lines) with `[scanner model default]` +
+  `model_coef`, and its own backup `printer-20261208_000651.cfg`.
+* §0.20 fix verified in the running config: `configfile.settings` has no `axis_twist_compensation`; and
+  `scanner.last_received_sample.dist = 4.981…` proves the formerly-fatal `_enrich_sample` path now executes cleanly with
+  `mod_axis_twist_comp is None`. No shutdown, `Printer is ready`.
+* Correction I owed the operator: the command prefix is the `sensor:` option, not the section name, so the family is
+  `CARTOGRAPHER_*`; `SCANNER_QUERY` is not registered. My §0.19.2 listed the wrong name and the operator hit the error.
+  §0.19.2 is corrected in place with an explicit correction note, and §0.21.1 records why.
+* Remaining: `CARTOGRAPHER_QUERY` → `G28` (`homed_axes` empty after the restart) → `BED_MESH_CALIBRATE` → `SAVE_CONFIG`
+  (the mesh profile is staged the same way, and it must replace the stale eddy-era 15×15 block).
+* Commits: local only, no push.
