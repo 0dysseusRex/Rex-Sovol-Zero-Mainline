@@ -859,11 +859,11 @@ read).
 ### Classification (one paragraph)
 
 **PRESENT-but-not-responding.** The scanner is on the USB bus, its node exists, Klipper opens it without error,
-and the MCU never answers the identify handshake — 18 × `Wait for identify_response` + 18 × `Timeout on connect`
-per boot, then the 90-second deadline raises `Unable to connect`. It is **not absent** (no `ENOENT`: the log's
-76 `Unable to open serial port … Errno 2` lines are all from the earlier no-node window, before the aborted PA0
-pre-flight, and **zero** appear in any session after 19:53) and **not a node-name mismatch** (the configured
-serial is character-for-character the existing by-id symlink). The hub and the whole bus are **clean this boot**:
+and the MCU never answers the identify handshake — **18 × `Timeout on connect`** (17–18 × `Wait for
+identify_response`) per boot, then the 90-second deadline raises `Unable to connect`. It is **not absent** (no
+`ENOENT`: the log's 76 `Unable to open serial port … Errno 2` lines are all from the earlier no-node window,
+before the aborted PA0 pre-flight, and **zero** appear in any session after 19:53) and **not a node-name mismatch**
+(the configured serial is character-for-character the existing by-id symlink). The hub and the whole bus are **clean this boot**:
 no `error -62`, no `hub_ext_port_status`, no over-current, no descriptor-read errors, no disconnect of `4-1`,
 `4-1.2` or `4-1.4`. The failure is inside the scanner's data/application path, not in bus presence — and it
 appeared in the same window as the cable modification (last healthy session loaded+configured the scanner; the
@@ -936,14 +936,14 @@ on `extruder_mcu:PA4`) is byte-identical to now.
 
 ### Session timeline (monotonic-ordered)
 
-| # | Session (wall, unreliable) | MCUs loaded | timeouts | EOF | verdict |
+| # | Session (wall, unreliable) | MCUs loaded | connect timeouts | EOF | verdict |
 |---|---|---|---|---|---|
-| 1 | 18:16:47 | mcu, scanner, extruder_mcu | 3 | 2 | the recorded accel fault (EOF at config send) |
+| 1 | 18:16:47 | mcu, scanner, extruder_mcu | 0 | 2 | the recorded accel fault (EOF at config send) |
 | 2 | 19:25:31 | mcu, scanner, extruder_mcu | **0** | **0** | scanner + H36 both connect — last healthy |
-| 3 | 19:53:41 | mcu only | 52 | 0 | scanner dead at identify |
-| 4 | 19:58:12 (current boot, mono 14.9) | mcu only | 54 | 0 | scanner dead at identify |
+| 3 | 19:53:41 | mcu only | 18 | 0 | scanner dead at identify |
+| 4 | 19:58:12 (current boot, mono 14.9) | mcu only | 18 | 0 | scanner dead at identify |
 | 5 | 20:04:04 | — | 0 | 0 | killed by the next config upload |
-| 6 | 20:05:29 (current session) | mcu only | 54 | 0 | **scanner dead; `Error configuring printer`** |
+| 6 | 20:05:29 (current session) | mcu only | 18 | 0 | **scanner dead; `Error configuring printer`** |
 
 Two Moonraker config uploads (20:04:02, 20:05:28) each restarted klippy; `printer.cfg` sha is unchanged
 (`0698cdc0820c8f360fb3ce65345f063af99d221b7cb3002dfbfae98c3e5ccfd3`, 18138 B), so the uploads carried identical

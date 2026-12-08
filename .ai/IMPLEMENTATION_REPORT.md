@@ -1437,9 +1437,9 @@ Read-only session on the CB1 — no writes, no restarts, no config edits, machin
 
 **Classification: PRESENT-but-not-responding.** Scanner enumerates (`1d50:614e`, serial `4F002800…`), the by-id
 node exists and resolves, `ttyACM0` is created, and Klipper opens it (no `Unable to open serial port` in any
-session from 19:53 on) — but 18 × `Wait for identify_response` / `Timeout on connect` per boot end in the 90-second
-`Unable to connect`. Not absent (`ENOENT` lines in the log are all from the earlier missing-node window), not a
-node-name mismatch (configured string matches the symlink verbatim).
+session from 19:53 on) — but 18 × `Timeout on connect` (17–18 × `Wait for identify_response`) per boot end in the
+90-second `Unable to connect`. Not absent (`ENOENT` lines in the log are all from the earlier missing-node
+window), not a node-name mismatch (configured string matches the symlink verbatim).
 
 Evidence:
 * **Bus/hub clean this boot**: QinHeng `4-1` present (4 ports, 12 M) with exactly two `1d50:614e` under it
