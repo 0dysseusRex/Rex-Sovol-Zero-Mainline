@@ -3,7 +3,8 @@
 **Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash;
 `01a24f8c` — docs-read of the V4.0 onboard-accel shape (§0.11/§0.11a);
 `01a25377` — PA0 guarded-boot test (§0.12, aborted at pre-flight);
-`01a253a1` — read-only forensics on the post-5V/GND-removal scanner connect failure (§0.13).
+`01a253a1` — read-only forensics on the post-5V/GND-removal scanner connect failure (§0.13);
+`01a253b5` — post-power-cycle confirmation: signature unchanged, no churn, klipper left running (§0.14).
 **Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`), plus the ruling
 **D-20261207c** (commit `7546ba8`) that `CARTOGRAPHER 6.3.0` satisfies the version gate. D-20261206j:
 operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
@@ -21,7 +22,10 @@ absent and PA0 was never applied. **Not a PASS, not a FAIL — untested.** The p
 live config (§0.12a) and the next move is a power cycle by the operator, then a fresh dispatch. That is on hold:
 after the operator removed 5V/GND from the USB-C cable the scanner no longer answers identify at all (§0.13 —
 **present-but-not-responding**, not absent, not a node-name mismatch; hub and bus clean this boot), so PA0 is
-stood down under D-20261207j and the box is his to diagnose.**
+stood down under D-20261207j and the box is his to diagnose. After the operator's true power-cycle (D-20261207n)
+the failure is **bit-for-bit the same** (§0.14 — identical normalized signature hash, 0 open failures), the chain
+enumerates cleanly with zero kernel errors, and klipper is **not** churn-looping (NRestarts 0, session count flat),
+so the service was left running.**
 
 ---
 
@@ -965,3 +969,82 @@ content — no config variable moved between the healthy and the dead sessions.
 
 **No rewiring recommendation is made here** — that is the operator's hardware call. The facts above are what the
 host can see.
+
+---
+
+## §0.14 Post-power-cycle confirmation (D-20261207n): signature unchanged, no churn, klipper left running
+
+**Task `01a253b5`.** Read-only except the churn decision; that decision was **"leave it"** (no disable — see §0.14.4).
+Boot captured: `btime` 1796700528 (2026-12-08T03:28:48Z / 20:28:48 local), capture at uptime 205 s. Same no-RTC
+caveat as before, and it bit again: this boot's log wall stamps are **~3.4 min behind** (klippy's "20:25:39" is
+really boot+14 s ≈ 20:29:02). Ordering is by monotonic/log line.
+
+### §0.14.1 Signature: SAME, bit-for-bit after normalization
+
+Normalized signature = the per-session counts of the connect vocabulary; `SIG_SHA256` is the sha256 of that
+string (the re-run diff key).
+
+| Session | SIG_SHA256 (16) | Starting | Wait | Timeout | OpenFail | Unable | NoComm | Loaded mcu | Loaded scanner | Loaded extruder | Configured scanner | EOF | ErrConfig |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 19:58 (pre-cycle) | `a898b146075b43f8` | 1 | 18 | 18 | **0** | 4 | 36 | 1 | 0 | 0 | 0 | 0 | 1 |
+| 20:05 (pre-cycle)  | `a898b146075b43f8` | 1 | 18 | 18 | **0** | 4 | 36 | 1 | 0 | 0 | 0 | 0 | 1 |
+| **20:29 (post-cycle)** | **`a898b146075b43f8`** | 1 | 18 | 18 | **0** | 4 | 36 | 1 | 0 | 0 | 0 | 0 | 1 |
+
+Same hash, not merely similar: the power cycle changed nothing. Still **port opens** (`Unable to open serial
+port` = 0), **18 × `Timeout on connect`**, **90 s deadline → `Unable to connect`**, **`Error configuring
+printer`**, **nothing beyond the scanner attempted** (`Loaded MCU 'extruder_mcu'` = 0, because config aborts at
+the scanner). No new failure mode, no node-name change, no open failures.
+
+### §0.14.2 Boot, bus and nodes (this boot)
+
+* Toolhead hub is now **bus 5**: `5-1` QinHeng `1a86:8091` (12 M, 4 ports) → `5-1.2` scanner `1d50:614e` →
+  `ttyACM0`, `5-1.4` H36 `1d50:614e` → `ttyACM1`. It has been `4-1 → 5-1 → 4-1 → 5-1` across the last four boots:
+  **key by serial, never by bus.**
+* Both `cdc_acm` interfaces bind at boot+8 s. dmesg error classes this boot: `error -62` **0**,
+  `hub_ext_port_status` **0**, over-current **0**, descriptor-read errors **0**, resets **0**, toolhead-chain
+  disconnects **0**.
+* `/dev/serial/by-id`: both nodes present and resolving — `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00
+  → ttyACM0` and `…_470062000B50475531373820-if00 → ttyACM1`. **The scanner node name is still
+  `usb-Klipper_…`**, i.e. the post-6.3.0 descriptor stamp has not moved back.
+* Config unchanged: `printer.cfg` `0698cdc0…`/18138 B, `cartographer.cfg` `683f61da…`/4016 B (stage-1 shape, H36
+  accel active, scanner accel parked).
+* Non-toolhead USB on this boot, for completeness: camera hub `1a40:0101` with MGS1 `040a:2814` (bus 4), and the
+  H743 CAN bridge `1d50:606f` on bus 8. None involved in the failure.
+
+### §0.14.3 Moonraker
+
+`{"state":"error","state_message":"mcu 'scanner': U…"}` — unchanged; klippy halted in config, `MainPID` 514.
+
+### §0.14.4 Churn control: NOT looping — service left running, no disable issued
+
+| Check t0 | t0+45 s |
+|---|---|
+| `NRestarts=0`, `ActiveState=active`, `SubState=running`, `MainPID=514` | identical |
+| `pgrep -c klippy.py` = 1 | 1 |
+| `Starting Klippy` markers = 17 | **17** (no new session) |
+| scanner `urbnum` (5-1.2) = 94180 | **94180** (no traffic growth) |
+
+`Restart=always` / `RestartUSec=10s` is configured, but the process has **not exited**, so systemd never restarted
+it: one 90 s connect attempt after boot, then a quiet halt. That is not the retry-storm condition the disable
+precedent (D-20261206g/07c) addresses, so **`systemctl disable --now klipper` was deliberately NOT run** and the
+service was left exactly as found. If a later pass shows `NRestarts` climbing or the session count growing, the
+disable is the correct move.
+
+### §0.14.5 What is and is not knowable about the H36 (`47006200…`, `ttyACM1`)
+
+* **Knowable (kernel level): alive and quiet.** Enumerated as `1d50:614e`, `bcdDevice 1.00`, `bMaxPower 100 mA`,
+  `speed 12` (full-speed), `authorized=1`, `cdc_acm` bound → `ttyACM1`; **zero** kernel errors on `5-1.4`; no
+  disconnect since enumeration. `urbnum` = 14 (enumeration/probe only) and **static** over 3 s.
+* **Not knowable: application health.** Klipper never opened it — `extruder_mcu` never appears as attempted in the
+  session (config aborts at the scanner), so there is no `Loaded MCU 'extruder_mcu'`, and no probe was made
+  (explicitly out of scope against a board mid-diagnosis). Its Klipper app may be perfectly healthy; this failure
+  order simply cannot show it.
+* Practical consequence: until the scanner answers, **the H36's silence is inherited, not observed.** A future
+  pass can only prove H36 health by getting past the scanner (or by a scoped manual open, which is not authorised).
+
+### §0.14.6 Re-run recipe (structured so a repeat diffs cleanly)
+
+`.tmp/p601.sh` (snapshot) + `.tmp/p602.sh` (normalized `SIG=`/`SIG_SHA256=`, bus-agnostic device list, 45 s churn
+watch) are re-runnable as-is. Expected constants on a repeat: `SIG_SHA256=a898b146075b43f8…`,
+`Unable to open serial port=0`, `Loaded MCU 'extruder_mcu'=0`, `NRestarts=0` with a constant session count, and
+both by-id nodes present with the same two serials. Any deviation in that set is the finding.

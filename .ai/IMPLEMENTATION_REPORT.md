@@ -1461,3 +1461,33 @@ No rewiring recommendation made — operator's hardware call. PA0 stood down (D-
 * Tests: read-only only — `lsusb`/`lsusb -t`, `dmesg -T`, `journalctl`, `stat`, `udevadm info`, `curl` GET,
   klippy.log reads, sysfs reads. No open of the serial ports, no restart, no write.
 * Commits: local docs only, no push.
+
+## Post-power-cycle confirmation: signature unchanged, no churn, klipper left running (task `01a253b5`, 030 §0.14)
+
+Read-only except the churn decision, which was **"leave it"** — no `disable` was issued.
+
+* **Signature is bit-for-bit the same.** Normalized per-session connect vocabulary gives
+  `SIG_SHA256=a898b146075b43f8…` for the post-cycle session, **identical** to the 19:58 and 20:05 sessions:
+  `Starting serial connect=1, Wait for identify_response=18, Timeout on connect=18, Unable to open serial
+  port=0, Unable to connect=4, No communication with MCU=36, Loaded MCU 'mcu'=1, Loaded MCU 'scanner'=0,
+  Loaded MCU 'extruder_mcu'=0, Configured MCU 'scanner'=0, Got EOF=0, Error configuring printer=1`.
+  Same class as §0.13: port opens, MCU never answers, 90 s deadline, config aborts at the scanner.
+* **Boot/bus**: boot `btime` 1796700528 (20:28:48 local); toolhead hub now bus **5** (`5-1` QinHeng → `5-1.2`
+  scanner → ttyACM0, `5-1.4` H36 → ttyACM1); it has alternated 4-1/5-1 across the last four boots, so key by
+  serial. `cdc_acm` binds at boot+8 s. dmesg error classes all **0** (`-62`, `hub_ext_port_status`,
+  over-current, descriptor-read, resets, disconnects). Both by-id nodes resolve; the scanner node is still
+  `usb-Klipper_…` (post-6.3.0 stamp). Config unchanged (`0698cdc0…`/18138 B, `683f61da…`/4016 B).
+* **Churn: not looping.** `NRestarts=0`, `ActiveState=active`, `SubState=running`, `MainPID=514`, one klippy
+  process, `Starting Klippy` count 17 → 17 over 45 s, scanner `urbnum` 94180 → 94180. `Restart=always` never
+  fired because the process never exited. Disable precedent (D-20261206g/07c) does not apply → service left
+  exactly as found.
+* **H36 knowability**: kernel-level alive (enumerated `1d50:614e`, `bcdDevice 1.00`, `bMaxPower 100 mA`, 12 M,
+  `authorized=1`, ACM bound, zero errors, `urbnum` 14 static); application health **unknowable** — klippy never
+  attempts it because config aborts at the scanner, and no probe was made. Its silence is inherited, not observed.
+* **Re-run recipe**: `.tmp/p601.sh` + `.tmp/p602.sh` are re-runnable; expected constants are the `SIG_SHA256`,
+  `Unable to open serial port=0`, `Loaded MCU 'extruder_mcu'=0`, `NRestarts=0` with a flat session count, and the
+  same two by-id serials. Any deviation is the finding.
+
+* Tests: read-only commands only (plus the explicit no-op churn decision); no config edit, no flash, no restart,
+  no PA0 action.
+* Commits: local docs only, no push.
