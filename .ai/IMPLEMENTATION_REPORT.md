@@ -1682,7 +1682,10 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   offset sense breaks the last row instead (`159.22 > 152.5`). The block still *loads* — stock `bed_mesh` only
   validates parse/ordering at config time — so a clean config check is not evidence.
 * **Secondary:** the driver's auto-overscan inspects only the aligned axis (`dir = x`), so it cannot catch the bad
-  perpendicular range; it computes a healthy 10.571 mm lead-in and `corner_radius` 4.571 mm from the X span.
+  perpendicular range; it computes a healthy 10.571 mm lead-in and `corner_radius` 4.571 mm from the X span. Also
+  `_is_valid_position` carries a typo (`min_y <= y <= min_y`, `scanner.py:3536`) and only feeds the invalid-sample
+  counter, so `!! Encountered N invalid samples!` is near-unreachable — "0 invalid samples" is not evidence; the
+  positive `Sampled … / Samples binned …` lines are.
 * **Inert keys identified:** `horizontal_move_z: 2.0` has no consumer in `scanner.py` (kept because stock bed_mesh
   requires it); `scan_overshoot: 2` belongs to the retired `rapid_scan` path. `adaptive_margin: 3` is live but only
   with `ADAPTIVE=1`, which `PRINT_START` does not pass.

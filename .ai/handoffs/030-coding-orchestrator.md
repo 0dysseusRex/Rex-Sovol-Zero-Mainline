@@ -1530,6 +1530,15 @@ is a driver quirk that is moot at 15,15). **Nothing checks the perpendicular ran
 lives. Consequence: the guard cannot be relied on to reject a bad mesh; the perpendicular extremes have to be
 computed by hand, as above.
 
+One more driver detail that matters for what evidence we may trust afterwards: `_is_valid_position` has a
+one-character typo — `self.min_y <= y <= self.min_y` (should be `max_y`, `scanner.py:3536`) — and its only caller is
+the invalid-sample counter in `_sample_mesh` (`:3564`). So the `!! Encountered N invalid samples!` warning
+**undercounts to near-zero**, and "0 invalid samples" must not be read as "the probe stayed over the bed". The
+acceptance evidence after a fix is the two positive lines instead: `Sampled N total points over N runs` and
+`Samples binned in N clusters`, plus a non-empty `bed_mesh` object — not the absence of a warning. (Cross-check: the
+frame arithmetic above is corroborated by `_sample_mesh`, which does `min_x, min_y = self.min_x, self.min_y` and
+`x += xo; y += yo`, i.e. `mesh_min` is probe-frame while the path is toolhead-frame.)
+
 ### §0.18.4 What is right and stays right
 
 * **`zero_reference_position: 77.50, 76.25`** is *exactly* the vendor formula — `setup.py:298` computes
