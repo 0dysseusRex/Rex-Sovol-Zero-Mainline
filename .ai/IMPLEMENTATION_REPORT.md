@@ -1780,3 +1780,21 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
 * Remaining: `CARTOGRAPHER_QUERY` → `G28` (`homed_axes` empty after the restart) → `BED_MESH_CALIBRATE` → `SAVE_CONFIG`
   (the mesh profile is staged the same way, and it must replace the stale eddy-era 15×15 block).
 * Commits: local only, no push.
+
+## 2026-12-08 00:10:20 — Shutdown during `G28` Z home: shared USB hub reset, both toolhead MCUs dropped (not a probe fault)
+
+* Scope: handoff 030 §0.22. Read-only forensics (`p831`–`p836`); nothing executed on the printer, no config edited.
+* Root cause: kernel `usb 6-1.2` (V4, `4F002800…`) and `usb 6-1.4` (H36, `470062000B5…`) disconnected 16 ms apart, the
+  `1a86:8091` 4-port hub on `6-1` reset, and both re-enumerated ~1 s later as `ttyACM2`/`ttyACM3`. No over-current, no
+  error codes. Previous three boots have zero USB disconnects ⇒ one-off hub-level event, first of its kind.
+* Klipper's reaction was correct: `_stream_timeout` (`scanner.py:1852-1858`) fired while the Z home had the bulk stream
+  armed → `Scanner sensor not receiving data` shutdown; `extruder_mcu: No communication` is the same event from the other
+  link. Nothing in the probe, the model, or the homing logic is implicated.
+* Danger window: `buffer_time=1.064`, `print_time` advancing ⇒ a homing move was in the planner and steppers were disabled
+  by the shutdown. Physical check of nozzle/gantry required before the next home.
+* Recovery: full klipper restart (the MCU fds are dead; `FIRMWARE_RESTART` cannot re-open them). Model is intact on disk
+  from the 00:06:51 `SAVE_CONFIG`, so nothing was lost.
+* Retry: restart → `CARTOGRAPHER_QUERY` → `G28`. Recurrence points at the shared bus-powered hub; mitigation is a USB load
+  split or a powered hub (bench decision). `BED_MESH_CALIBRATE` is the highest-risk remaining step because it streams for
+  minutes.
+* Commits: local only, no push.

@@ -1795,3 +1795,48 @@ eddy-era 15×15 `[bed_mesh default]` must be replaced. `CARTOGRAPHER_ESTIMATE_BA
 Note for the record: this run's touch landed at machine z `140.500` (i.e. ~14 mm of jogging), whereas the crashed run's
 was `32.000` (~122 mm). Same command, same forced `154.5` start — the only variable is how high the gantry was left. The
 jog length is therefore never a red flag; the declared Z is meaningless both times.
+
+## §0.22 Incident: klippy shutdown in `G28` at the Z home — the shared USB hub reset and took both toolhead MCUs (2026-12-08 00:10:20)
+
+Operator: "Klipper shutdown during homing, when it tried to home z." Read-only forensics `p831`–`p836`.
+
+### §0.22.1 The kernel log is unambiguous
+
+```
+[304.355908] usb 6-1.2: USB disconnect, device number 3     <- V4     (serial 4F002800…)
+[304.371970] usb 6-1.4: USB disconnect, device number 4     <- H36    (serial 470062000B5…)
+[304.575201] usb 6-1:   reset full-speed USB device number 2 using ohci-platform
+[305.087119] usb 6-1.2: new full-speed USB device number 5  -> ttyACM2
+[305.311120] usb 6-1.4: new full-speed USB device number 6  -> ttyACM3
+```
+
+Both children drop **16 ms apart**, then the hub device itself is reset, then both re-enumerate ~1 s later on new
+device numbers. No `over-current`, no `error -71`, no descriptor failure. `6-1` is the QinHeng `1a86:8091`, 12 Mbps,
+**4-port hub on the CB1 camera header**, and both toolhead MCUs sit behind it. This is the standing topology weakness
+noted in the memory index, but this is the first time it took **both** devices: the previous three boots have
+**0 USB disconnects**, so this is a new, one-off hub-level event, not a chronic one.
+
+### §0.22.2 How Klipper reacted (all correct, none of it a defect)
+
+* klippy clock is `time.monotonic()`, i.e. host uptime, so `Stats 304.3` == kernel 304.3 == 00:10:20. The freeze and the
+  kernel event are the same instant. The last good sample before it: `Last reading: 3898874.63Hz, 26.38C, 4.98530mm`
+  at 00:10:0x.
+* The first sign is on the *other* link: `extruder_mcu` `send_seq=2485 receive_seq=2484 bytes_retransmit=16 rto=0.100` at
+  304.3, then both links freeze (`bytes_read`/`send_seq` stop advancing, `upcoming_bytes` climbs).
+* The Z home had the scanner bulk stream armed, so klippy's `_stream_timeout` fired
+  (`scanner.py:1852-1858`, `msg = "Scanner sensor not receiving data"` → `invoke_shutdown`) → shutdown at 307.3.
+  `MCU 'extruder_mcu': No communication with MCU` is the same event seen from the other side.
+* `buffer_time` 1.064 and `print_time` still advancing confirm a homing move was in the planner. Steppers were disabled
+  by the shutdown; the head position is therefore only known approximately — **check the nozzle and gantry physically
+  before the next `G28`.**
+
+### §0.22.3 Recovery and retry
+
+The devices came back on their own, but klippy still holds the dead fds and there is no supervisor in the path, so
+`FIRMWARE_RESTART` cannot help — a **full klipper restart** is required. Nothing was lost this time: the model is in
+`printer.cfg` from the 00:06:51 `SAVE_CONFIG`.
+
+Retry order unchanged: restart → `CARTOGRAPHER_QUERY` → `G28`. If the hub drops again at the same point, the mitigation
+is a load split (move the V4 to a different CB1 port so one hub failure cannot take both MCUs, or feed the hub from a
+dedicated 5 V supply) — that is a bench decision, not a config change. Until then, `BED_MESH_CALIBRATE` is the riskiest
+step in the chain, because it streams continuously for minutes.
