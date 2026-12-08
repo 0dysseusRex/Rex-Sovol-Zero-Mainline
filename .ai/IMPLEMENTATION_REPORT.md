@@ -1370,3 +1370,38 @@ commit body is `6.3.0 Initial Push` and the `lis2dw-support` merge (`4678981`) t
 Verdict unchanged and sharpened: 6.3 did **not** move the V4.0 interface, PA3 is the V3 pin, the vendor documents
 that mistake as an endless boot loop, and PA0-vs-PA3 is the experiment that separates "wrong pin" from "firmware
 crashes on any ADXL init". One boot, not authorised.
+
+## PA0 window: aborted at pre-flight, PA0 never applied (task `01a25377`, D-20261207e/f)
+
+The operator confirmed **V4.0** ("V4.0 test") and the lead dispatched the PA0 branch of `.tmp/queued-pa0.md`:
+fail-closed pre-flight → work-on-a-copy → two-hunk diff (production accel block restored with
+`cs_pin: scanner:PA0`, `[adxl345]` + `spi_bus: spi1` kept, queued comment correction folded in) → stop-once →
+apply → diff-verify → **one** start.
+
+The fail-closed gate fired at step 1 and the script exited **before any write**.
+
+* `/dev/serial/by-id/` did not exist — no V4 node, no H36 node.
+* The CB1 had been **power-cycled by someone else** (uptime 292 s, session start monotonic 9.66 s, klippy
+  PID 518 not 514), and live `printer.cfg` had moved to `0698cdc0820c8f360fb3ce65345f063af99d221b7cb3002dfbfae98c3e5ccfd3`
+  / 18138 B: only `run_current: 3` → `2.5` on `[stepper_x]`/`[stepper_y]` differ from stage-1 `6bc09714…` — an
+  operator edit, not mine. Accel block still parked.
+* Cause: `ttyACM0`/`ttyACM1` came up at 7.41/7.42 s and both dropped at 33.70/33.71 s; the QinHeng hub `usb 5-1`
+  wedged (*device descriptor read/all, error -62*; *hub_ext_port_status failed (err = -62)*; *Failed to suspend
+  device, error -62*) and never re-enumerated. Moonraker: `shutdown — Lost communication with MCU 'extruder_mcu'`.
+* Writes: none. Verified no `printer.cfg.pre-pa0-*`, no `printer.cfg.pa0-work`, production `a178fc22…`/17979 B
+  intact, live file untouched. Klipper actions: none (no start/stop/restart). `Live Printer/` not touched — the
+  brief moves it only on a pass.
+
+Verdict split: **PA0 untested** — neither PASS nor FAIL; the window itself **aborted at pre-flight, zero writes**.
+Useful by-product: that boot's stage-1 session had already reached `Loaded MCU 'scanner' 103 commands
+(CARTOGRAPHER 6.3.0 / )` → `Sending…` → `Configured MCU 'scanner'`, so the accel-free shape remains clean and
+tonight's fault is hub/H36-side, not the accel path.
+
+Correction carried forward: the FAIL branch's "revert to stage-1 `6bc09714…`" target is stale — the correct
+revert target is the **then-current live config**, or the operator's `run_current` change gets silently discarded.
+
+* Tests: read-only diagnostics only — by-id listing, hashes/sizes, `uptime`, pgrep, kernel USB log, Moonraker
+  REST state. No boot with PA0, no restart, no calibration, no power cycle.
+* Next action: **operator power cycle** (theirs, on the lead's relay), then a fresh PA0 dispatch with the
+  corrected revert target.
+* Commits: local docs only, no push.

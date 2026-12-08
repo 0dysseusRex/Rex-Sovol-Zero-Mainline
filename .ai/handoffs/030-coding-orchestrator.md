@@ -1,6 +1,8 @@
 # Handoff 030 — Coding → Orchestrator
 
-**Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash.
+**Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash;
+`01a24f8c` — docs-read of the V4.0 onboard-accel shape (§0.11/§0.11a);
+`01a25377` — PA0 guarded-boot test (§0.12, aborted at pre-flight).
 **Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`), plus the ruling
 **D-20261207c** (commit `7546ba8`) that `CARTOGRAPHER 6.3.0` satisfies the version gate. D-20261206j:
 operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
@@ -11,7 +13,11 @@ is the V4's own by-id node.
 D-20261207c. The operator power-cycled, the machine is back on bisect stage 1 and Ready inside a clean session
 (§0.10), and the `Live Printer/` snapshot has been realigned to that live state. A read-only docs pass (§0.11)
 has now found the likely real fault — the scanner accel chip-select is the V3 pin `PA3`, and V4.0/V4.1 want
-`PA0` — and is waiting on the lead for one guarded test; nothing has been changed on the box.**
+`PA0` — and is waiting on the lead for one guarded test; nothing has been changed on the box. The operator then
+confirmed V4.0 and the PA0 window was dispatched, but it **aborted at pre-flight with zero writes** (§0.12):
+the CB1 had been power-cycled by someone else and the toolhead hub wedged (`error -62`), so the by-id node was
+absent and PA0 was never applied. **Not a PASS, not a FAIL — untested.** Next move is a power cycle by the
+operator, then a fresh dispatch.**
 
 ---
 
@@ -717,3 +723,79 @@ scope as it was pre-agreed, kept so the record shows the plan matched the doing.
 4. Refresh `Live Printer/` to **stage-1-live + the new `usb-Klipper_…` serial line** so the record matches the
    box again (snapshot only — never committed to git).
 5. Report, then stop: no production re-test, no calibration, no bisect, nothing else.
+
+---
+
+## §0.12 PA0 window: ABORTED AT PRE-FLIGHT — hub dead, PA0 never applied
+
+**Task:** `01a25377` (D-20261207e/f, V4.0 confirmed by the operator as "V4.0 test").
+**Shape attempted:** exactly the PA0 branch of `.tmp/queued-pa0.md` — fail-closed pre-flight, work-on-a-copy,
+two-hunk diff (restore production accel block with `cs_pin: scanner:PA0`, keep `[adxl345]` + `spi_bus: spi1`,
+fold in the queued comment correction), then stop-once → apply → diff-verify → ONE start.
+**Outcome:** the pre-flight **fail-closed gate fired at step 1** (`ls /dev/serial/by-id/` → *No such file or
+directory*) and the script exited **before any write**. The window never opened. **PA0 is still untested.**
+
+### Verdict split
+
+| Axis | Verdict |
+|---|---|
+| PA0 hypothesis | **NOT TESTED.** Neither PASS nor FAIL — no boot occurred with PA0 in the file. |
+| This window | **ABORTED AT PRE-FLIGHT** (fail-closed), zero writes, zero klipper actions. |
+| Stage-1 shape | Still clean: it configured **all three MCUs, scanner included**, on this very boot (see below). |
+| Tonight's fault | **Hub / H36 link side**, on the CB1's QinHeng hub — not the accel path, not a PA0 result. |
+
+### Deviations from the brief's assumed starting state (recorded, not smoothed)
+
+The brief described "Ready on stage-1, PID 514, untouched". At GO the box was already **not** in that state:
+
+1. **The CB1 had been power-cycled by someone else** — `uptime` 292 s, kernel session start at monotonic
+   9.66 s, klippy `PID 518` (not 514). Nothing in this handoff asked for or performed that cycle.
+2. **Live `printer.cfg` had changed** to `0698cdc0820c8f360fb3ce65345f063af99d221b7cb3002dfbfae98c3e5ccfd3`
+   / 18138 B (mtime 12-07 13:10:46 local). The only diff against the stage-1 backup `6bc09714…`/18134 B is
+   `run_current: 3` → `2.5` on `[stepper_x]` and `[stepper_y]` — **an operator edit, not mine.** The accel
+   block is still parked (`#cs_pin: scanner:PA3`, `#spi_bus: spi1`).
+3. **The toolhead chain is gone.** `ttyACM0`/`ttyACM1` enumerated at 7.41/7.42 s, then **both disconnected at
+   33.70/33.71 s**; the QinHeng hub `usb 5-1` wedged with *device descriptor read/all, error -62*,
+   *hub_ext_port_status failed (err = -62)*, *Failed to suspend device, error -62* over 33.9–35.3 s and **never
+   re-enumerated** (~6 min later `/dev/serial` still absent). Moonraker:
+   `{"state":"shutdown","state_message":"Lost communication with MCU 'extruder_mcu'…"}`.
+
+### Bonus evidence from that boot (worth keeping)
+
+Before the hub died, stage 1 had already finished the scanner handshake cleanly:
+
+```
+Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0 / )
+Sending MCU 'scanner' printer configuration...
+Configured MCU 'scanner' (1024 moves)
+```
+
+then EOF ×2 and shutdown on `extruder_mcu` when the hub went away. This re-confirms (a) the stage-1 accel-free
+shape is clean, (b) 103 commands is the 6.3.0 image property (not config), and (c) **tonight's failure is
+hub/H36-side**, unrelated to PA0.
+
+### Fail-path revert-target correction (carry forward)
+
+The brief's FAIL branch says "revert live to stage-1 `6bc09714…`". That target is now **stale**: reverting to it
+would silently discard the operator's `run_current: 3 → 2.5` change. **The correct revert target is the
+then-current live config** (`0698cdc0…`/18138 B at abort time, or whatever it is if the operator edits again),
+snapshotted immediately before the apply. `6bc09714…` is the reference for *what the accel block should look
+like*, not for a whole-file restore.
+
+### Writes and state
+
+* **No write occurred.** Verified: no `printer.cfg.pre-pa0-*` backup, no `printer.cfg.pa0-work`, production
+  source `a178fc22…`/17979 B intact, live file untouched at `0698cdc0…`.
+* **No klipper action occurred** — no start, no stop, no restart, no enable/disable. `NRestarts` untouched.
+* **`Live Printer/` deliberately NOT updated** — per the brief it moves only on PASS. It stays on stage-1
+  (`config/printer.cfg` `6bc09714…`), which is now *behind* the box by the operator's `run_current` edit; that
+  drift is expected and is recorded here rather than papered over.
+* **PA0 files:** `.tmp/queued-pa0.md` (pack, unchanged), `.tmp/p1.sh` (pre-flight, exited at the gate),
+  `.tmp/p1.out`, `.tmp/p2.sh`/`p2.out`/`p2b.out`, `.tmp/p3.sh`/`p3.out` (hub forensics).
+
+### Needed next action
+
+**Operator power-cycles the CB1 / re-seats the toolhead hub** (the same recovery class as §0.10). Only after
+`/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00` is back **and** stage 1 is Ready may
+the PA0 window be re-dispatched — still **one stop, one start**, with the revert target corrected as above.
+No retry was made and none will be made without a fresh GO.
