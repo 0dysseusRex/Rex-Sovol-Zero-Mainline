@@ -2,7 +2,8 @@
 
 **Task:** `01a24f51-ba21-73a2-92b0-0766ff3ca4e2` — support + verify the V4 v6.3 FULL re-flash;
 `01a24f8c` — docs-read of the V4.0 onboard-accel shape (§0.11/§0.11a);
-`01a25377` — PA0 guarded-boot test (§0.12, aborted at pre-flight).
+`01a25377` — PA0 guarded-boot test (§0.12, aborted at pre-flight);
+`01a253a1` — read-only forensics on the post-5V/GND-removal scanner connect failure (§0.13).
 **Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`), plus the ruling
 **D-20261207c** (commit `7546ba8`) that `CARTOGRAPHER 6.3.0` satisfies the version gate. D-20261206j:
 operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
@@ -17,7 +18,10 @@ has now found the likely real fault — the scanner accel chip-select is the V3 
 confirmed V4.0 and the PA0 window was dispatched, but it **aborted at pre-flight with zero writes** (§0.12):
 the CB1 had been power-cycled by someone else and the toolhead hub wedged (`error -62`), so the by-id node was
 absent and PA0 was never applied. **Not a PASS, not a FAIL — untested.** The pack has since been rebased onto the
-live config (§0.12a) and the next move is a power cycle by the operator, then a fresh dispatch.**
+live config (§0.12a) and the next move is a power cycle by the operator, then a fresh dispatch. That is on hold:
+after the operator removed 5V/GND from the USB-C cable the scanner no longer answers identify at all (§0.13 —
+**present-but-not-responding**, not absent, not a node-name mismatch; hub and bus clean this boot), so PA0 is
+stood down under D-20261207j and the box is his to diagnose.**
 
 ---
 
@@ -843,3 +847,121 @@ in mind: boot-time hub flakiness and in-print drops may share a root (hub, cable
 common cause for both the 13:22:57 detach and tonight's wedge. **Recorded as a hypothesis only** — no
 investigation was opened, no test run, and this does not change the PA0 plan (the accel hypothesis is unaffected
 either way; a healthy chain is a precondition of the test, not evidence about it).
+
+---
+
+## §0.13 READ-ONLY forensics: scanner "unable to connect" after the 5V/GND removal (task `01a253a1`)
+
+**Read-only. Zero writes, zero restarts, zero config edits; the machine was left exactly as found** (only
+`ls`/`cat`/`stat`/`dmesg`/`journalctl`/`udevadm info`/`curl` GET/`grep`/`sed` were run, and `klippy.log` was only
+read).
+
+### Classification (one paragraph)
+
+**PRESENT-but-not-responding.** The scanner is on the USB bus, its node exists, Klipper opens it without error,
+and the MCU never answers the identify handshake — 18 × `Wait for identify_response` + 18 × `Timeout on connect`
+per boot, then the 90-second deadline raises `Unable to connect`. It is **not absent** (no `ENOENT`: the log's
+76 `Unable to open serial port … Errno 2` lines are all from the earlier no-node window, before the aborted PA0
+pre-flight, and **zero** appear in any session after 19:53) and **not a node-name mismatch** (the configured
+serial is character-for-character the existing by-id symlink). The hub and the whole bus are **clean this boot**:
+no `error -62`, no `hub_ext_port_status`, no over-current, no descriptor-read errors, no disconnect of `4-1`,
+`4-1.2` or `4-1.4`. The failure is inside the scanner's data/application path, not in bus presence — and it
+appeared in the same window as the cable modification (last healthy session loaded+configured the scanner; the
+next boot could not identify it at all).
+
+### 1. dmesg since this boot — hub enumeration, errors, ordering
+
+* No RTC on the CB1: `dmesg -T`, `journalctl` and `/proc` wall stamps differ by up to ~1 min after the NTP step
+  (`btime` 1796698734; session monotonic 14.9/310/395). Ordering below is by **monotonic/log line**, not wall time.
+* Chain enumerates once, cleanly: `4-1` QinHeng hub (`1a86:8091`, 4 ports, OHCI, 12 M), then `4-1.2`
+  `1d50:614e` scanner → `cdc_acm 4-1.2:1.0 → ttyACM0` and `4-1.4` `1d50:614e` H36 → `ttyACM1`; both ACM ports
+  registered ~7 s apart, both still present at capture time.
+* Error-class counts for the whole boot (journal **and** dmesg): `error -62` = **0**, `hub_ext_port_status` =
+  **0**, over-current = **0**, `device descriptor read` errors = **0**, toolhead-chain disconnect = **0**.
+* The only USB disconnect this boot is **not** the toolhead: `7-1` (the H743, `1d50:606f`, `stm32h743`) drops at
+  20:04:03 and re-enumerates at 20:04:04 — the same second as the 20:04:02 Moonraker config upload/klipper
+  restart. Bus 4 (toolhead) is unaffected. Note the hub's bus number changed since §0.12 (was `usb 5-1`, now
+  `usb 4-1`) — bus numbering is not stable across reboots.
+
+### 2. `lsusb -t` — hub and devices
+
+```
+4-1  QinHeng (1a86:8091)  4 ports, 12M
+ 4-1.2  1d50:614e  cdc_acm
+ 4-1.4  1d50:614e  cdc_acm
+```
+The QinHeng hub is **present**; under it are exactly **two** `1d50:614e` devices (scanner + H36); no device is in
+a configure loop (`lsusb` returns both with manufacturer `Klipper` and full descriptors). udev confirms identity:
+`DEVPATH=…/usb4/4-1/4-1.2/4-1.2:1.0/tty/ttyACM0`, `ID_SERIAL=Klipper_stm32g431xx_4F0028001850303655333520`.
+
+### 3. `/dev/serial/by-id`
+
+Both nodes exist and resolve to live devices: `usb-Klipper_stm32g431xx_470062000B50475531373820-if00 → ttyACM1`
+(H36) and `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00 → ttyACM0` (scanner). `cartographer.cfg:42-45`
+carries that scanner string verbatim. (Observation: `ttyACM0`'s node mtime moved to 20:06 during the failing
+window while `ttyACM1` kept its boot stamp; identity and `DEVPATH` are unchanged and there is no kernel event, so
+this is an access/udev artifact, not a re-enumeration.)
+
+### 4. klippy.log — THE discriminator
+
+```
+mcu 'scanner': Starting serial connect
+mcu 'scanner': Wait for identify_response   (×18)
+mcu 'scanner': Timeout on connect           (×18)
+serialhdl.error: mcu 'scanner': Unable to connect / No communication with MCU
+```
+
+`serialhdl.connect_uart()` opens the port (a failure logs `Unable to open serial port: <err>` and retries every
+5 s), and `connect_uart` raises `Unable to connect` only when the 90 s deadline expires. **`Unable to open serial
+port` count in every session from 19:53 onward = 0**, so the node exists, opens, and the write goes out — the
+device simply never answers. The 76 `Errno 2` occurrences in the log all sit before the 19:53 boot and belong to
+the earlier missing-node window.
+
+### 5. Moonraker
+
+`{"state":"error","state_message":"mcu 'scanner': Unable to connect … Error configuring printer"}`, process_id
+516. Config was aborted at the scanner, so the MCUs actually *Loaded* this session are only `mcu` (the H743,
+140 commands, `v0.13.0-579-g6416d3e2`); `scanner` never loaded and `extruder_mcu` was never attempted (the object
+list still shows `mcu scanner`/`mcu extruder_mcu` because that is the config's object registry, not a connect
+proof).
+
+### 6. H36 link side (ground-loop thread)
+
+Kernel-clean this boot: `4-1.4` enumerated, `0` × `-62`, `0` × EOF, no disconnect, node present. But **klippy
+never reached it** this session (0 attempts). The positive evidence is one boot earlier: the **19:25 session
+loaded AND configured both toolhead MCUs** (`Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0 / )`, plus
+`extruder_mcu`) with **0** connect timeouts and **0** EOF — i.e. the H36 path and the scanner's USB link both
+worked ~28 min before the change, and the config (sha `0698cdc0…`, 18138 B, stage 1 with the **H36 accel active**
+on `extruder_mcu:PA4`) is byte-identical to now.
+
+### Session timeline (monotonic-ordered)
+
+| # | Session (wall, unreliable) | MCUs loaded | timeouts | EOF | verdict |
+|---|---|---|---|---|---|
+| 1 | 18:16:47 | mcu, scanner, extruder_mcu | 3 | 2 | the recorded accel fault (EOF at config send) |
+| 2 | 19:25:31 | mcu, scanner, extruder_mcu | **0** | **0** | scanner + H36 both connect — last healthy |
+| 3 | 19:53:41 | mcu only | 52 | 0 | scanner dead at identify |
+| 4 | 19:58:12 (current boot, mono 14.9) | mcu only | 54 | 0 | scanner dead at identify |
+| 5 | 20:04:04 | — | 0 | 0 | killed by the next config upload |
+| 6 | 20:05:29 (current session) | mcu only | 54 | 0 | **scanner dead; `Error configuring printer`** |
+
+Two Moonraker config uploads (20:04:02, 20:05:28) each restarted klippy; `printer.cfg` sha is unchanged
+(`0698cdc0820c8f360fb3ce65345f063af99d221b7cb3002dfbfae98c3e5ccfd3`, 18138 B), so the uploads carried identical
+content — no config variable moved between the healthy and the dead sessions.
+
+### What this implies about the 5V/GND removal (facts only)
+
+* The scanner **still gets VBUS and still runs its USB stack**: it enumerates as `1d50:614e` with the right
+  serial and full descriptors, and the ACM interface binds. Removing 5V+GND from the USB-C cable therefore did
+  **not** take the board off the bus and did not strip its USB PHY of power.
+* What is gone is the **application-level dialogue**: the host writes identify, and nothing comes back — while
+  the same board answered that exact handshake in session 2 (19:25) and, earlier today, answered and even reached
+  `Configured MCU 'scanner'` before the accel config send.
+* So the observable state is "powered and enumerating, not executing its protocol", i.e. the failure is in the
+  device's data/run path rather than in bus presence. No kernel error accompanies it, which is expected: a
+  dead/silent application link logs nothing on the host side.
+* Nothing in this capture is evidence about the **accel pin** (PA0) or the firmware image: the current config
+  does not use the scanner accel (H36 accel is active), and the identical config connected at 19:25.
+
+**No rewiring recommendation is made here** — that is the operator's hardware call. The facts above are what the
+host can see.

@@ -1430,3 +1430,34 @@ Lead ruling: revise the pack first, re-dispatch as a new task after recovery —
 
 * Tests: none on the box — scratch edit plus docs. No start, no stop, no probe, no write to the CB1.
 * Commits: local docs only, no push.
+
+## Read-only forensics: scanner "unable to connect" after the 5V/GND removal (task `01a253a1`, 030 §0.13)
+
+Read-only session on the CB1 — no writes, no restarts, no config edits, machine left exactly as found.
+
+**Classification: PRESENT-but-not-responding.** Scanner enumerates (`1d50:614e`, serial `4F002800…`), the by-id
+node exists and resolves, `ttyACM0` is created, and Klipper opens it (no `Unable to open serial port` in any
+session from 19:53 on) — but 18 × `Wait for identify_response` / `Timeout on connect` per boot end in the 90-second
+`Unable to connect`. Not absent (`ENOENT` lines in the log are all from the earlier missing-node window), not a
+node-name mismatch (configured string matches the symlink verbatim).
+
+Evidence:
+* **Bus/hub clean this boot**: QinHeng `4-1` present (4 ports, 12 M) with exactly two `1d50:614e` under it
+  (`4-1.2` scanner → `ttyACM0`, `4-1.4` H36 → `ttyACM1`); 0 × `error -62`, 0 × `hub_ext_port_status`, 0 ×
+  over-current, 0 descriptor errors, no toolhead-chain disconnect. The only USB drop this boot is the H743 CAN
+  bridge `7-1` (`1d50:606f`) at 20:04:03, coincident with a Moonraker config upload — unrelated to the hub.
+* **Both `/dev/serial/by-id` nodes present**; `cartographer.cfg:42-45` carries the scanner string verbatim.
+* **Moonraker**: `state=error`, "mcu 'scanner': Unable to connect … Error configuring printer"; only `mcu`
+  (H743, 140 commands) loaded; `extruder_mcu` never attempted because config aborts at the scanner.
+* **Last healthy session (19:25)**: scanner + H36 both loaded and configured, 0 timeouts, 0 EOF — same config sha
+  (`0698cdc0…`, 18138 B, stage-1 shape with the H36 accel active on `extruder_mcu:PA4`). Two config uploads at
+  20:04:02/20:05:28 carried identical content (sha unchanged), so no config variable moved.
+* **Implication (facts only)**: the board still receives VBUS, enumerates and runs its USB stack, but no longer
+  executes the application handshake — so the removal did not put it off-bus; the regression is in the data/run
+  path and coincided with the cable change. Nothing here is evidence about PA0 or the 6.3.0 image.
+
+No rewiring recommendation made — operator's hardware call. PA0 stood down (D-20261207j).
+
+* Tests: read-only only — `lsusb`/`lsusb -t`, `dmesg -T`, `journalctl`, `stat`, `udevadm info`, `curl` GET,
+  klippy.log reads, sysfs reads. No open of the serial ports, no restart, no write.
+* Commits: local docs only, no push.
