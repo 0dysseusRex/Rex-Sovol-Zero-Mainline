@@ -16,8 +16,8 @@ has now found the likely real fault — the scanner accel chip-select is the V3 
 `PA0` — and is waiting on the lead for one guarded test; nothing has been changed on the box. The operator then
 confirmed V4.0 and the PA0 window was dispatched, but it **aborted at pre-flight with zero writes** (§0.12):
 the CB1 had been power-cycled by someone else and the toolhead hub wedged (`error -62`), so the by-id node was
-absent and PA0 was never applied. **Not a PASS, not a FAIL — untested.** Next move is a power cycle by the
-operator, then a fresh dispatch.**
+absent and PA0 was never applied. **Not a PASS, not a FAIL — untested.** The pack has since been rebased onto the
+live config (§0.12a) and the next move is a power cycle by the operator, then a fresh dispatch.**
 
 ---
 
@@ -799,3 +799,40 @@ like*, not for a whole-file restore.
 `/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00` is back **and** stage 1 is Ready may
 the PA0 window be re-dispatched — still **one stop, one start**, with the revert target corrected as above.
 No retry was made and none will be made without a fresh GO.
+
+---
+
+## §0.12a Pack rebased onto the live config (D-20261207h) — forward path, not just the revert path
+
+The lead accepted the abort (D-20261207h, `a383123`) and ruled that the pack must be **revised first, then
+re-dispatched as a new task after recovery** — both, in that order — because the live-config drift **breaks the
+forward path too, not only the fail path**:
+
+* **The test must not be built from `a178fc22…`.** That production backup **predates** the operator's live
+  `run_current: 3 → 2.5` on `[stepper_x]`/`[stepper_y]`. A wholesale `a178fc22` restore to "get the enabled
+  accel block back" would silently **clobber his motor tuning** — a worse outcome than the stale revert target
+  already recorded above.
+* Therefore the base is **whatever `printer.cfg` is live at re-dispatch time**, re-hashed at pre-flight (any
+  further operator edit invalidates the known shas), and the only change made is the accel block itself:
+  uncomment + `cs_pin: scanner:PA0`, `spi_bus: spi1`, corrected comment, with `[adxl345]` kept.
+* The fail-revert object is now taken **inside the window** (`cp printer.cfg printer.cfg.pre-pa0-<stamp>` as the
+  first write) and that snapshot is what a failure restores. `a178fc22…`/`6bc09714…` are demoted to **references
+  for what the accel block should contain**, never whole-file restore targets. This is written into the pack's
+  §2/§4 so the reasoning survives any re-dispatch.
+
+Pack revised in scratch only (`.tmp/queued-pa0.md`, untracked — never `git add .tmp/`), zero box writes, so it is
+byte-ready the moment the chain is back. Re-dispatch gate, all three in order: (1) operator power-cycles /
+re-seats the hub **and both** toolhead nodes return — `usb-Klipper_stm32g431xx_4F002800…` **and** the H36
+`extruder_mcu` node, the whole chain, not just the scanner; (2) stage-1 Ready re-proven on that healthy chain;
+(3) the lead's fresh GO on a new task. Nothing on the box is touched until then.
+
+### Cross-thread note (docs only, no investigation): this is the second toolhead-link drop
+
+The §0.12 wedge is now the **second** toolhead-link-drop data point, after the `13:22:57` push event (§0.10 era:
+USB bus detach at `usb 8-1.4`, machine idle). Tonight's is on the **other** side of the same link — the CB1's
+QinHeng hub `usb 5-1` wedging at boot with `error -62`, both ACM ports gone and never re-enumerating. Same
+physical chain (CB1 USB → hub → V4 + H36). The **parked X-crash AH1 / USB-path thread** should be read with this
+in mind: boot-time hub flakiness and in-print drops may share a root (hub, cable, or power), which is a plausible
+common cause for both the 13:22:57 detach and tonight's wedge. **Recorded as a hypothesis only** — no
+investigation was opened, no test run, and this does not change the PA0 plan (the accel hypothesis is unaffected
+either way; a healthy chain is a precondition of the test, not evidence about it).

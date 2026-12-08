@@ -1405,3 +1405,22 @@ revert target is the **then-current live config**, or the operator's `run_curren
 * Next action: **operator power cycle** (theirs, on the lead's relay), then a fresh PA0 dispatch with the
   corrected revert target.
 * Commits: local docs only, no push.
+
+## PA0 pack rebased onto the live config (D-20261207h, 030 §0.12a)
+
+Lead ruling: revise the pack first, re-dispatch as a new task after recovery — sequenced. The drift breaks the
+**forward** path too, not just the fail path.
+
+* `.tmp/queued-pa0.md` (scratch, untracked) rebuilt so the PA0 test **builds on whatever `printer.cfg` is live at
+  re-dispatch time**, never on `a178fc22…`: that production backup predates the operator's `run_current: 3 → 2.5`
+  edit on `[stepper_x]`/`[stepper_y]`, so a wholesale restore would silently clobber his tuning.
+* Fail-revert object is now the snapshot taken **inside** the window (`printer.cfg.pre-pa0-<stamp>`); `a178fc22…`
+  and `6bc09714…` are demoted to references for the accel block's **content**, never whole-file restore targets.
+* Pre-flight now also requires the **whole toolhead chain** — scanner `4F002800…` **and** the H36 `extruder_mcu`
+  node — plus stage-1 Ready re-proven, plus a fresh GO on a new task.
+* Docs-only cross-thread note added: tonight's hub wedge (`usb 5-1`, `error -62`, boot-time) is the **second**
+  toolhead-link-drop data point after the `13:22:57` push detach, so the parked X-crash AH1 / USB-path thread
+  may share a root. Hypothesis recorded, no investigation opened, PA0 plan unchanged.
+
+* Tests: none on the box — scratch edit plus docs. No start, no stop, no probe, no write to the CB1.
+* Commits: local docs only, no push.
