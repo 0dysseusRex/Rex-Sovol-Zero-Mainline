@@ -1491,3 +1491,35 @@ Read-only except the churn decision, which was **"leave it"** — no `disable` w
 * Tests: read-only commands only (plus the explicit no-op churn decision); no config edit, no flash, no restart,
   no PA0 action.
 * Commits: local docs only, no push.
+
+## GND re-pin verified: scanner alive, full chain loaded, no link events (task `01a253be`, 030 §0.15)
+
+Read-only throughout (staged `p601.sh`/`p602.sh` plus extra probes); no edits, no restarts, no motion commands,
+no PA0. **Verdict: the re-pin works — everything broken at §0.14 is healthy, nothing new broke.**
+
+* **Signature changed:** `SIG_SHA256` `a898b146075b43f8…` → **`d354693f5cfccc19…`**; `Timeout on connect` 18 → **0**,
+  `Unable to connect`/`No communication` 4/36 → **0/0**, `Error configuring printer` 1 → **0**.
+* **All three MCUs loaded + configured in one session:** `mcu` 140 cmds (v0.13.0-579-g6416d3e2),
+  `scanner` **103 cmds (CARTOGRAPHER 6.3.0 / )**, `extruder_mcu` **143 cmds (v0.14.0-7-ge6c3e65f)**. Moonraker
+  `ready`, PID 513, `NRestarts=0`, session count flat over a 45 s watch. H36 app health now **observed**, not
+  inherited.
+* **Homing:** Klipper does not log a successful home, so the X-home is inferred from motion counters —
+  `print_time` settled at 160.042 s with `buffer_time=0`, `print_stall=0`; largest post-config bursts at
+  t≈131–133 s (`mcu` +2600/+2504/+974 B/s, `extruder_mcu` +3058/+1601/+230 B/s vs medians 144/76 B/s) with
+  `[stepper_x] endstop_pin = ^extruder_mcu:PB3`. **Zero kernel USB events** (`USB disconnect=0`, `error -62=0`,
+  `reset=0`) and zero MCU errors around it. Z untouched: `probe:z_virtual_endstop`, `position_max=161.5`, no
+  `CARTOGRAPHER_CALIBRATE` run. Note `Pausing toolhead to calculate stepper_z phase offset` is `tmc.py:468` init,
+  not a Z event.
+* **Baseline, not findings:** TMC `uv_cp=1(Undervoltage!)` GSTAT lines at init (present in 8 earlier sessions incl.
+  the healthy 19:25) and the chronic `canstat_mcu` `bus_state=passive tx_error=…` — both pre-date the re-pin.
+* **Config untouched:** `printer.cfg` `0698cdc0…`/18138 B (stage-1, scanner accel **parked**, H36 accel active on
+  `extruder_mcu:PA4`), `cartographer.cfg` `683f61da…`/4016 B → the PA0/cs-pin question is still untouched.
+* **Wiring per evidence:** USB data + GND present and healthy; boards run from their own rail with USB ground
+  referenced through the re-pinned GND; software cannot prove the absence of cable VBUS, only that it is not needed.
+* Tooling caveats for re-runs: hub is now bus **`1-1`** (was `5-1`), so `p602`'s hard-coded `5-1.2`/`5-1.4` sysfs
+  lines came back empty while the rest of the pass stayed bus-agnostic; new helpers `p604`–`p607` cover homing
+  evidence and baseline comparison.
+
+* Tests: read-only only — `lsusb`, `dmesg`, `journalctl -k -b`, sysfs, klippy.log parse, Moonraker GET, unit
+  properties. No writes, no restarts, no motion.
+* Commits: local docs only, no push.

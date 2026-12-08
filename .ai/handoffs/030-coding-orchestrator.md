@@ -4,7 +4,8 @@
 `01a24f8c` — docs-read of the V4.0 onboard-accel shape (§0.11/§0.11a);
 `01a25377` — PA0 guarded-boot test (§0.12, aborted at pre-flight);
 `01a253a1` — read-only forensics on the post-5V/GND-removal scanner connect failure (§0.13);
-`01a253b5` — post-power-cycle confirmation: signature unchanged, no churn, klipper left running (§0.14).
+`01a253b5` — post-power-cycle confirmation: signature unchanged, no churn, klipper left running (§0.14);
+`01a253be` — GND re-pin verified: scanner alive, all three MCUs loaded/configured, X-home clean in logs (§0.15).
 **Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`), plus the ruling
 **D-20261207c** (commit `7546ba8`) that `CARTOGRAPHER 6.3.0` satisfies the version gate. D-20261206j:
 operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
@@ -25,7 +26,10 @@ after the operator removed 5V/GND from the USB-C cable the scanner no longer ans
 stood down under D-20261207j and the box is his to diagnose. After the operator's true power-cycle (D-20261207n)
 the failure is **bit-for-bit the same** (§0.14 — identical normalized signature hash, 0 open failures), the chain
 enumerates cleanly with zero kernel errors, and klipper is **not** churn-looping (NRestarts 0, session count flat),
-so the service was left running.**
+so the service was left running. **Then the operator re-pinned the USB GND (5V still out) and the chain came back
+completely (§0.15): scanner `103 commands CARTOGRAPHER 6.3.0`, H36 `143 commands`, main MCU 140, Moonraker ready,
+zero link events, X-home visible as an error-free command burst — so PA0 is finally testable again, subject to a
+fresh GO.**
 
 ---
 
@@ -1048,3 +1052,95 @@ disable is the correct move.
 watch) are re-runnable as-is. Expected constants on a repeat: `SIG_SHA256=a898b146075b43f8…`,
 `Unable to open serial port=0`, `Loaded MCU 'extruder_mcu'=0`, `NRestarts=0` with a constant session count, and
 both by-id nodes present with the same two serials. Any deviation in that set is the finding.
+
+---
+
+## §0.15 GND re-pin verified (D-20261207p): scanner alive, full chain loaded, no link events
+
+**Task `01a253be`.** Read-only throughout — no edits, no restarts, no motion commands, no PA0. Ran the staged
+tooling (`.tmp/p601.sh`, `.tmp/p602.sh`) plus three extra read-only probes for homing evidence and baseline
+comparison. Boot: `btime` 1796701079 (2026-12-08T03:37:59Z / 20:37:59 local), captured at uptime 249 s.
+
+**Verdict: the re-pin works. Everything that was broken at §0.14 is now healthy, and nothing new broke.**
+
+### §0.15.1 Same/different vs the §0.14 baseline
+
+| Item | §0.14 (pre-pin) | §0.15 (post-pin) |
+|---|---|---|
+| `SIG_SHA256` | `a898b146075b43f8…` | **`d354693f5cfccc19…` — differs** |
+| `Timeout on connect` | 18 | **0** |
+| `Unable to open serial port` | 0 | 0 |
+| `Unable to connect` / `No communication` | 4 / 36 | **0 / 0** |
+| `Loaded MCU 'scanner'` | 0 | **1 — `103 commands (CARTOGRAPHER 6.3.0 / )`** |
+| `Configured MCU 'scanner'` | 0 | **1 (1024 moves)** |
+| `Loaded MCU 'extruder_mcu'` | 0 (never attempted) | **1 — `143 commands (v0.14.0-7-ge6c3e65f)`** |
+| `Configured MCU 'extruder_mcu'` | 0 | **1** |
+| `Loaded MCU 'mcu'` | 1 (140 commands) | 1 — `140 commands (v0.13.0-579-g6416d3e2)` |
+| `Got EOF` / `Error configuring printer` | 0 / 1 | 0 / **0** |
+| Moonraker | `error` | **`ready`** — `"Printer is ready"` |
+| klippy | PID 514, halted | PID 513, running, `NRestarts=0`, sessions 18→18 (flat, 45 s watch) |
+| Hub bus | `5-1` | **`1-1`** (bus numbering moved again — key by serial) |
+| `printer.cfg` / `cartographer.cfg` | `0698cdc0…`/18138 B, `683f61da…`/4016 B | **unchanged, byte-identical** |
+| Scanner node | `usb-Klipper_stm32g431xx_4F002800…` | **same string** (6.3.0 stamp intact) |
+
+Scanner `mcu_version` CARTOGRAPHER v4 6.3.0, `freq 169 999 397`; H36 `freq 170 005 234`; main MCU `399 999 537`.
+Scanner `coil_temp=25.7`, counters quiet. **H36 app health is now OBSERVED, not inherited** — the same session
+loaded and configured it.
+
+### §0.15.2 Homing evidence (and what is inference)
+
+Klipper **does not log a successful home** — there is no "homing completed" line at info level; only failures log.
+So the X-home is established indirectly, and the report should not pretend otherwise:
+
+* `print_time` advanced as motion was queued and settled at **160.042 s** with `buffer_time=0.000`,
+  `print_stall=0` — moves were queued and fully drained, with no stall.
+* The largest post-config command burst of the session is at **t≈131.2–133.2 s**: `mcu` `bytes_write`
+  **+2600 / +2504 / +974 B/s** and `extruder_mcu` **+3058 / +1601 / +230 B/s**, against medians of **144 / 76 B/s**.
+  `[stepper_x] endstop_pin = ^extruder_mcu:PB3`, so a homing burst on `extruder_mcu` is exactly the expected
+  signature.
+* **Zero errors around it**: no `shutdown`, no `Lost communication`, no `Got EOF`, no MCU timeout, no
+  `Error configuring printer` at or after that window.
+* **Zero kernel USB events** — the point of the check: `journalctl -k -b` for this boot gives
+  `USB disconnect = 0`, `error -62 = 0`, `reset = 0`, over-current = 0, descriptor errors = 0. After enumeration
+  (20:38:08) the kernel log contains only CAN core registration (20:38:26) and unrelated WiFi noise. Quotes from
+  enumeration:
+  ```
+  [20:38:01] usb 1-1: New USB device found, idVendor=1a86, idProduct=8091, bcdDevice=17.10
+  [20:38:08] cdc_acm 1-1.2:1.0: ttyACM0: USB ACM device
+  [20:38:08] cdc_acm 1-1.4:1.0: ttyACM1: USB ACM device
+  ```
+  So the home left **no USB footprint at all** — the exact thing that used to fall over mid-motion.
+* **Z is untouched**, as expected: `[stepper_z] endstop_pin = probe:z_virtual_endstop`, `position_min = -5`,
+  `position_max = 161.5`, `homing_speed = 2`, i.e. Z only moves after a `CARTOGRAPHER_CALIBRATE`/`G28 Z` that has
+  never been run. Note for anyone reading the log: `Pausing toolhead to calculate stepper_z phase offset` is
+  **`tmc.py:468` (TMC driver init)**, not a Z probe event — do not read it as Z work.
+
+### §0.15.3 Not-a-finding (baseline, already there before the re-pin)
+
+* `TMC 'stepper_x' reports GSTAT: 00000005 … reset=1(Reset) uv_cp=1(Undervoltage!)` (and the same for `stepper_y`,
+  `stepper_z` with `00000001 reset=1`) appear at init and clear to `00000000` in the same second. They appear in
+  **8 of the earlier sessions too, including the healthy 19:25 one** (00:47, 12:56, 13:10, 13:19, 18:06, 18:16,
+  19:25). Chronic driver-startup artefact, not a re-pin consequence, not new.
+* `canstat_mcu: bus_state=passive rx_error=0 tx_error=1 359 746 tx_retries=0` — also present in earlier healthy
+  sessions (16 885 early in the 19:25 session), i.e. chronic and unrelated to the re-pin. Recorded, not attributed,
+  not investigated here.
+
+### §0.15.4 What the wiring state is, per this evidence
+
+* **USB data + GND are present and healthy:** both toolhead MCUs completed the full Klipper handshake through the
+  same hub in the same session, with zero kernel link events and zero MCU timeouts.
+* **No cable VBUS is needed for the observed behaviour:** the boards enumerate, run their USB stacks and take
+  motion commands, so they are powered from their own rail with the USB ground referenced through the re-pinned
+  GND. Software cannot *prove* the absence of cable VBUS — only that the link and the boards work without it being
+  required.
+* **The PA0/cs-pin question is untouched:** the live config is still `0698cdc0…` (stage 1) — scanner accel block
+  parked, H36 accel active on `extruder_mcu:PA4`. This pass says nothing about PA0.
+
+### §0.15.5 Re-run recipe (unchanged mechanics, new constants)
+
+`.tmp/p601.sh` + `.tmp/p602.sh` still work, but two script caveats surfaced this boot: `p602`'s sysfs probes are
+hard-coded to `5-1.2`/`5-1.4` and the hub now enumerates on **`1-1`**, so those two lines came back empty (the
+rest of the pass is bus-agnostic); and `p604`/`p606`/`p607` were added this session for homing evidence. Expected
+healthy constants: `SIG_SHA256=d354693f5cfccc19…`, all three `Loaded`/`Configured` = 1, `Timeout`/`Unable`/`NoComm`
+= 0, `Error configuring printer=0`, Moonraker `ready`, `NRestarts=0`, both by-id serials present. **Any deviation is
+the finding.**
