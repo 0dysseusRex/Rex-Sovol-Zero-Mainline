@@ -1418,6 +1418,12 @@ Lead ruling: revise the pack first, re-dispatch as a new task after recovery —
   and `6bc09714…` are demoted to references for the accel block's **content**, never whole-file restore targets.
 * Pre-flight now also requires the **whole toolhead chain** — scanner `4F002800…` **and** the H36 `extruder_mcu`
   node — plus stage-1 Ready re-proven, plus a fresh GO on a new task.
+* The pack ships a **fail-closed builder** instead of a hand-edit step: `.tmp/p400_apply.py <base> <out>` replaces
+  only the `[adxl345]` block, asserts exactly one hunk, and refuses (exit 2, nothing written) on no/duplicate
+  `[adxl345]`, no/duplicate `cs_pin: scanner:PA?`, wrong namespace, real content inside the block, CRLF, or an
+  already-applied file. Tested against a synthetic parked base (1 hunk, 456 → 898 B) and a 5-case refusal matrix
+  (`.tmp/p401_tests.py`); one case initially slipped through (`junk_between`) and the check was tightened to scan
+  every line in the replaced range.
 * Docs-only cross-thread note added: tonight's hub wedge (`usb 5-1`, `error -62`, boot-time) is the **second**
   toolhead-link-drop data point after the `13:22:57` push detach, so the parked X-crash AH1 / USB-path thread
   may share a root. Hypothesis recorded, no investigation opened, PA0 plan unchanged.

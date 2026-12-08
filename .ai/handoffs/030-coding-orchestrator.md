@@ -821,7 +821,14 @@ forward path too, not only the fail path**:
   §2/§4 so the reasoning survives any re-dispatch.
 
 Pack revised in scratch only (`.tmp/queued-pa0.md`, untracked — never `git add .tmp/`), zero box writes, so it is
-byte-ready the moment the chain is back. Re-dispatch gate, all three in order: (1) operator power-cycles /
+byte-ready the moment the chain is back. The pack now carries a **fail-closed builder** rather than a hand-edit
+instruction: `.tmp/p400_apply.py <base> <out>` replaces only the `[adxl345]` block, asserts the result is exactly
+one hunk, and **refuses** (exit 2, nothing written) on: no or duplicate `[adxl345]`, no or duplicate
+`cs_pin: scanner:PA?`, wrong pin namespace, real content inside the block, CRLF line endings, or a file that
+already carries the target block. Tested 2026-12-07 against a synthetic parked base (one hunk, 456 → 898 B) plus
+the refusal matrix in `.tmp/p401_tests.py` (5/5 as specified: `two_cs`, `junk_between`, `wrong_ns`,
+`no_section` all refuse; a hand-built junk-inside case was caught after the first pass missed it — the check now
+scans every line inside the replaced range). Re-dispatch gate, all three in order: (1) operator power-cycles /
 re-seats the hub **and both** toolhead nodes return — `usb-Klipper_stm32g431xx_4F002800…` **and** the H36
 `extruder_mcu` node, the whole chain, not just the scanner; (2) stage-1 Ready re-proven on that healthy chain;
 (3) the lead's fresh GO on a new task. Nothing on the box is touched until then.
