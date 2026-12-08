@@ -1362,3 +1362,79 @@ permanent-detach signature — but it is another data point on the same port.
   `cp ~/printer_data/config/printer.cfg.pre-pa0-20261207-2135 ~/printer_data/config/printer.cfg && sudo systemctl restart klipper`
 * Discipline held: one stop/start, no flash, nothing pushed, no PA3 retry, snapshot kept on the box, `Live Printer/`
   refreshed **only because this was a PASS**.
+
+---
+
+## §0.17 Cartographer macro audit — **all of them are already there**; what is missing is *state*, not macros (task `01a253f3`)
+
+Asked by the human: "make sure all the cartographer macros that should be in a standard cartographer setup are
+there." Read-only audit; **no config change was made, so there is nothing to revert.** Five probes:
+`/printer/gcode/help` (what the printer actually accepts), the active driver source (`klippy/extras/scanner.py`),
+the installed checkout (`~/cartographer-klipper`, tag v1.2.5 — it ships **no macro file**), a static scan of every
+`gcode:` line in all 20 config files, and the runtime `scanner` object.
+
+### §0.17.1 The key structural fact
+
+For this plugin generation the Cartographer "macro set" is **not a set of `[gcode_macro]` sections at all** — the
+driver registers the commands in Python at load time. `~/cartographer-klipper` contains no `[gcode_macro …]` except
+inside its CI fixture `cartographer_ci_test.cfg`. So the correct audit is *live command surface vs what the driver
+registers*, and any `[gcode_macro]` we "added to be standard" would be our invention, not the vendor's.
+
+### §0.17.2 Result: 16/16 registered commands are live
+
+| command (live help text) | source | live |
+|---|---|---|
+| `CARTOGRAPHER_CALIBRATE` — "Calibrate scanner response curve" | `scanner.py` | yes |
+| `CARTOGRAPHER_TOUCH` — "Home in TOUCH mode" | `scanner.py` | yes |
+| `CARTOGRAPHER_THRESHOLD_SCAN` — "Scan THRESHOLD in TOUCH mode" | `scanner.py` | yes |
+| `CARTOGRAPHER_ESTIMATE_BACKLASH` — "Estimate Z axis backlash" | `scanner.py` | yes |
+| `CARTOGRAPHER_QUERY` / `CARTOGRAPHER_STREAM` | `scanner.py` | yes / yes |
+| `CARTOGRAPHER_MODEL_SELECT` / `_SAVE` / `_REMOVE` / `_LIST` | `scanner.py` | yes ×4 |
+| `PROBE` / `PROBE_ACCURACY` — "Probe Z-height at/accuracy…" | `scanner.py` (shadowing) | yes / yes |
+| `PROBE_SWITCH` — "swith between scan and touch" (vendor typo = proof it is theirs) | `scanner.py` | yes |
+| `Z_OFFSET_APPLY_PROBE` — "Adjust the probe's z_offset" | `scanner.py` | yes |
+| `BED_MESH_CALIBRATE` — "Perform Mesh Bed Leveling" | `scanner.py` override | yes, and **no `BED_MESH_CALIBRATE1` left behind**, i.e. the takeover was clean |
+
+Names are `{sensor.upper()}_*`, and `[scanner] sensor: cartographer` is what makes them `CARTOGRAPHER_*` — so the
+prefix itself proves the section is bound to the right sensor.
+
+### §0.17.3 What looks like it is missing, and why it is not
+
+* **`PROBE_CALIBRATE` does not exist** — only `PROBE_CALIBRATE1`. The `…1` family
+  (`PROBE_CALIBRATE1`, `PROBE_ACCURACY1`, `PROBE_PRESSURE1`, `Z_OFFSET_APPLY_PROBE1`) is **Sovol's load-cell module**
+  (`extras/probe_pressure.py`, which registers those names **literally, with the `1` hard-coded**, because Klipper
+  raises `gcode command X already registered` on any duplicate — `gcode.py:142-144`, verified). Cartographer's
+  z-calibration entry point is `CARTOGRAPHER_CALIBRATE` + `Z_OFFSET_APPLY_PROBE`, not `PROBE_CALIBRATE`; adding a
+  `[probe]` section to get the stock command would hit exactly that `already registered` error against the scanner's
+  `PROBE`. So this is the vendor design, not a gap.
+* **The printer's own macros call `Z_OFFSET_APPLY_PROBE1`** (`GP3D_Macro.cfg:93`, `display_macros.cfg:293,335`) —
+  that is the **load-cell** variant, and it is correct for this machine: `END_PRINT_G` / the display save flows persist
+  the offset the operator tuned with the load-cell nozzle touch (`_SAVE_Z_LATER` ← `BED_LOADCELL_Z_OFFSET`). Left as
+  is, deliberately: switching them to the cartographer variant would change which probe's offset gets written.
+* **Static reference audit**: across all **36** `.cfg` files in the config dir (including the dated `printer-2026*`
+  backups), 95 distinct command tokens appear in `gcode:` blocks; every one that is an *extended* command resolves
+  against the live table. The only unresolved tokens are standard G/M codes (`G0/G1/G28/G90/G91/G92/G4/G10/G11`,
+  `M104/M109/M117/M140/M190/M220/M221/M400/M82/M83/M84`), which `/printer/gcode/help` does not list by design.
+  **No typo, no reference to a command that does not exist.**
+
+### §0.17.4 The real gaps are state, not macros
+
+* **`scanner.model = None`** — no calibration model is loaded, and `scanner.last_sample = None`. The driver's own
+  error path for that is *"No model currently selected - make sure you have run CARTOGRAPHER_CALIBRATE first"*. This
+  is the owed step, unchanged from §0.16.5.
+* **`mode` is not set anywhere** (`grep '^mode:'` → none), so the driver default applies: `scan` (settable by
+  `PROBE_SWITCH TOUCH|SCAN`, which writes `[scanner] mode` and asks for `SAVE_CONFIG`). That is a **behaviour
+  decision for the operator**, not an audit defect: touch needs no model and is the physical trigger path
+  (`CARTOGRAPHER_TOUCH` = "Home in TOUCH mode"), scan is the fast continuous path the mesh uses. Recorded, not
+  changed — changing it would be a requirement of its own.
+* **The saved mesh is eddy-era**: `bed_mesh.profiles.default` is a full 15×15 grid collected before the Cartographer
+  (mesh frame `min 12/12 → max 131.98/139.96`). It still loads, but it must be re-probed with the new probe — which
+  is already the "fresh bed mesh" item on the owed chain.
+
+### §0.17.5 Verdict
+
+**No macro is missing, so no config change was made.** Evidence is reproducible: `curl -s
+127.0.0.1:7125/printer/gcode/help`, `grep register_command ~/klipper/klippy/extras/scanner.py`,
+`sed -n '/^\[scanner\]/,/^\[/p' ~/printer_data/config/cartographer.cfg`, and the static token audit
+(`.tmp/p710`–`p719`). The "standard cartographer setup" is complete at the command level; what is left is the
+operator's calibration chain: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh → `SHAPER_CALIBRATE`.

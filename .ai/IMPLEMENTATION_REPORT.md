@@ -1625,3 +1625,48 @@ README closing block). Owed by the operator: `CARTOGRAPHER_CALIBRATE` → `G28 Z
 * Discipline: one stop/start, one config write, snapshot kept on the box, no flash, no PA3 retry, nothing pushed,
   `Live Printer/` never `git add`ed.
 * Commits: local docs only, no push.
+
+## Cartographer macro audit — all present; the gap is state, not macros (task `01a253f3`, 030 §0.17)
+
+Asked to "make sure all the cartographer macros that should be in a standard cartographer setup are there". Read-only
+audit; **no config change was made, so there is nothing to revert.**
+
+**Structural finding first:** for this plugin generation the Cartographer "macro set" is not `[gcode_macro]` sections
+at all — the driver registers the commands in Python at load time, and `~/cartographer-klipper` (tag v1.2.5) ships no
+macro file (only its CI fixture `cartographer_ci_test.cfg` contains `[gcode_macro …]`). So the correct audit is *live
+command surface vs what the driver registers*, and any macro we "added to be standard" would be our invention.
+
+**Result: 16/16 registered commands are live** — `CARTOGRAPHER_CALIBRATE`, `_TOUCH`, `_THRESHOLD_SCAN`,
+`_ESTIMATE_BACKLASH`, `_QUERY`, `_STREAM`, `_MODEL_SELECT/_SAVE/_REMOVE/_LIST`, plus the shadowed `PROBE`,
+`PROBE_ACCURACY`, `PROBE_SWITCH` ("swith between scan and touch" — the vendor's own typo, which is how we know it is
+theirs), `Z_OFFSET_APPLY_PROBE`, and the `BED_MESH_CALIBRATE` override ("Perform Mesh Bed Leveling", with **no**
+`BED_MESH_CALIBRATE1` left behind, i.e. the takeover was clean). Names are `{sensor.upper()}_*` and `[scanner]
+sensor: cartographer` is what makes them `CARTOGRAPHER_*`, so the prefix itself proves the right sensor is bound.
+
+**Why `PROBE_CALIBRATE` is not there, and why that is correct:** the `…1` family (`PROBE_CALIBRATE1`,
+`PROBE_ACCURACY1`, `PROBE_PRESSURE1`, `Z_OFFSET_APPLY_PROBE1`) belongs to **Sovol's load-cell module**
+(`extras/probe_pressure.py`), which registers those names **with the `1` hard-coded** because Klipper raises
+`gcode command X already registered` on a duplicate (`gcode.py:142-144`). Cartographer's z-cal is
+`CARTOGRAPHER_CALIBRATE` + `Z_OFFSET_APPLY_PROBE`; adding `[probe]` would hit that error against the scanner's `PROBE`.
+The printer's own macros call the **load-cell** variant deliberately (`GP3D_Macro.cfg:93`, `display_macros.cfg:293,335`
+— the `END_PRINT_G` / display save flows persist the offset tuned with the load-cell nozzle touch), so they were left
+alone.
+
+**Static reference audit:** across all 36 `.cfg` files in the config dir (including the dated `printer-2026*` backups),
+95 distinct command tokens appear in `gcode:` blocks and every *extended* command resolves against the live table; the
+only unresolved tokens are standard G/M codes, which `/printer/gcode/help` never lists. No typo, no dangling
+reference.
+
+**The real gaps are state:** `scanner.model = None` and `scanner.last_sample = None` — `CARTOGRAPHER_CALIBRATE` has
+never run (the driver's own error text is "No model currently selected - make sure you have run CARTOGRAPHER_CALIBRATE
+first"); `mode` is set nowhere, so the driver default `scan` applies (`scanner.py:202-203`,
+`config.get("mode", config.get("calibration_method", "scan"))`), switchable and persistable with
+`PROBE_SWITCH TOUCH|SCAN` + `SAVE_CONFIG`; and `bed_mesh.profiles.default` is a full 15×15 grid collected before the
+Cartographer, which must be re-probed (already the "fresh mesh" item on the owed chain).
+
+* Tests/evidence (read-only): `curl -s 127.0.0.1:7125/printer/gcode/help`, `/printer/objects/list`,
+  `/printer/objects/query?scanner&bed_mesh`; `grep register_command` in `extras/scanner.py`, `extras/probe_pressure.py`,
+  `gcode.py`; repo/plugin inventory; static token audit (`.tmp/p710`–`p722`).
+* Discipline: no stop/start, no config write, no motion, no `PROBE_SWITCH`, no flash, nothing pushed,
+  `Live Printer/` untouched (no change to snapshot).
+* Commits: local docs only, no push.
