@@ -46,6 +46,16 @@ Moonraker `ready` in 21 s, zero error signatures, and `ACCELEROMETER_QUERY` twic
 (scanner accel active on `PA0`, H36 accel parked verbatim); the fail-revert object
 `printer.cfg.pre-pa0-20261207-2135` (stage-1 sha) is on the box, and `Live Printer/` has been refreshed because this
 was a PASS. Still owed, operator's chain: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh mesh → `SHAPER_CALIBRATE`.
+**UPDATE (§0.17–§0.18, human-directed, read-only): the macro audit found 16/16 cartographer commands live** — the
+"standard macro set" for this plugin generation is Python-registered, not `[gcode_macro]`, so there was nothing to
+add; the real gaps are state (`model = None`, `mode` unset ⇒ scan, eddy-era saved mesh). **Then the bed-mesh
+inspection found a real defect:** the `[bed_mesh]` block was copied verbatim from the eddy, and with the V4's
+`y_offset: 19.22` its `mesh_min_y: 12` lands the very first scan point at nozzle `y = −7.22` against
+`position_min: −2` — `Move out of range`, `PRINT_START` dead at `Macro.cfg:251`. The macro call itself is fine
+(bare `BED_MESH_CALIBRATE` reaches the scanner; no `METHOD=rapid_scan` survives). Two keys are inert for the scan
+(`horizontal_move_z`, `scan_overshoot`) and `zero_reference_position 77.50,76.25` is exactly the vendor
+`position_max/2` and must not be touched. **Fix held** for a guarded window pending one fact — the physical
+direction of the V4 relative to the nozzle — because the two answers shift the mesh in opposite directions (§0.18.5).
 
 ---
 
@@ -1438,3 +1448,142 @@ prefix itself proves the section is bound to the right sensor.
 `sed -n '/^\[scanner\]/,/^\[/p' ~/printer_data/config/cartographer.cfg`, and the static token audit
 (`.tmp/p710`–`p719`). The "standard cartographer setup" is complete at the command level; what is left is the
 operator's calibration chain: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh → `SHAPER_CALIBRATE`.
+
+---
+
+## §0.18 Bed mesh: the eddy-era `[bed_mesh]` cannot work with the V4's `y_offset: 19.22` — the first mesh move is out of range
+
+*Follow-up to `01a253f3` (no new task id issued). Asked: "Inspect the bed mesh macro. it was copied verbatim from the old
+eddy setup. Make sure it will work as intended for the cartographer." Read-only inspection, 12 probes
+(`.tmp/p730`–`p741`), all exit 0. **No config write, no motion, no stop/start.***
+
+**Verdict: it will not work as intended, and the reason is arithmetic, not taste.** The block is the eddy's, and the one
+thing the cartographer changed that the eddy never exercised is the **Y probe offset**. With `y_offset: 19.22`,
+`mesh_min: 12,12` puts the scanner's very first path point at nozzle `y = −7.22` against `position_min: −2` →
+`Move out of range`, and `PRINT_START` dies on `Macro.cfg:251`. The macro *call* is correct — it does reach the
+scanner; the *bounds* are not. Everything else in the block is either honored-and-fine or inert. The fix is two
+numbers; it is **held for a guarded window** because the offset's direction must be confirmed first (§0.18.5).
+
+### §0.18.1 The consumption map — which keys the scan actually reads
+
+`ScannerMeshHelper.__init__(scanner, config, mesh_config)` (`scanner.py:3155`) is handed **both** `[scanner]` and
+`[bed_mesh]`, so the mesh block is a real tuning surface, not decoration:
+
+| `[bed_mesh]` key | live value | read by | effect |
+|---|---|---|---|
+| `mesh_min` 12,12 / `mesh_max` 132,140 | ✔ | `def_min_x/y`, `def_max_x/y` → `_generate_path` (`~3302`) | the path's two ranges |
+| `probe_count` 15,15 | ✔ | `def_res_x/y` | path density (225 samples) |
+| `speed` 150 | ✔ | `self.speed` (`3165`), then `speed = gcmd.get_float("SPEED", self.speed)` | **the only mesh speed** (vendor template: 200) |
+| `zero_reference_position` 77.50,76.25 | ✔ | `self.zero_ref_pos` (`3179`) | mesh Z anchor |
+| `adaptive_margin` 3 | ✔ | `self.adaptive_margin` | only with `ADAPTIVE=1`; `:251` passes nothing ⇒ inactive |
+| `algorithm` / `bicubic_tension` / `split_delta_z` / `mesh_pps` / `fade_*` | ✔ | the **real** `bed_mesh` object (`self.bm = load_object(mesh_config, "bed_mesh")` → `set_mesh` → `save_profile`) | interpolation + fade, unchanged from the eddy era |
+| `horizontal_move_z` 2.0 | ✘ | **no consumer in `scanner.py`** (`grep` = 0 hits) | inert for the scan; still *required* by stock `[bed_mesh]` — keep it |
+| `scan_overshoot` 2 | ✘ | stock `rapid_scan` only (retired with the eddy) | dead; the scanner uses `[scanner] mesh_overscan` (unset ⇒ auto) |
+| `relative_reference_index` | – | `self.rri` | unset |
+| `faulty_region_*` | none | supported | — |
+
+`[scanner]`-side knobs the mesh reads, all at their defaults: `mesh_main_direction` = `x`, `mesh_overscan` = `−1`
+(auto), `mesh_cluster_size` = `1`, `mesh_runs` = `1` (the vendor template writes `2`), `zero_reference_cluster_size`
+= `1`.
+
+Note for the record: the block's own comment justifies leaving `scan_overshoot`/`adaptive_margin` alone as "Klipper
+ignores unknown options". Both are **known** options; `scan_overshoot` is simply a `rapid_scan`-path knob, so on this
+printer it is inert rather than unknown. Same practical outcome, wrong reason — worth not repeating when the block is
+next edited.
+
+### §0.18.2 The hard defect: `mesh_min_y: 12` sits 5.22 mm outside the machine envelope
+
+Sign convention, taken from the driver rather than assumed: **probe coordinate = nozzle coordinate + offset**.
+`_collect_zero_ref` moves the toolhead to `[x − xo, y − yo]`, and the sample callback converts back with
+`x += xo; y += yo` — the same sense as Klipper's `[probe]` (`ProbePointsHelper` does `x − offsets[0]`).
+
+With `x_offset: 0.0`, `y_offset: 19.22` and the live envelopes (`[stepper_x] −10…155`, `[stepper_y] −2…152.5`):
+
+* probe-frame reach = Y `[−2 + 19.22, 152.5 + 19.22]` = `[17.22, 171.72]`; the bed's front edge (nozzle `0`) is
+  probe `19.22`, which is the binding lower bound;
+* `_generate_path` with `dir = x` sets `range_perpendicular = [mesh_min_y − yo, mesh_max_y − yo]` =
+  **`[−7.22, 120.78]`** and hands those straight to `toolhead.manual_move([x, y, None], speed)` (`~3514`);
+* `−7.22 < position_min −2` ⇒ `MoveError.move_error()` → `Move out of range: 12.000 -7.220 …`
+  (`toolhead.py:62-65`), and it fails on the **first** perpendicular, before any sample is taken.
+
+This is sign-independent: had the operator meant the opposite sense (probe = nozzle − 19.22), reach would be
+`[−21.22, 133.28]` and `mesh_max_y: 140` would break the *last* row at nozzle `159.22 > 152.5`. **A 128 mm Y mesh
+cannot be placed at 12…140 either way.** The eddy at `y_offset: −0.75` had `y − (−0.75) = y + 0.75`, so its bottom
+row sat at nozzle `12.75` and nothing ever complained — that is exactly why the verbatim copy looked harmless.
+
+The config still *loads*: stock `bed_mesh`'s config-time checks are parse/ordering only (`bed_mesh.py:42-52`), and the
+contradiction only appears when the path is generated. So a clean `config check` is **not** evidence here.
+
+### §0.18.3 Why the driver's own overscan guard does not catch it
+
+The auto-overscan (`_handle_mcu_identify`) inspects **only the aligned axis**:
+
+```
+dir = "x" → range = [mesh_min_x − xo, mesh_max_x − xo] = [12, 132], machine = [−10, 155], count = def_res_y
+          → space    = 120 / 14 = 8.571
+          → overscan = min(max(0, 12−(−10)) = 22, max(0, 155−132) = 23, 8.571+2 = 10.571) = 10.571 mm
+```
+
+So the lead-in is a healthy 10.571 mm and `corner_radius = min(step/2 = (128/14)/2 = 4.571, 10.571) = 4.571`; the
+corner arcs stay at X `1.429…142.571`, inside the envelope (the count/space mismatch — `def_res_y` over the X range —
+is a driver quirk that is moot at 15,15). **Nothing checks the perpendicular range**, which is where the `−7.22`
+lives. Consequence: the guard cannot be relied on to reject a bad mesh; the perpendicular extremes have to be
+computed by hand, as above.
+
+### §0.18.4 What is right and stays right
+
+* **`zero_reference_position: 77.50, 76.25`** is *exactly* the vendor formula — `setup.py:298` computes
+  `x_mid, y_mid = position_max/2` = `155/2, 152.5/2`, and `setup.py:479` writes it as `zero_reference_position`.
+  Reachable in the probe frame (nozzle `77.5, 57.03`). **Do not touch it.**
+* **The call chain reaches the scanner.** `Macro.cfg:250-251` is `BED_MESH_CLEAR` then a bare `BED_MESH_CALIBRATE`;
+  `scanner.py:3246` does `method = gcmd.get("METHOD", "scanner").lower()` and only a non-`scanner` value falls
+  through to `prev_gcmd`. No `METHOD=rapid_scan` survives anywhere in the live config (the eddy wrapper is retired,
+  `cartographer.cfg:58-63`) ⇒ no bypass. `CLEAN_NOZZLE:80` also clears the mesh; harmless pre-print.
+* **`probe_count: 15,15`** is legal for bicubic (stock guard needs ≥4) and the driver's own `min_res` floor is a
+  no-op at 15.
+* **`fade_target: 0`** keeps us out of `bed_mesh`'s "fade target out of range" branch (`bed_mesh.py:140-146` — it
+  only runs when `base_fade_target is None`).
+* `algorithm: bicubic`, `bicubic_tension: 0.5`, `split_delta_z: 0.0125`, `mesh_pps: 3,3`, `fade_start: 1`,
+  `fade_end: 10` — all consumed by the real `bed_mesh` object after the scan, exactly as before.
+* Cold mesh (`M104 S0`/`M140 S0` around it) is the operator's deliberate design, not an artefact of the copy.
+
+Adjacent, not part of this answer: the `SAVE_CONFIG` block still carries the eddy-era `[axis_twist_compensation]
+z_compensations` and the 15×15 `[bed_mesh default]` (`min_x 12.0 … max_y 139.96`). That profile is restored at klippy
+start (`bed_mesh.py:1720`), so a stale eddy grid is live between boots until something clears it; `PRINT_START` clears
+and re-scans, so prints are covered once the bounds are fixed.
+
+### §0.18.5 The fix (held) — the window any new bounds must satisfy, and the one fact needed
+
+**Constraint window** (probe frame, `dir = x`): `mesh_min_y ≥ 19.22 + margin`, `mesh_max_y ≤ 171.72 − margin` (the
+bed's front edge is the binding bound at `19.22`; the machine alone would allow `17.22`), `mesh_min_x ≥ −10`,
+`mesh_max_x ≤ 155`. **Y is the only axis that has to move**; X `12…132` is inside the envelope and already enjoys the
+10.571 mm lead-in.
+
+* **Minimal edit if `19.22` means what the code says (probe 19.22 mm at +Y of the nozzle):** keep the span, shift Y —
+  `mesh_min: 12, 24` / `mesh_max: 132, 152` (4.78 mm front / 19.72 mm rear clearance). The front ~19 mm of the bed
+  then has no mesh row; `ZMesh` clamps to the first row — acceptable and unavoidable with this mount.
+* **If the operator measured nozzle-from-probe instead,** the whole toolhead frame flips and the bounds must go
+  **down** (`mesh_min_y ≈ −1`, `mesh_max_y ≈ 131`), which leaves the *back* ~21 mm unmeshable instead.
+* **Vendor-shaped alternative:** `setup.py:298,307` insets by 50 mm — `mesh_min: 50,50`, `mesh_max: 105,102.5` for this
+  machine. Offset-proof by construction, at the cost of mesh area.
+
+Unchanged in every option: `zero_reference_position`, `algorithm`/`fade_*`, `horizontal_move_z` (stock `bed_mesh`
+wants it), `scan_overshoot`. The change itself is a guarded window: timestamped snapshot, one stop, install, one
+start, then a live `BED_MESH_CALIBRATE` as the acceptance evidence (not a cold `config check`).
+
+**One fact needed before writing it:** the physical direction of the V4 relative to the nozzle — is the probe
+**19.22 mm behind** the nozzle (+Y, the code's sense), or does the measurement record the nozzle in front of the
+probe? The two answers shift the mesh in opposite directions, so it is not something to guess.
+
+### §0.18.6 What this settles
+
+* The bed-mesh block was **not** re-derived for the V4: the macro *call* was migrated, the *geometry* was not. That is
+  the whole of the "copied verbatim from the eddy" problem, and it is one line wide.
+* `[bed_mesh] horizontal_move_z` and `scan_overshoot` are **decorative** for the scan path — do not "align them to the
+  vendor template" expecting an effect.
+* New standing note for our sha discipline: the first successful scan calls `save_profile("default")`
+  (`scanner.py:3792-3800`), i.e. **`SAVE_CONFIG` rewrites `printer.cfg` on its own.** After a mesh, the on-box sha
+  changes with nobody editing it — take snapshots *after* a mesh run, and never read a changed sha as unexplained
+  drift.
+* Owed and unchanged: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh → `SHAPER_CALIBRATE`, now with the bounds
+  fixed first.

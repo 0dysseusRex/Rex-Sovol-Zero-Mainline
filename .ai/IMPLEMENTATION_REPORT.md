@@ -1670,3 +1670,32 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
 * Discipline: no stop/start, no config write, no motion, no `PROBE_SWITCH`, no flash, nothing pushed,
   `Live Printer/` untouched (no change to snapshot).
 * Commits: local docs only, no push.
+
+## Bed-mesh inspection: eddy-era `[bed_mesh]` is geometrically invalid for the V4 (finding, no change applied)
+
+* Task: follow-up to `01a253f3`; asked to inspect the bed-mesh macro that was copied verbatim from the eddy setup.
+* **Finding (hard):** `[bed_mesh]` `mesh_min: 12,12` / `mesh_max: 132,140` were authored for `y_offset: −0.75`. With
+  the V4's `y_offset: 19.22` the scanner frames the mesh as *probe* coordinates (`_collect_zero_ref` moves to
+  `[x − xo, y − yo]`; the sample callback adds them back), so `mesh_min_y` maps to nozzle `y = 12 − 19.22 = −7.22`
+  against `position_min: −2`. `_generate_path` emits that as the first `manual_move` ⇒
+  `Move out of range: 12.000 -7.220 …` and `PRINT_START` aborts at `Macro.cfg:251`. Sign-independent: the opposite
+  offset sense breaks the last row instead (`159.22 > 152.5`). The block still *loads* — stock `bed_mesh` only
+  validates parse/ordering at config time — so a clean config check is not evidence.
+* **Secondary:** the driver's auto-overscan inspects only the aligned axis (`dir = x`), so it cannot catch the bad
+  perpendicular range; it computes a healthy 10.571 mm lead-in and `corner_radius` 4.571 mm from the X span.
+* **Inert keys identified:** `horizontal_move_z: 2.0` has no consumer in `scanner.py` (kept because stock bed_mesh
+  requires it); `scan_overshoot: 2` belongs to the retired `rapid_scan` path. `adaptive_margin: 3` is live but only
+  with `ADAPTIVE=1`, which `PRINT_START` does not pass.
+* **Correct and unchanged:** `zero_reference_position: 77.50, 76.25` equals the vendor formula `position_max/2`
+  (`setup.py:298`) and is reachable; the bare `BED_MESH_CALIBRATE` reaches the scanner (`scanner.py:3246`, default
+  `method = "scanner"`); the bicubic/fade set is consumed by the real `bed_mesh` object after the scan;
+  `speed: 150` is the scan speed and is below the vendor template's 200.
+* **Fix held** for a guarded window: Y-only bounds shift; constraint window `mesh_min_y ≥ 19.22 + margin`,
+  `mesh_max_y ≤ 171.72 − margin`, X unchanged. One fact needed — the V4's physical direction relative to the nozzle.
+* Files: `.ai/handoffs/030-coding-orchestrator.md` §0.18 (+ header UPDATE), this block. No `software/`, `firmware/`
+  or `docs/` change; no on-box config change.
+* Tests/evidence (read-only): `.tmp/p730`–`p741` (12 SSH probes, all exit 0) — live `[bed_mesh]`/`[scanner]` text,
+  axis envelopes, `scanner.py` ~3155/3246/3302/3514/3792, `bed_mesh.py` 42-52/140-146/1720, `toolhead.py:62-65`,
+  vendor `setup.py` 298/307/430-505, stored `[bed_mesh default]` geometry, macro call sites.
+* Discipline: no stop/start, no config write, no motion, no flash, nothing pushed, `Live Printer/` untouched.
+* Commits: local docs only, no push.
