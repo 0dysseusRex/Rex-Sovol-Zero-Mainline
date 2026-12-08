@@ -6,7 +6,9 @@
 `01a253a1` — read-only forensics on the post-5V/GND-removal scanner connect failure (§0.13);
 `01a253b5` — post-power-cycle confirmation: signature unchanged, no churn, klipper left running (§0.14);
 `01a253be` — GND re-pin verified: scanner alive, all three MCUs loaded/configured, X-home clean in logs (§0.15),
-plus the read-only CAN-emitter appendix that rides on it (§0.15.6) and the follow-up it opened (§0.15.7).
+plus the read-only CAN-emitter appendix that rides on it (§0.15.6) and the follow-up it opened (§0.15.7);
+`01a253e7` — **PA0 window executed and PASSED** (§0.16): `cs_pin: scanner:PA0` configures the Cartographer and
+`ACCELEROMETER_QUERY` reads a real chip.
 **Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`), plus the ruling
 **D-20261207c** (commit `7546ba8`) that `CARTOGRAPHER 6.3.0` satisfies the version gate. D-20261206j:
 operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
@@ -35,6 +37,15 @@ peripheral** reported through `canbus_stats mcu`, not host `can0`, which is clea
 **`benign-no-partner`** with a standing baseline rule (§0.15.6). Its follow-up also proved the old
 `G28` → `MCU 'mcu' shutdown` pairs are **historical**: last occurrence 18:16:47, none in any of the seven sessions
 since 19:25:31, so §0.15.2's clean X-home stands (§0.15.7).
+**UPDATE (§0.16): the human then gave the fresh GO directly (Orchestrator rate-limited) and the PA0 window ran —
+it PASSED.** One in-window snapshot, one stop, one start: `Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0)`
+→ **`Configured MCU 'scanner' (1024 moves)`** (the line that never appeared on PA3), all three MCUs configured,
+Moonraker `ready` in 21 s, zero error signatures, and `ACCELEROMETER_QUERY` twice returned ≈1 g on Z
+(`-518.144159, 0.000000, 9806.022374` / `-666.185348, 0.000000, 9882.631924`). **The vendor pin was right; the
+`cartographer-klipper` v1.2.5 `PA3` was the V3 pin and the whole fault.** The live config is now `7feaabab…`/18192 B
+(scanner accel active on `PA0`, H36 accel parked verbatim); the fail-revert object
+`printer.cfg.pre-pa0-20261207-2135` (stage-1 sha) is on the box, and `Live Printer/` has been refreshed because this
+was a PASS. Still owed, operator's chain: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh mesh → `SHAPER_CALIBRATE`.
 
 ---
 
@@ -1231,3 +1242,112 @@ adds to the parked thread: the symptom is now **datable and bounded** — last o
 events on 00:47 / 12:56 / 13:10 / 13:19 / 18:06 / 18:16, and the 13:19:35 session is the same session that carries the
 13:22:57 push event noted in §0.12a (that shutdown is at ≈13:20:28, a different moment). Docs note only — no
 investigation opened here.
+
+---
+
+## §0.16 PA0 WINDOW — **PASSED**: `cs_pin: scanner:PA0` is the correct V4.0/V4.1 pin (task `01a253e7`, 2026-12-07 21:30)
+
+Authorized directly by the human (Orchestrator rate-limited; "next step is the PA0 test"), which satisfies gate 3 of
+D-20261207h. Gates 1 and 2 were re-proven read-only at 21:2x before any write: both by-id nodes present
+(`4F0028001850303655333520` → ttyACM0, `470062000B50475531373820` → ttyACM1), klipper active since 21:05:30,
+`NRestarts=0`, one klippy, Moonraker `ready`, idle, live config **`0698cdc0…`/18138 B** exactly as expected.
+
+### §0.16.1 A **second pack defect**, found at pre-flight and fixed before any write
+
+`.tmp/queued-pa0.md` §3 said the scanner pair could be re-enabled and "the commented H36 alternative below it stays
+untouched". **That is false for the live base.** Stage 1 has the **H36 accel ACTIVE** and the scanner pair parked:
+
+```
+64 [adxl345]
+65-70  (stale V4/LIS2DW comment block)
+71 #cs_pin: scanner:PA3   # BISECT stage 1: parked
+72 #spi_bus: spi1             # BISECT stage 1: parked
+75 cs_pin: extruder_mcu:PA4            # BISECT stage 1: active
+76 spi_software_sclk_pin: extruder_mcu:PA5   # BISECT stage 1
+77 spi_software_mosi_pin: extruder_mcu:PA7   # BISECT stage 1
+78 spi_software_miso_pin: extruder_mcu:PA6   # BISECT stage 1
+79 #axes_map: -y,z,-x
+```
+
+Klipper permits exactly one `cs_pin` per `[adxl345]`, so the PA0 window is necessarily a **mirror-image swap**: the
+scanner pair becomes active (`scanner:PA0` + `spi_bus: spi1`) and the four H36 lines are **parked verbatim**
+(prefix `#`, original text kept, so un-commenting restores stage 1 exactly). Also, `p400_apply.py`'s `CS_RE`
+(`…:PA\d+\s*$`) cannot match the live commented line because it carries the trailing `# BISECT stage 1: parked`
+annotation — **the pack's own builder would have refused**, which is the correct failure mode but means the pack was
+not byte-ready as claimed. Recorded as a real defect of mine, not worked around silently.
+
+Fix, in scratch only, before touching the box:
+
+* **`.tmp/p402_apply.py`** (new; `p400_apply.py` kept untouched as history). Takes the live base, refuses unless it is
+  recognisably the stage-1 shape, **derives the parked H36 lines from the base text**, asserts the produced section
+  carries exactly one active `cs_pin` (`scanner:PA0`) and one active `spi_bus`, asserts the diff is **exactly one
+  hunk** and that everything outside the section is byte-identical. Refuses: CRLF, no `[adxl345]`, two active
+  `cs_pin`, a non-`extruder_mcu` active chip (i.e. the pre-bisect S2 shape), a missing commented `scanner:PA3` hint,
+  any unexpected line inside the section, and "already applied".
+* **`.tmp/p403_tests.py`** — refusal matrix run against the **real downloaded live base** (sha verified against the
+  box): `live_base_stage1` pass, `already_applied`, `no_section`, `two_active_cs`, `junk_inside`, `crlf`,
+  `prebisect_shape`, `wrong_namespace`, `no_scanner_hint` — **9/9 pass**, every refusal exit 2 **and** leaving no
+  output file. Expected output pinned: **`7feaabab…` / 18192 B** (from 18138 B, +54 B).
+
+### §0.16.2 The window (`.tmp/p701.sh`, stamp `20261207-2135`) — one stop, one start, no retries
+
+Pre-verify live sha → copy the **in-window snapshot** `printer.cfg.pre-pa0-20261207-2135` (sha re-checked = the live
+stage-1 sha; this is the fail-revert object, never `a178fc22`/`6bc09714`) → build on the box with `p402` →
+**work-copy sha asserted equal to the locally verified `7feaabab…`** → stop klipper (verified `inactive`,
+`klippy_procs=0`) → install (sha re-checked) → **one** `systemctl start`.
+
+### §0.16.3 Verdict: PASS — the scanner configured, and the chip reads
+
+```
+mcu 'scanner': Starting serial connect
+Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0 / )
+…
+Configured MCU 'scanner' (1024 moves)      <-- never once happened on PA3
+Configured MCU 'mcu' (1024 moves)
+Configured MCU 'extruder_mcu' (1024 moves)
+```
+
+* Moonraker `ready` (`Printer is ready`), service `active`, `NRestarts=0`, **one** klippy process, config sha
+  `7feaabab…`/18192 B on the box.
+* Error-signature counts over the window's log slice: `Timeout on connect` **0**, `Unable to open serial port` **0**,
+  `Unable to connect` **0**, `No communication with MCU` **0**, `Got EOF` **0**, `Error configuring printer` **0**,
+  `MCU '<x>' shutdown` **0**.
+* **Chip proof (motionless, no heaters), `ACCELEROMETER_QUERY` ×2:** `accelerometer values (x, y, z):
+  -518.144159, 0.000000, 9806.022374` and `-666.185348, 0.000000, 9882.631924` — ≈1 g on Z, stable — with
+  `ADXL345 starting/finished 'adxl345' measurements` around them. The SPI path on PA0 reads a real chip.
+* Baseline carried over unchanged: `canstat_mcu: bus_state=passive tx_error=372 154 → 424 911` (§0.15.6's benign
+  signature; the absolute value restarted from 0 at the 21:30:32 re-enumeration — the counter's **source** is what
+  §0.15.6 settled, and that is unchanged).
+
+### §0.16.4 One anomaly, captured and bounded
+
+Two session boundaries 12 s apart (`Start printer at 21:30:21` and `21:30:33`), and at **21:30:32 the kernel logged
+USB detach/re-enumerate on the whole chain** — `usb 5-1.4: USB disconnect, device number 4` (the toolhead hub port
+the H36 lives on), plus `5-1.2` and `8-1` re-attaching with the same serials. Facts:
+
+* There was **exactly one** `systemctl start` from me; the second session was not mine.
+* **No** `MCU '<x>' shutdown`, **no** `Lost communication`, **no** `Got EOF`, **no** `Error configuring printer`
+  anywhere in the slice (`MCU 'mcu' shutdown` count = 0), and the **service never restarted** (`NRestarts=0`, one
+  klippy PID throughout).
+* The interrupted session got as far as `Configured MCU 'mcu'`; the settled session then configured all three MCUs.
+* Both sessions carried the same PA0 config, so the verdict does not depend on which one is counted.
+
+Recorded, no action. Note for the parked toolhead-link-drop thread (§0.15.7's family): this is a **recovered**
+detach on `X-1.4` inside a window where the USB devices were being opened/closed by a service stop/start, not the
+permanent-detach signature — but it is another data point on the same port.
+
+### §0.16.5 What this settles, and what it hands to the operator
+
+* **`PA0` is confirmed for this board.** The vendor table is right: V4.0/V4.1 use `cs_pin: PA0` on `spi1`;
+  `cartographer-klipper` v1.2.5 `scripts/setup.py` hard-codes the **V3** pin `PA3`, and that was the whole
+  "endless boot loop" / permanent USB-detach fault. The 6.3.0 image was never the problem (already exonerated in
+  §0.12).
+* **Input shaping now measures the Cartographer**, not the toolhead: `shaketune.cfg`'s `[resonance_tester]` already
+  says `accel_chip: adxl345`, and that section is now the scanner's chip. First shaper run should be sanity-checked
+  against the H36 numbers (~20 k rpm fan peak etc.).
+* **Still owed, operator's chain:** `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh → `SHAPER_CALIBRATE`.
+  `position_max` note from §0.15 still applies (Z unprobed).
+* **Revert in one line** (restores stage 1 exactly, H36 accel active):
+  `cp ~/printer_data/config/printer.cfg.pre-pa0-20261207-2135 ~/printer_data/config/printer.cfg && sudo systemctl restart klipper`
+* Discipline held: one stop/start, no flash, nothing pushed, no PA3 retry, snapshot kept on the box, `Live Printer/`
+  refreshed **only because this was a PASS**.

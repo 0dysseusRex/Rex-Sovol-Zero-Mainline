@@ -1571,3 +1571,57 @@ occurrence 18:16:47. Docs note only — no investigation opened.
   sysfs readlink, Moonraker `objects/query?canbus_stats%20mcu&mcu&print_stats` (×2, 6 s apart), klippy.log scans
   (`.tmp/p610`/`p613`/`p614`/`p615`/`p616`). No `ip link set`, no config change, no restart, no motion.
 * Commits: local docs only, no push.
+
+## PA0 window PASSED — `cs_pin: scanner:PA0` is the correct V4.0/V4.1 pin (task `01a253e7`, 030 §0.16)
+
+Authorized directly by the human (Orchestrator rate-limited; "next step is the PA0 test"), which satisfies gate 3 of
+D-20261207h. Gates 1 and 2 were re-proven read-only before any write: both by-id nodes present
+(`4F0028001850303655333520` → ttyACM0, `470062000B50475531373820` → ttyACM1), klipper active since 21:05:30,
+`NRestarts=0`, one klippy, Moonraker `ready`, idle, live config `0698cdc0…`/18138 B exactly as expected.
+
+**A second defect of my own pack was found at pre-flight and fixed before any write.** `.tmp/queued-pa0.md` §3 said
+the H36 accel block "stays untouched"; in the live stage-1 file the H36 block is the **active** one and the scanner
+pair is commented with trailing `# BISECT stage 1: parked` annotations. Klipper allows one `cs_pin` per `[adxl345]`,
+so the PA0 test is necessarily a **mirror-image swap**, and the pack's `p400_apply.py` (`CS_RE` anchored at
+end-of-line) would have refused the live base. Fixed in scratch: `p402_apply.py` derives the parked H36 lines from
+the base **verbatim**, refuses unless the base is recognisably stage-1 (CRLF, no section, two active cs_pin, junk
+inside, pre-bisect shape, wrong namespace, missing scanner hint, already-applied), and asserts the output is exactly
+one hunk with everything outside the section byte-identical. `p403_tests.py` ran the matrix against the **real
+downloaded live base**: **9/9 pass**, every refusal exit 2 with no output file; expected output pinned
+`7feaabab…`/18192 B.
+
+**The window** (`.tmp/p701.sh`, stamp `20261207-2135`): re-verify live sha → in-window snapshot
+`printer.cfg.pre-pa0-20261207-2135` (sha re-checked = stage 1; this is the fail-revert object, never
+`a178fc22`/`6bc09714`) → build on the box → work-copy sha asserted equal to the locally verified one → **one** stop
+(verified inactive, 0 klippy) → install (sha re-checked) → **one** start.
+
+**Verdict: PASS.**
+
+* `Loaded MCU 'scanner' 103 commands (CARTOGRAPHER 6.3.0 / )` → **`Configured MCU 'scanner' (1024 moves)`** — the
+  line that never once appeared in any PA3 attempt — plus `Configured MCU 'mcu'` and `Configured MCU 'extruder_mcu'`.
+* Moonraker `ready` 21 s after the start; service active, `NRestarts=0`, one klippy; box config sha `7feaabab…`.
+* Window slice error counts, all **0**: `Timeout on connect`, `Unable to open serial port`, `Unable to connect`,
+  `No communication with MCU`, `Got EOF`, `Error configuring printer`, `MCU '<x>' shutdown`.
+* **Chip proof, motionless and without heaters, `ACCELEROMETER_QUERY` ×2:** `-518.144159, 0.000000, 9806.022374` and
+  `-666.185348, 0.000000, 9882.631924` (≈1 g on Z, stable), with `ADXL345 starting/finished 'adxl345' measurements`.
+* Baseline unchanged: `canstat_mcu: bus_state=passive tx_error=372 154 → 424 911` — §0.15.6's benign signature; the
+  absolute value restarted from 0 at the mid-window re-enumeration, which does not touch the counter's **source**.
+
+**One anomaly, captured:** two klippy session boundaries 12 s apart (`21:30:21`, `21:30:33`) with a whole-chain
+kernel USB detach/re-enumerate at `21:30:32` (`5-1.4` = the toolhead hub port, plus `5-1.2`, `8-1`, same serials).
+Exactly one `systemctl start` was mine; there was no shutdown/shutdown-cascade, no lost-communication, no EOF, and the
+service never restarted. Both sessions carried the PA0 config and the settled one configured all three MCUs, so the
+verdict is unaffected. Recorded as another data point for the parked toolhead-link-drop thread (this one recovered).
+
+**Consequences and hand-off:** input shaping now measures the **Cartographer** (`[resonance_tester]
+accel_chip: adxl345` unchanged). `Live Printer/` was refreshed **because this was a PASS** (config copy, manifest,
+README closing block). Owed by the operator: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh →
+`SHAPER_CALIBRATE`. Revert in one line: `cp ~/printer_data/config/printer.cfg.pre-pa0-20261207-2135
+~/printer_data/config/printer.cfg && sudo systemctl restart klipper`.
+
+* Tests: `py -3 .tmp\p403_tests.py` (9/9, real base) → `.tmp/p700.sh` pre-flight → `py -3 .tmp\pssh2.py put
+  .tmp\p402_apply.py /tmp/p402_apply.py` → `.tmp/p701.sh 20261207-2135` (one stop/one start) → `.tmp/p702.sh`
+  (two `ACCELEROMETER_QUERY` reads + state/error/USB checks).
+* Discipline: one stop/start, one config write, snapshot kept on the box, no flash, no PA3 retry, nothing pushed,
+  `Live Printer/` never `git add`ed.
+* Commits: local docs only, no push.
