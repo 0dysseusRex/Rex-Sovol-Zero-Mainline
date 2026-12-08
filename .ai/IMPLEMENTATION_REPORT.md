@@ -1523,3 +1523,51 @@ no PA0. **Verdict: the re-pin works — everything broken at §0.14 is healthy, 
 * Tests: read-only only — `lsusb`, `dmesg`, `journalctl -k -b`, sysfs, klippy.log parse, Moonraker GET, unit
   properties. No writes, no restarts, no motion.
 * Commits: local docs only, no push.
+
+## CAN appendix: the emitter is the H743 block, verdict `benign-no-partner` (D-20261207q, 030 §0.15.6)
+
+Read-only appendix riding on the closed `01a253be` pass. The operator's reading recorded as D-20261207q — the
+forever-growing CAN `tx_error` / error-passive state is simply the OEM CAN toolhead being unplugged, so there is no
+ACK partner — asked for the emitter to be named once and for all. It now is.
+
+**Named:** the counter is **`canstat_mcu`, i.e. klipper's `canbus_stats mcu` object — the STM32H743's own CAN
+peripheral registers** (`extras/canbus_stats.py` → `get_canbus_status`; `src/stm32/can.c` owns
+`CAN_Errors.tx_error` and derives `bus_state`). It is **not** the CB1's kernel `can0` socketcan link, whose error
+counters are all zero and stayed zero across both samples.
+
+**Measured (two samples, `.tmp/p610.out`, `.tmp/p613.out`):**
+
+* `canstat_mcu` `eventtime` 1122.480 → 1128.748: `tx_error` **8 237 003 → 8 282 240 = +45 237 in 6.27 s (≈7.2 k/s)**,
+  `bus_state=passive`, `rx_error=0`, `tx_retries=0`. klippy's own 1 s Stats lines agree in magnitude with a
+  rock-steady **+7 540 per line**.
+* Host `can0` (`gs_usb`, USB `8-1`, `1d50:606f` "Geschwister Schneider CAN adapter", sysfs `stm32h743xx`
+  serial `33003C001851333232373631`): `state UP`, **`can state ERROR-ACTIVE restart-ms 0`**, bitrate 1 000 000,
+  `re-started 0 bus-errors 0 arbit-lost 0 error-warn 0 error-pass 0 bus-off 0` on both samples, RX/TX errors **0/0**;
+  only payload moved (RX +2 175 B/+334 pkt, TX +705 B/+107 pkt in 5.02 s).
+* Kernel: `journalctl -k -b` has **0** lines mentioning `can0` this boot — only `gs_usb … Configuring for 1
+  interfaces`, the `gs_usb` registration, and the `can`/`can_raw` protocol banners.
+* Config: the only CAN transport reference is `[mcu] canbus_uuid = 570424c137dd`; Moonraker subscribes
+  `canbus_stats mcu`. Nothing else references CAN.
+* The klipper link itself is clean in the same window (`bytes_retransmit=0`, `bytes_invalid` static at 69,
+  `send_seq`/`receive_seq` matched), which is what makes the growth benign rather than a fault.
+
+**Verdict: `benign-no-partner`.** Standing rule now in 030 §0.15.6: `canstat_mcu: bus_state=passive
+tx_error=<ever-growing>` is expected baseline on this machine, never fault evidence, and never something to "fix" —
+no `ip link set`, no config edit, nothing aimed at `1d50:606f`. One honest caveat recorded with no action attached: a
+broken segment or missing termination on the same unpopulated path would present the same MCU-side signature.
+
+**Follow-up the probe opened, now closed (030 §0.15.7):** klippy lines pairing `gcode/script` `G28 X`/`G28 Y` with
+`MCU 'mcu' shutdown:` looked like a contradiction of §0.15.2. They are **historical**. klippy.log holds exactly 7
+`MCU 'mcu' shutdown:` events; the last is line 73 194 in the **18:16:47** session, while the current session starts at
+line 96 538. There are **zero** in the current session and zero in all seven sessions since 19:25:31; a plain
+`shutdown` grep over the last-session window returns only config artefacts (`shutdown_machine` remote method,
+`[menu __main __setup __shutdown]`, `shutdown_value = 0`). Six of the seven historical events land inside a second of
+an operator/UI `G28` (00:47:27 `G28 X` @48.99, 12:56:37 `G28 Y` @104.12, 13:10:26 `G28 Y` @54.38, 13:19:35 `G28 X`
+@53.56, 18:06:01 `G28 X` @32.47, 18:16:47 `G28 Y` @32.50), the seventh right after a `mcu scanner` status query. So
+§0.15.2's clean X-home stands uncorrected, and the parked X-crash AH1 / USB-path thread gains a datable bound: last
+occurrence 18:16:47. Docs note only — no investigation opened.
+
+* Tests: read-only only — `ip -details -statistics link show can0` (×2), `journalctl -k -b`, module list, `lsusb -d`,
+  sysfs readlink, Moonraker `objects/query?canbus_stats%20mcu&mcu&print_stats` (×2, 6 s apart), klippy.log scans
+  (`.tmp/p610`/`p613`/`p614`/`p615`/`p616`). No `ip link set`, no config change, no restart, no motion.
+* Commits: local docs only, no push.

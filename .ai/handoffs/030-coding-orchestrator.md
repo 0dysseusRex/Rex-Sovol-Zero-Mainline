@@ -5,7 +5,8 @@
 `01a25377` — PA0 guarded-boot test (§0.12, aborted at pre-flight);
 `01a253a1` — read-only forensics on the post-5V/GND-removal scanner connect failure (§0.13);
 `01a253b5` — post-power-cycle confirmation: signature unchanged, no churn, klipper left running (§0.14);
-`01a253be` — GND re-pin verified: scanner alive, all three MCUs loaded/configured, X-home clean in logs (§0.15).
+`01a253be` — GND re-pin verified: scanner alive, all three MCUs loaded/configured, X-home clean in logs (§0.15),
+plus the read-only CAN-emitter appendix that rides on it (§0.15.6) and the follow-up it opened (§0.15.7).
 **Authorisation:** **D-20261206j + D-20261207a + D-20261207b** (commits `c1fa94e`, `ba8ca27`), plus the ruling
 **D-20261207c** (commit `7546ba8`) that `CARTOGRAPHER 6.3.0` satisfies the version gate. D-20261206j:
 operator flashes via the official on-printer updater. D-20261207a: route (ii), the documented manual USB
@@ -29,7 +30,11 @@ enumerates cleanly with zero kernel errors, and klipper is **not** churn-looping
 so the service was left running. **Then the operator re-pinned the USB GND (5V still out) and the chain came back
 completely (§0.15): scanner `103 commands CARTOGRAPHER 6.3.0`, H36 `143 commands`, main MCU 140, Moonraker ready,
 zero link events, X-home visible as an error-free command burst — so PA0 is finally testable again, subject to a
-fresh GO.**
+fresh GO.** The read-only CAN appendix has now named the `tx_error` emitter once and for all — the **H743's own CAN
+peripheral** reported through `canbus_stats mcu`, not host `can0`, which is clean and `ERROR-ACTIVE` — and recorded
+**`benign-no-partner`** with a standing baseline rule (§0.15.6). Its follow-up also proved the old
+`G28` → `MCU 'mcu' shutdown` pairs are **historical**: last occurrence 18:16:47, none in any of the seven sessions
+since 19:25:31, so §0.15.2's clean X-home stands (§0.15.7).
 
 ---
 
@@ -1122,8 +1127,8 @@ So the X-home is established indirectly, and the report should not pretend other
   **8 of the earlier sessions too, including the healthy 19:25 one** (00:47, 12:56, 13:10, 13:19, 18:06, 18:16,
   19:25). Chronic driver-startup artefact, not a re-pin consequence, not new.
 * `canstat_mcu: bus_state=passive rx_error=0 tx_error=1 359 746 tx_retries=0` — also present in earlier healthy
-  sessions (16 885 early in the 19:25 session), i.e. chronic and unrelated to the re-pin. Recorded, not attributed,
-  not investigated here.
+  sessions (16 885 early in the 19:25 session), i.e. chronic and unrelated to the re-pin. Recorded here, **attributed
+  in §0.15.6** (emitter named, verdict `benign-no-partner`, standing rule recorded).
 
 ### §0.15.4 What the wiring state is, per this evidence
 
@@ -1144,3 +1149,85 @@ rest of the pass is bus-agnostic); and `p604`/`p606`/`p607` were added this sess
 healthy constants: `SIG_SHA256=d354693f5cfccc19…`, all three `Loaded`/`Configured` = 1, `Timeout`/`Unable`/`NoComm`
 = 0, `Error configuring printer=0`, Moonraker `ready`, `NRestarts=0`, both by-id serials present. **Any deviation is
 the finding.**
+
+### §0.15.6 CAN appendix (D-20261207q) — the emitter, named once and for all
+
+**One line:** the ever-growing `tx_error` / error-passive state is produced by **klipper's `canbus_stats mcu` object —
+the STM32H743's own CAN peripheral registers** (`extras/canbus_stats.py` → `get_canbus_status` → `src/stm32/can.c`
+`CAN_Errors.tx_error`), **not** the CB1's kernel `can0` socketcan link, whose error counters are all **0** and stay 0;
+measured delta **`tx_error` 8 237 003 → 8 282 240 = +45 237 in 6.27 s (≈7.2 k/s; klippy's own 1 s Stats lines show a
+rock-steady +7 540 per line)**, with `bus_state=passive`, `rx_error=0`, `tx_retries=0`; **verdict `benign-no-partner`**
+(D-20261207q — the OEM CAN toolhead is unplugged, the access path to it has no ACK partner, so the peripheral stays
+error-passive and its TX-error counter marches forever); **standing rule: `canstat_mcu: bus_state=passive
+tx_error=<ever-growing>` is expected baseline on this machine — never fault evidence, and never something to "fix"
+(no `ip link set`, no config edit, nothing aimed at `1d50:606f`).**
+
+Two emitters, two samples. Strictly observational: `ip -details -statistics link show` plus a Moonraker
+`objects/query`; no interface state change, no config change (`.tmp/p610.out`, `.tmp/p613.out`).
+
+| Emitter | Sample A | Sample B (Δ) | Moves? |
+|---|---|---|---|
+| Host **`can0`** — kernel socketcan over `gs_usb`, USB `8-1`, `1d50:606f` "Geschwister Schneider CAN adapter", sysfs `product=stm32h743xx serial=33003C001851333232373631` | `state UP`, **`can state ERROR-ACTIVE restart-ms 0`**, bitrate 1 000 000, sample-point 0.750; `re-started 0 bus-errors 0 arbit-lost 0 error-warn 0 error-pass 0 bus-off 0`; RX 489 180 B / 74 926 pkt, TX 166 934 B / 25 194 pkt, **errors 0/0** | identical state, identical **all-zero** error row; RX 491 355 / 75 260, TX 167 639 / 25 301, errors 0/0 (Δ 5.02 s) | payload only — **+2 175 B / +334 pkt RX, +705 B / +107 pkt TX**, zero errors |
+| **`canstat_mcu`** — klipper `canbus_stats mcu`, sampled by object `eventtime` 1122.480 → 1128.748 | `bus_state=passive rx_error=0 tx_error=8 237 003 tx_retries=0` | `bus_state=passive rx_error=0 tx_error=8 282 240 tx_retries=0` | **+45 237 / 6.27 s ≈ 7 215/s** |
+
+Supporting evidence, so the naming is not archaeological guesswork:
+
+* **Kernel**: `journalctl -k -b` has **0** lines mentioning `can0`. This boot contains only
+  `gs_usb 8-1:1.0: Configuring for 1 interfaces`, `usbcore: registered new interface driver gs_usb`,
+  `can: controller area network core`, `can: raw protocol`. Modules `gs_usb 0`, `can_dev 1`, `can_raw 1`, `can 1`.
+  No bus-off, no error-warning, no restart on the host side at all.
+* **Config/consumers**: the only CAN transport reference is `[mcu] canbus_uuid = 570424c137dd` (`printer.cfg:2941`)
+  and klippy's `mcu 'mcu': Starting CAN connect` (`klippy.log:3330`); Moonraker subscribes `canbus_stats mcu`.
+  Nothing else in klipper.cfg or Moonraker touches CAN.
+* **Code path**: `klippy/extras/canbus_stats.py` resolves the **mcu object** behind the `canstat_<name>` prefix and
+  requests `get_canbus_status`; `src/stm32/can.c` owns `CAN_Errors.tx_error` and derives `bus_state` from the
+  peripheral's ESR. The number can only come from the H743 block — a host `ip` counter cannot produce it, and the
+  host row above shows it doesn't.
+* **It is not the klipper link**: in the same window `bytes_retransmit = 0`, `bytes_invalid` is static at **69**, and
+  `send_seq`/`receive_seq` stayed equal (12 794/12 794 → 12 866/12 866). The CAN transport klipper actually uses is
+  clean; the growing counter sits beside it. That is what "benign" rests on.
+* **Sampling note for re-runs**: klippy log lines carry `print_time`, which freezes when idle, so two status lines can
+  share `print_time=160.042` (that is the `.tmp/p610.out` C8 pair — *not* a time delta). Use the Moonraker object
+  query's `eventtime`, as in `.tmp/p613.out`.
+* **Not excluded**, stated for honesty with no action attached: a broken segment or missing termination on the same
+  unpopulated access path would present the same MCU-side signature. The record adopts the operator's no-ACK-partner
+  reading (D-20261207q); the evidence is consistent with it and nothing contradicts it.
+* **Discipline of the pass**: no `ip link set`, no `ip link down/up`, no config change, nothing written to or aimed at
+  `1d50:606f`.
+
+### §0.15.7 Follow-up the appendix opened: the old `G28` → `MCU 'mcu' shutdown` pairs are historical, not current
+
+Probing klippy.log for CAN context surfaced lines where a Moonraker `gcode/script` **`G28 X`** (or `G28 Y`) is
+followed inside the same second by `MCU 'mcu' shutdown:` — which, if current, would have contradicted §0.15.2.
+Attribution settles it (`.tmp/p616.out`, read-only): **all of them are old.**
+
+* klippy.log holds exactly **7** `MCU 'mcu' shutdown:` events (21 lines: each followed by the `scanner` and
+  `extruder_mcu` cascade 211 lines later). The **last is line 73 194, in the session started 18:16:47**. The current
+  session starts at line **96 538** (`Start printer at … 20:34:31`).
+* **Zero** `MCU '…' shutdown` lines in the current session — and zero in **all seven** sessions since 19:25:31
+  (19:25:31, 19:53:41, 19:58:12, 20:04:04, 20:05:29, 20:25:39, 20:34:31). A plain `shutdown` grep over the
+  last-session window returns only config artefacts: `{action_call_remote_method("shutdown_machine")}`,
+  `[menu __main __setup __shutdown]`, two `shutdown_value = 0`, and
+  `webhooks: registering remote method 'shutdown_machine'`. The `G28` hits in that window are macro **source text** in
+  the config dump, not executed commands.
+* All seven events carry an **empty** reason (`MCU 'mcu' shutdown:` with nothing after the colon) and cascade in the
+  normal all-MCU broadcast order; only the first cascade's last line differs (`extruder_mcu shutdown: Command
+  request`).
+
+| event line | session start | immediately before it |
+|---|---|---|
+| 7 031 | 00:31:05 | Moonraker `objects/query` for `mcu scanner` at print_time 2852.39 (no `G28`) |
+| 22 636 | 00:47:27 | `gcode/script` **`G28 X`** at 48.99 |
+| 38 856 | 12:56:37 | `gcode/script` **`G28 Y`** at 104.12 |
+| 53 520 | 13:10:26 | `gcode/script` **`G28 Y`** at 54.38 |
+| 57 848 | 13:19:35 | `gcode/script` **`G28 X`** at 53.56 |
+| 62 135 | 18:06:01 | `gcode/script` **`G28 X`** at 32.47 |
+| 73 194 | 18:16:47 | `gcode/script` **`G28 Y`** at 32.50 |
+
+Reading: this is the **historical** homing-shutdown family — the parked X-crash AH1 / USB-path thread of §0.12a. Six
+of the seven land within a second of an operator/UI `G28`; the seventh immediately follows a status query aimed at the
+scanner. It has **not** recurred after 18:16:47, so §0.15.2 stands uncorrected and the 20:34 X-home is clean. What it
+adds to the parked thread: the symptom is now **datable and bounded** — last occurrence 18:16:47, six `G28`-triggered
+events on 00:47 / 12:56 / 13:10 / 13:19 / 18:06 / 18:16, and the 13:19:35 session is the same session that carries the
+13:22:57 push event noted in §0.12a (that shutdown is at ≈13:20:28, a different moment). Docs note only — no
+investigation opened here.
