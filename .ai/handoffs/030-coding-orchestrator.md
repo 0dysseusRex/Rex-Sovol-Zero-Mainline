@@ -1692,3 +1692,66 @@ The order is not a preference; it is forced by the chicken-and-egg.
 the ones the operator's `SAVE_CONFIG` will perform. Owed after the run: capture the model block, the fresh
 `[bed_mesh default]`, and the post-`SAVE_CONFIG` shas — and re-snapshot `cartographer.cfg.pre-*` **after** a mesh, not
 before (§0.18.6).
+
+## §0.20 Incident: klippy shutdown inside `CARTOGRAPHER_CALIBRATE` — the calibration succeeded, the plugin crashed on the first enriched sample (2026-12-08)
+
+Operator report: "Klipper shutdown during calibration." Forensics are read-only (`p822`–`p828`, all exit 0); nothing was
+executed on the machine and no config was edited.
+
+### §0.20.1 What actually happened, in order
+
+1. `CARTOGRAPHER_CALIBRATE` ran the manual-probe path exactly as §0.19 predicted: forced `z = 154.5`, nozzle moved to
+   `(77.500, 76.250)`, operator jogged down to `32.000`, `ACCEPT`.
+2. The scan ran clean: `z 36.900 -> 32.000` at `1.00 mm/s`, 61 samples in
+   `/tmp/scanner-calibrate-20261207_234923.csv` (89912 B), frequencies 458891→424814 Hz.
+3. It printed **`Scanner calibrated at 77.500,57.030 from 32.000 to 36.900, speed 1.00 mm/s, temp 26.02C`** and staged
+   the model: `model_range: 0.100000,5.000000`, `model_fw_version: CARTOGRAPHER 6.3.0`, 35 coefficients.
+4. It applied the threshold, set the nozzle frame to `cal_floor 0.1` and zhopped to ~5.0.
+5. **One more streaming sample was enriched with the model now present** →
+   `TypeError: Scanner._handle_connect.<locals>.get_z_compensation_value() missing 1 required positional argument: 'pos'`
+   at `scanner.py:1831` → unhandled exception → `Transition to shutdown state: Unhandled exception during run`.
+6. `MCU 'scanner' shutdown: Command request` and `MCU 'mcu' shutdown: ...` are the **consequence**, not the cause:
+   klippy's shutdown path sends the MCU `emergency_stop`, whose handler in `src/basecmd.c:349` is
+   `shutdown("Command request")`.
+
+So the probe produced a valid model and the geometry was right. The crash is a plugin defect that fires *after* the model
+exists, which is why nothing before tonight ever hit it.
+
+### §0.20.2 Root cause
+
+`_enrich_sample` does `sample["dist"] -= self.mod_axis_twist_comp(pos)` only when `dist is not None` (`scanner.py:1829-1831`).
+`mod_axis_twist_comp` is installed in `_handle_connect`:
+
+* `:1283` `if hasattr(axis_twist_comp, "get_z_compensation_value")` — this Klipper (`v0.14.0-7-ge6c3e65f`) **does not have
+  that method**. Modern Klipper applies twist compensation on the `probe:update_results` event instead
+  (`axis_twist_compensation.py:53-76`), so the check is a stale capability probe and the fallback should not run at all.
+* `:1287` `self.raw_axis_twist_comp = self.mod_axis_twist_comp` — assigns **None**, then `:1306` calls
+  `self.raw_axis_twist_comp._update_z_compensation_value(temp)`.
+* `:1294-1308` the `manual_probe.ProbeResult` variant is defined as **`def get_z_compensation_value(self, pos)`** — a
+  stray `self` on a *nested plain function* that is then called with one argument, so `pos` binds to `self` and the real
+  `pos` is missing. This is the exact TypeError in the log.
+
+Three defects in one block; the first one is the only one that had to be true. Worth reporting upstream (internal repro
+bundle, still not posted).
+
+### §0.20.3 Why disabling `[axis_twist_compensation]` is the minimal correct fix tonight
+
+`probe_pressure.cfg:86` has an `[axis_twist_compensation]` section with **no `z_compensations:`** — it is configured but
+never calibrated. Stock `_update_z_compensation_value` guards `if self.z_compensations:` (`axis_twist_compensation.py:60`),
+and both `probe_pressure._get_axis_twist_z_compensation` (`probe_pressure.py:126-133`) and `[axis_twist_pressure]`
+(`axis_twist_pressure.py:16-18`) return 0. when the object is absent. Therefore **disabling the section is a functional
+no-op today** (zero compensation everywhere already) and it makes the crash path unreachable — `mod_axis_twist_comp`
+stays `None` and the subtraction is skipped.
+
+It must be re-enabled only together with (a) a real `AXIS_TWIST_COMPENSATION_CALIBRATE` and (b) a fix for the plugin
+defect; otherwise the same TypeError returns the moment a model exists.
+
+### §0.20.4 Collateral state
+
+* The model is **lost**: `configfile.set` stages it, `SAVE_CONFIG` writes it, and the crash beat the operator to it.
+  `printer.cfg` is still `7feaabab…`/18192 B with 62 `#*#` lines, so no model block landed. Re-run needed (~5 mm of
+  jogging this time, the nozzle is physically ~5 mm above the bed at `(77.5, 57.03, 5.0)`).
+* The head is parked at `(77.5, 57.03, 5.0)` with a *correct* z frame from the finished calibration, but a restart clears
+  homing, so nothing may move in Z until the next `CARTOGRAPHER_CALIBRATE` / `G28`.
+* Observed and out of scope: `axis_twist_pressure.py:132` is inverted (`if calibrater.results is not None: return 0.`),
+  i.e. it drops compensation exactly when results exist. Noted for whoever owns that module; not touched.

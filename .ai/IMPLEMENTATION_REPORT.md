@@ -1741,3 +1741,26 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   `CARTOGRAPHER_ESTIMATE_BACKLASH` (optional) → `BED_MESH_CALIBRATE` (bounds already fixed; then **another**
   `SAVE_CONFIG`, else the mesh is lost and the stale eddy 15×15 profile survives) → `SHAPER_CALIBRATE` separately.
 * Commits: local only, no push.
+
+## 2026-12-08 — Incident: klippy shutdown during `CARTOGRAPHER_CALIBRATE` (plugin defect, calibration itself passed)
+
+* Scope: handoff 030 §0.20. Read-only forensics only (`p822`–`p828`); nothing executed on the printer, no config edited.
+* Verdict: the calibration **succeeded** (`Scanner calibrated at 77.500,57.030 from 32.000 to 36.900, speed 1.00 mm/s,
+  temp 26.02C`, model_range `0.1–5.0`, fw `CARTOGRAPHER 6.3.0`, 61 samples). Klippy then died on the **first streaming
+  sample enriched with a model present**: `scanner.py:1831 TypeError: ...get_z_compensation_value() missing 1 required
+  positional argument: 'pos'`.
+* Root cause: `_handle_connect` installs a fallback wrapper `def get_z_compensation_value(self, pos)` (a nested plain
+  function with a stray `self`), chosen because the `hasattr(axis_twist_comp, "get_z_compensation_value")` capability probe
+  is stale for Klipper `v0.14.0-7-ge6c3e65f`, which applies twist compensation on the `probe:update_results` event.
+  Two further defects in the same block: `self.raw_axis_twist_comp = self.mod_axis_twist_comp` (None) and its use on
+  line 1306.
+* Trigger condition: `_enrich_sample` only subtracts when `dist is not None` ⇒ the fault is armed by the model, which is
+  why it never appeared before the model existed and would have recurred on every mesh/homing from now on.
+* `MCU 'scanner' shutdown: Command request` is klippy's own emergency stop during shutdown (`src/basecmd.c:349`), not an
+  independent MCU fault. All three MCUs re-identify normally.
+* Fix chosen: disable `[axis_twist_compensation]` in `probe_pressure.cfg` (uncalibrated — no `z_compensations:` — and
+  every consumer guards `None`, so it is a functional no-op today and makes the crash path unreachable). Re-enabling it
+  later requires a real twist calibration *and* the plugin fix.
+* Not persisted: `printer.cfg` unchanged (`7feaabab…`/18192 B, 62 `#*#` lines) ⇒ the model was lost with the crash;
+  re-calibration is required.
+* Commits: local only, no push.
