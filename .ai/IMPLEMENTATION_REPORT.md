@@ -1693,12 +1693,25 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   (`setup.py:298`) and is reachable; the bare `BED_MESH_CALIBRATE` reaches the scanner (`scanner.py:3246`, default
   `method = "scanner"`); the bicubic/fade set is consumed by the real `bed_mesh` object after the scan;
   `speed: 150` is the scan speed and is below the vendor template's 200.
-* **Fix held** for a guarded window: Y-only bounds shift; constraint window `mesh_min_y ≥ 19.22 + margin`,
-  `mesh_max_y ≤ 171.72 − margin`, X unchanged. One fact needed — the V4's physical direction relative to the nozzle.
+* **Fix applied** in a guarded window (first half of this block was the inspection; the fix is below):
+  `mesh_min: 12,12` → `mesh_min: 12, 20`, one value, after the operator confirmed the V4 sits 19.22 mm **behind** the
+  nozzle. Corrected constraint window: `mesh_min_y ≥ 17.22 + margin` (nozzle floor −2 + offset 19.22),
+  `mesh_max_y ≤ 152.5 − margin` (bed edge), X unchanged. An earlier draft of §0.18.5 wrote `19.22 / 171.72` — both
+  wrong (the offset is not a bound; `171.72` is the axis, not the bed) and corrected in place.
 * Files: `.ai/handoffs/030-coding-orchestrator.md` §0.18 (+ header UPDATE), this block. No `software/`, `firmware/`
-  or `docs/` change; no on-box config change.
-* Tests/evidence (read-only): `.tmp/p730`–`p741` (12 SSH probes, all exit 0) — live `[bed_mesh]`/`[scanner]` text,
-  axis envelopes, `scanner.py` ~3155/3246/3302/3514/3792, `bed_mesh.py` 42-52/140-146/1720, `toolhead.py:62-65`,
-  vendor `setup.py` 298/307/430-505, stored `[bed_mesh default]` geometry, macro call sites.
-* Discipline: no stop/start, no config write, no motion, no flash, nothing pushed, `Live Printer/` untouched.
-* Commits: local docs only, no push.
+  or `docs/` change.
+* Tests/evidence: inspection `.tmp/p730`–`p743` (13 read-only SSH probes, all exit 0) — live `[bed_mesh]`/`[scanner]`
+  text, axis envelopes, `scanner.py` ~3155/3246/3302/3514/3536/3564/3792, `bed_mesh.py` 42-52/140-146/1720,
+  `toolhead.py:62-65`, vendor `setup.py` 298/307/430-505, stored `[bed_mesh default]` geometry, macro call sites.
+  Window `.tmp/p800`–`p807`: builder 9/9 refusal matrix (`.tmp/p802_tests.py`), one stop/one start, ready in 27 s,
+  `configfile.settings` showing `mesh_min [12.0, 20.0]`, 3 × `Configured MCU`, and the path arithmetic computed from
+  the **running** config (first row nozzle `y = 0.780`, margin 2.780 mm, arcs `1.429…142.571` inside `[−10, 155]`).
+* Discipline: one stop/one start, timestamped snapshot, no motion, no flash, nothing pushed, `Live Printer/` refreshed
+  on PASS.
+* Anomaly: 5 × `extruder_mcu: Wait for identify_response` on this boot vs 0 on the adjacent one — not a link drop
+  (no USB event at 23:25 in `dmesg -T`; both `1d50:614e` stayed enumerated; all 3 MCUs configured) and with precedent
+  across the log (boots 22/23/25/26 had 17–18 retries; `scanner` had 6–7 earlier). Classified benign cold-start CDC
+  retry, distinct from the H36 bus-detach signature.
+* Not run, deliberately: `BED_MESH_CALIBRATE` — `calibrate()` does not guard on `model is None` (`scanner.py:3361`), so
+  a scan would move at 150 mm/s with an unvalidated probing height on a still-uncalibrated scanner.
+* Commits: local only, no push.

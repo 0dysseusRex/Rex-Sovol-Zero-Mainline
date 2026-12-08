@@ -54,8 +54,11 @@ inspection found a real defect:** the `[bed_mesh]` block was copied verbatim fro
 `position_min: −2` — `Move out of range`, `PRINT_START` dead at `Macro.cfg:251`. The macro call itself is fine
 (bare `BED_MESH_CALIBRATE` reaches the scanner; no `METHOD=rapid_scan` survives). Two keys are inert for the scan
 (`horizontal_move_z`, `scan_overshoot`) and `zero_reference_position 77.50,76.25` is exactly the vendor
-`position_max/2` and must not be touched. **Fix held** for a guarded window pending one fact — the physical
-direction of the V4 relative to the nozzle — because the two answers shift the mesh in opposite directions (§0.18.5).
+`position_max/2` and must not be touched. **Fixed 2026-12-07 23:25 in a guarded window** — `mesh_min: 12,12` →
+`12, 20` (one value; `cartographer.cfg` `683f61da…` → `22b052eb…`, snapshot `…pre-meshbounds-20261207-232514`), one
+stop/one start, ready in 27 s, all three MCUs configured, and the path arithmetic from the running config now puts the
+first row at nozzle `y = 0.780` with 2.78 mm of floor margin (§0.18.5–§0.18.6). The scan itself is still owed to the
+operator's calibration chain, and it is the first thing that will exercise the fix.
 
 ---
 
@@ -1461,8 +1464,9 @@ eddy setup. Make sure it will work as intended for the cartographer." Read-only 
 thing the cartographer changed that the eddy never exercised is the **Y probe offset**. With `y_offset: 19.22`,
 `mesh_min: 12,12` puts the scanner's very first path point at nozzle `y = −7.22` against `position_min: −2` →
 `Move out of range`, and `PRINT_START` dies on `Macro.cfg:251`. The macro *call* is correct — it does reach the
-scanner; the *bounds* are not. Everything else in the block is either honored-and-fine or inert. The fix is two
-numbers; it is **held for a guarded window** because the offset's direction must be confirmed first (§0.18.5).
+scanner; the *bounds* are not. Everything else in the block is either honored-and-fine or inert. **Fixed and installed
+in a guarded window (§0.18.5–§0.18.6)** once the operator confirmed the V4 sits 19.22 mm behind the nozzle: one value,
+`mesh_min: 12,12` → `12, 20`, and the first scan point moved from nozzle `y = −7.22` to `0.78`.
 
 ### §0.18.1 The consumption map — which keys the scan actually reads
 
@@ -1499,8 +1503,10 @@ Sign convention, taken from the driver rather than assumed: **probe coordinate =
 
 With `x_offset: 0.0`, `y_offset: 19.22` and the live envelopes (`[stepper_x] −10…155`, `[stepper_y] −2…152.5`):
 
-* probe-frame reach = Y `[−2 + 19.22, 152.5 + 19.22]` = `[17.22, 171.72]`; the bed's front edge (nozzle `0`) is
-  probe `19.22`, which is the binding lower bound;
+* probe reach = Y `[−2 + 19.22, 152.5 + 19.22]` = `[17.22, 171.72]` in machine terms; and because the probed
+  point's coordinate *is* the probe's coordinate, every row must also sit on the bed (`0…152.5`). The usable window is
+  therefore **`[17.22, 152.5]`** — the **nozzle** limit binds the front (the first 17.22 mm of the bed is
+  unreachable behind a 19.22 mm rear offset), the **bed edge** binds the rear;
 * `_generate_path` with `dir = x` sets `range_perpendicular = [mesh_min_y − yo, mesh_max_y − yo]` =
   **`[−7.22, 120.78]`** and hands those straight to `toolhead.manual_move([x, y, None], speed)` (`~3514`);
 * `−7.22 < position_min −2` ⇒ `MoveError.move_error()` → `Move out of range: 12.000 -7.220 …`
@@ -1561,30 +1567,59 @@ z_compensations` and the 15×15 `[bed_mesh default]` (`min_x 12.0 … max_y 139.
 start (`bed_mesh.py:1720`), so a stale eddy grid is live between boots until something clears it; `PRINT_START` clears
 and re-scans, so prints are covered once the bounds are fixed.
 
-### §0.18.5 The fix (held) — the window any new bounds must satisfy, and the one fact needed
+### §0.18.5 The fix — applied in a guarded window; the window any new bounds must satisfy
 
-**Constraint window** (probe frame, `dir = x`): `mesh_min_y ≥ 19.22 + margin`, `mesh_max_y ≤ 171.72 − margin` (the
-bed's front edge is the binding bound at `19.22`; the machine alone would allow `17.22`), `mesh_min_x ≥ −10`,
-`mesh_max_x ≤ 155`. **Y is the only axis that has to move**; X `12…132` is inside the envelope and already enjoys the
-10.571 mm lead-in.
+**Correction to the first draft of this section** (written before the operator answered): it stated
+`mesh_min_y ≥ 19.22 + margin` / `mesh_max_y ≤ 171.72 − margin`. Both numbers were confused. The correct constraint is
+below; `19.22` is the *offset*, not a bound, and `171.72` is the axis limit, not the bed.
 
-* **Minimal edit if `19.22` means what the code says (probe 19.22 mm at +Y of the nozzle):** keep the span, shift Y —
-  `mesh_min: 12, 24` / `mesh_max: 132, 152` (4.78 mm front / 19.72 mm rear clearance). The front ~19 mm of the bed
-  then has no mesh row; `ZMesh` clamps to the first row — acceptable and unavoidable with this mount.
-* **If the operator measured nozzle-from-probe instead,** the whole toolhead frame flips and the bounds must go
-  **down** (`mesh_min_y ≈ −1`, `mesh_max_y ≈ 131`), which leaves the *back* ~21 mm unmeshable instead.
-* **Vendor-shaped alternative:** `setup.py:298,307` insets by 50 mm — `mesh_min: 50,50`, `mesh_max: 105,102.5` for this
-  machine. Offset-proof by construction, at the cost of mesh area.
+**Constraint window** (probe frame, `dir = x`; the probe's coordinate and the probed point's coordinate are the same
+number): `mesh_min_y ≥ 17.22 + margin` (nozzle floor `−2` + offset `19.22`), `mesh_max_y ≤ 152.5 − margin` (bed edge;
+the axis could reach `171.72` but the probe would be past the bed), `mesh_min_x ≥ −10`, `mesh_max_x ≤ 155`.
+**Y was the only axis that had to move**; X `12…132` sits inside the envelope and already enjoys the 10.571 mm lead-in.
 
-Unchanged in every option: `zero_reference_position`, `algorithm`/`fade_*`, `horizontal_move_z` (stock `bed_mesh`
-wants it), `scan_overshoot`. The change itself is a guarded window: timestamped snapshot, one stop, install, one
-start, then a live `BED_MESH_CALIBRATE` as the acceptance evidence (not a cold `config check`).
+**The operator confirmed 2026-12-07: the Cartographer is physically 19.22 mm behind the nozzle** — the code's sense, so
+the frame shifts **up** in Y. Applied, minimal: **`mesh_min: 12,12` → `mesh_min: 12, 20`**, nothing else touched
+(`mesh_max` stays `132,140`; the span shrinks 128 → 120 mm at the front, which is unreachable anyway). Three comment
+lines above it carry the arithmetic so the next editor does not "tidy" it back.
 
-**One fact needed before writing it:** the physical direction of the V4 relative to the nozzle — is the probe
-**19.22 mm behind** the nozzle (+Y, the code's sense), or does the measurement record the nozzle in front of the
-probe? The two answers shift the mesh in opposite directions, so it is not something to guess.
+Rejected alternatives, for the record: keeping the 128 mm span (`12, 24` / `132, 152`) puts the last row 0.5 mm from the
+bed's rear edge for no gain; the vendor-shaped 50 mm inset (`50,50` / `105,102.5`, `setup.py:298,307`) is offset-proof
+by construction but throws away mesh area the operator had.
 
-### §0.18.6 What this settles
+Unchanged by design: `zero_reference_position`, the `algorithm`/`fade_*` set, `horizontal_move_z` (stock `bed_mesh`
+wants it), `scan_overshoot`.
+
+### §0.18.6 Window evidence
+
+| step | result |
+|---|---|
+| preconditions | klipper+moonraker active, `state=ready`, `homed_axes=''` (nothing in motion), base `683f61da…`/4016 B |
+| snapshot | `cartographer.cfg.pre-meshbounds-20261207-232514`, `683f61da…`, 4016 B |
+| builder | `.tmp/p801_apply.py`, fail-closed, 9/9 refusal matrix (`.tmp/p802_tests.py`): CRLF, no section, junk value, two `mesh_min`, wrong anchor, non-audited sha, already-applied, section-at-EOF; output deterministic `22b052eb…`/4282 B |
+| install | payload == installed == `22b052eb…`/4282 B |
+| restart | **one** stop (`rc=0`, inactive) → **one** start (`rc=0`), `NRestarts=0`, `ActiveEnterTimestamp 23:25:20` |
+| readiness | `ready after 27s`, `state_message: Printer is ready` |
+| running config (not the file) | `configfile.settings`: `bed_mesh.mesh_min=[12.0, 20.0]`, `mesh_max=[132.0, 140.0]`, `scanner.y_offset=19.22`, `mode=scan` |
+| MCUs | 3 × `Configured MCU`, scanner `103 commands (CARTOGRAPHER 6.3.0)` |
+| **path arithmetic** (from the running config) | first point `(12.000, 0.780)` (was `(12.000, −7.220)`), last `(132.000, 120.780)`; Y floor margin **2.780 mm**; `overscan 10.571`, `corner_radius 4.286`, arcs X `1.429…142.571` — **all inside the envelopes** |
+| `can0` | still `UP` / `ERROR-ACTIVE`, untouched by the restart |
+| `printer.cfg` | unchanged `7feaabab…`/18192 B — no `SAVE_CONFIG` yet, because no mesh has run |
+
+**Anomaly recorded and classified:** this boot logged **5 × `mcu 'extruder_mcu': Wait for identify_response`** where the
+adjacent boot had 0. It is **not** a link drop: `dmesg -T` shows **no USB event** at 23:25 (last USB activity 22:16), both
+`1d50:614e` devices stayed enumerated (`…4F002800…` scanner, `…470062000B50475531373820` extruder_mcu), and all three
+MCUs finished `Configured`. A per-boot census of all 35 boots in `klippy.log` shows the same identify-retry pattern
+elsewhere and worse (boots 22/23/25/26 at 19:53–20:34: 17–18 retries; the `scanner` had 6–7 at lines 96221–96509), so
+this is the known slow-CDC cold-start retry, distinct from the H36 **bus detach** signature (which always shows
+`usb 5-1.4: USB disconnect` and never re-enumerates without a power cycle).
+
+**Not run, deliberately:** `BED_MESH_CALIBRATE`. `scanner.calibrate()` does **not** guard on `model is None` (`:3361`) —
+it goes straight to the path and the moves, and the scanner is still uncalibrated (`CARTOGRAPHER_CALIBRATE` never run),
+so a scan now would fly at 150 mm/s with an unvalidated probing height. The mesh run stays in the operator's owed chain;
+what this window proves is that the **bounds** can no longer abort it.
+
+### §0.18.7 What this settles
 
 * The bed-mesh block was **not** re-derived for the V4: the macro *call* was migrated, the *geometry* was not. That is
   the whole of the "copied verbatim from the eddy" problem, and it is one line wide.
@@ -1595,4 +1630,8 @@ probe? The two answers shift the mesh in opposite directions, so it is not somet
   changes with nobody editing it — take snapshots *after* a mesh run, and never read a changed sha as unexplained
   drift.
 * Owed and unchanged: `CARTOGRAPHER_CALIBRATE` → `G28 Z` → fresh bed mesh → `SHAPER_CALIBRATE`, now with the bounds
-  fixed first.
+  fixed first — and with the acceptance evidence to look for being the positive
+  `Sampled N total points over N runs` / `Samples binned in N clusters` lines, not the absence of the
+  (typo-broken) invalid-sample warning.
+* One-line revert, if needed: `sudo cp -p ~/printer_data/config/cartographer.cfg.pre-meshbounds-20261207-232514
+  ~/printer_data/config/cartographer.cfg` then one stop/start — back to `683f61da…`/4016 B (`mesh_min: 12,12`).
