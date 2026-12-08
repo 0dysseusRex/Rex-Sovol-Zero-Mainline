@@ -1296,6 +1296,10 @@ stage-1 sha; this is the fail-revert object, never `a178fc22`/`6bc09714`) → bu
 **work-copy sha asserted equal to the locally verified `7feaabab…`** → stop klipper (verified `inactive`,
 `klippy_procs=0`) → install (sha re-checked) → **one** `systemctl start`.
 
+Note for future readers: the snapshot's **mtime reads 20:05**, because `cp --preserve=timestamps` kept the live
+file's timestamp — the snapshot was taken at 21:30 and its **content sha is the stage-1 sha**; the mtime is not a
+date of capture.
+
 ### §0.16.3 Verdict: PASS — the scanner configured, and the chip reads
 
 ```
@@ -1318,6 +1322,13 @@ Configured MCU 'extruder_mcu' (1024 moves)
 * Baseline carried over unchanged: `canstat_mcu: bus_state=passive tx_error=372 154 → 424 911` (§0.15.6's benign
   signature; the absolute value restarted from 0 at the 21:30:32 re-enumeration — the counter's **source** is what
   §0.15.6 settled, and that is unchanged).
+* Post-window state check (`.tmp/p703`/`p704`, read-only, 21:36): config `7feaabab…`/18192 B, the installed
+  `[adxl345]` block exactly as designed (scanner active, H36 parked verbatim), `active`, `MainPID=2657`,
+  `NRestarts=0`, one klippy, Moonraker `ready`. A plain `shutdown`/`Lost communication`/`Got EOF`/`Error configuring`
+  grep over the current session matches **5** lines and all five are config artefacts
+  (`{action_call_remote_method("shutdown_machine")}`, `[menu __main __setup __shutdown]`, two `shutdown_value = 0`,
+  `webhooks: registering remote method 'shutdown_machine'`); the real event forms
+  (`MCU '…' shutdown:` / `Lost communication with MCU` / `Got EOF` / `Error configuring printer`) match **0**.
 
 ### §0.16.4 One anomaly, captured and bounded
 
