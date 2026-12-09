@@ -1933,7 +1933,7 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
 * **Verdict: R2 still wins this migration.** The module objection is closed, the *work* objection is not. C moves up to the
   credible **future / tap-test path** and now ranks above CS1237 on capability.
 * Module facts: **$19.95** (1-9), 78 in stock; **25.5 x 17.7 x 4.7 mm, 1.6 g, four mounting holes**; two STEMMA QT (keyed
-  JST-SH) + two 0.1" 6-pin headers; `<b>JP1</b>` = AIN0-AIN3 + REF_P/REF_N only, `<b>JP2</b>` = VCC/GND/SCL/SDA/!DRDY/!RESET;
+  JST-SH) + two 0.1" 6-pin headers; ``JP1`` = AIN0-AIN3 + REF_P/REF_N only, ``JP2`` = VCC/GND/SCL/SDA/!DRDY/!RESET;
   R1 10k pack on SCL/SDA to VCC, **R3 10k pull-up on !DRDY**, **R4 10k on !RESET** (⇒ both optional), SJ1/SJ2 address
   jumpers (4 boards; TI silicon allows 16), SJ3 cuts the LED. **STEMMA power pin is VIN 2.5-5 V — no regulator, no 3V3.**
 * **Load-cell duty: electrically yes.** The chip IS the bridge part — TI §9.2.3 Figure 79 (p.59-60) documents a 4-wire
