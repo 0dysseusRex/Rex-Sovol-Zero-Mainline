@@ -2901,7 +2901,7 @@ reference_tare_counts: -115000
 
 **Cost of R2 as now specified:** one solder blob (`JP2` 2–3), one wire (**MOD-1**), 7 harness wires, and the I²C port + the filament input + the probe port's servo pin are consumed on the EBB36.
 
-> **⚠ Cross-reference to `D-20261208s` (landed *after* this parse, `7ca8e03`): the `PD0` row above is a contested pin.** The operator now needs a **toolhead filament sensor on the EBB36** in the MMU era, `PA15` is **not** sacrificeable (the X endstop lives on the toolhead) and `PC7` is untouchable — so R2's four free GPIOs (`PA6`, `PA7`, `PB5`, `PD0`) leave **zero** MMU-era headroom. This does **not** change the R2 table for *this* window (no MMU today, per `D-20261208r`/`D-20261208s`), and it is **not** re-litigated here: the pin-budget consequences, the exhaustive EBB36 pad hunt and the `ADS122C04`/Adafruit-6432 escape hatch are **§0.29's** deliverable (task `01a25993`). What §0.28 owes that task is this precise fact: **`J1` needs exactly the four wires `PA6`/`PA7`/`PB5`/`PD0` and nothing about the *board* can shrink that number** — the only way to return a pin to the EBB36 is to change the *driver* (a native `[load_cell]` I²C family) or to strap CS low (already done) — i.e. the board is not the lever, the transport is.
+> **⚠ Cross-reference to `D-20261208s` (landed *after* this parse, `7ca8e03`): the `PD0` row above is a contested pin.** The operator now needs a **toolhead filament sensor on the EBB36** in the MMU era, `PA15` is **not** sacrificeable (the X endstop lives on the toolhead) and `PC7` is untouchable — so R2's four free GPIOs (`PA6`, `PA7`, `PB5`, `PD0`) leave **zero** MMU-era headroom. **⚠ CORRECTION (2026-12-08, §0.29.6): this "zero headroom" sentence is WRONG and is withdrawn.** `PB8` (the probe port's opto-isolated input, `P4` pin 1) is free in this build because the probe is the Cartographer — so R2 leaves exactly one protected, isolated input and the MMU toolhead sensor has a home at no hardware cost. Everything else in this blockquote stands. This does **not** change the R2 table for *this* window (no MMU today, per `D-20261208r`/`D-20261208s`), and it is **not** re-litigated here: the pin-budget consequences, the exhaustive EBB36 pad hunt and the `ADS122C04`/Adafruit-6432 escape hatch are **§0.29's** deliverable (task `01a25993`). What §0.28 owes that task is this precise fact: **`J1` needs exactly the four wires `PA6`/`PA7`/`PB5`/`PD0` and nothing about the *board* can shrink that number** — the only way to return a pin to the EBB36 is to change the *driver* (a native `[load_cell]` I²C family) or to strap CS low (already done) — i.e. the board is not the lever, the transport is.
 
 ### §0.28.6 Item 6 — surprises, and the corrections this section forces on earlier records
 
@@ -2925,3 +2925,222 @@ reference_tare_counts: -115000
 5. **`PB5` as an SPI MISO** — §0.24.4's "no protection, direct MCU connection" stays a **documentation** fact; no measurement taken.
 6. **No EBB36 `[load_cell]` bring-up has happened yet**, so 256 kHz soft SPI over a harness next to a 120 W heater is still unproven on this hardware (unchanged from §0.24.5).
 7. Alternatives ladder UNKNOWNs from §0.26/§0.27 are unchanged and unaffected by this parse.
+
+### §0.28.8 Mounting consequence of the operator's decision (`D-20261208u`, `1cb7047`) — **M3 standoff only**
+
+*The operator **declined** this section's "cheap mechanical win" (a 2×6 male-header bracket + a second M3 point, two-point support). Recorded here rather than re-litigating it: `D-20261208u` is a decision, and the consequence has to be stated honestly instead of quietly disappearing.*
+
+The risk §0.24.5 raised — a free-hanging board on a moving toolhead — is **not retired by a single-hole M3 standoff**. One standoff fixes the board's *translation* at one point and its rotation about that point not at all: the module can still pivot on the screw axis, and the load path that actually matters is now the one the operator's choice creates — **the 12-pin socket's tongue carrying a plug that is retained only by friction**. The 15.12 mm tongue is the lever arm; every harness tug, every Y reversal and every toolhead bump is a bending moment into the socket solder joints and into the plug's friction fit, and the plug was designed as a *board-to-board-ish* pigtail plug, not as a strain-relieved connector.
+
+**Mitigations that remain available without redesigning anything (operator picks later, none of them block the GO):**
+
+1. **Strain-relieve the harness** — a zip tie or a small adhesive P-clip anchoring the 6/7-wire bundle to the toolhead body within ~3 cm of the plug, so the plug never sees cable tension. This is the single highest-value action and it is free.
+2. **Keep plug retention** — do not rely on friction alone; a dab of neutral-cure RTV or a releasable gel on the plug body, or a small printed keeper that clamps the plug against the standoff, restores the retention the declined bracket would have provided.
+3. **A twist-lock / friction-fit second point is still possible without a bracket** — one adhesive pad (3M VHB class) under the tongue, or a single shoulder washer at the M3 hole used as a *rotational* key against the toolhead face. Neither is a redesign; both are "one more part", which is exactly what the operator declined *in bracket form*.
+4. **Mount the flat side down and keep the tongue's long axis parallel to the harness exit**, so the cable's natural bend does not peel the plug sideways.
+
+**One non-negotiable that the standoff choice creates (BTT's own instruction, `bttwiki.txt:441-443`):** every mounting hole on this board is tied to the ground rail through a **100 kΩ** resistor, and BTT says explicitly — *"To take full advantage of this feature, ensure that you use conductive mounting between the toolboard and the motor chassis"* — because that path is what bleeds static charge off the motor/chassis before it becomes an ESD strike that resets the MCU. **So the M3 standoff must be metal (aluminium/brass), the screw must be metal, and the standoff must land on a chassis-grounded surface** — a nylon/plastic standoff silently disables the feature. If the chosen surface is not conductive, BTT's own fallback applies: **run a wire from a mounting hole to the chassis with ring terminals on both ends.** With a single standoff this matters *more*, not less, because there is exactly one bleed path.
+
+**What must be watched at first power and on the first few prints:** socket/plug creep (a visible gap appearing at the socket edge), intermittent `load_cell` **`data_ready`** timeouts or garbage counts (the DRDY line is `PD0`, the longest unscreened run in the harness), and any change in the noise floor after a print (a loose plug shows up first as noise, not as an error). None of this changes R2, MOD-1, `JP2` or the pin budget.
+
+---
+
+## §0.29 MMU-ready toolhead pin budget — can the load cell be the filament sensor, and where does a future presence switch land?
+
+*Task `01a25993`, read-only (docs + schematic + Klipper source; **no box access, no config, no flash**). Sources: `sch36.pdf` page 1 (the EBB36 Gen2 schematic, extracted with PyMuPDF word coordinates — pin↔net labels read by adjacency), the BTT wiki text (`.tmp/ebb36/bttwiki.txt`), the vendor sample `generic-bigtreetech-ebb36-2.cfg` (`.tmp/ebb36/s36.txt`), and Klipper `klippy/extras/load_cell.py` + `load_cell_probe.py` (fetched fresh this session, `load_cell_probe.py` = 30 984 B, master).*
+
+**Headline, three lines.**
+
+1. **Presence check: NO.** The load cell cannot answer "is filament present". It measures force on its own beam; at the moments you need the answer (idle, after a cut, before a load) there is no force, and during extrusion a runout is indistinguishable from air-printing / under-extrusion / a clog re-opening. **Nothing in Klipper binds a load cell to `filament_switch_sensor` or `filament_motion_sensor`.**
+2. **Jam / extrusion-signature monitoring: yes-ish, and out-of-tree.** The raw stream and the MCU-side analog trigger both exist and work, but no shipped Klipper object does runout detection — you would write a client. **No in-tree pressure-advance auto-tune path tied to a load cell exists.**
+3. **The pad hunt is EMPTY *for a bare pad* — but `PB8` is not a pad, it is a whole protected input, and it survives.** The EBB36 Gen2 exposes **zero spare switch-capable *bare* pads** (no test points, no SWD header, unspent MCU pins have no copper), **but the probe port is free in this build** (the probe is the Cartographer, its own MCU), so **`PB8` = `PROBE_OUT` = the opto-isolated, ESD/over-voltage-protected, hardware-pulled-up, RC-filtered input of `P4` pin 1 is available as the MMU toolhead filament sensor**. ⇒ **R2 stands unchanged for this window**, and the MMU era needs **no** `ADS122C04`/6432 migration: that path is demoted to an optional luxury.
+
+> **⚠ §0.29.2's "EMPTY" verdict and §0.29.3's "C04/6432 is the only no-sacrifice route" line are WITHDRAWN.** `D-20261208s`'s "R2 leaves zero MMU-era headroom" is **wrong**, exactly as the lead suspected (`01a259a4`). The correction is **§0.29.6** (written after the headline above and after §0.29.2/§0.29.3, which are left standing as the record of what was searched — read them as *"no bare pad exists"*, not *"no input exists"*).
+
+### §0.29.1 Question 1 — the load cell as a toolhead filament sensor, itemized
+
+**What the software actually gives you.**
+
+| Facility | Where | What it is |
+|---|---|---|
+| Force→counts streamer | `load_cell.py:43` `add_client(cb)`, `:395` `add_mux_endpoint("load_cell/dump_force", …)` | a callback firehose of `[time, counts]` samples; this is the only "sensor" API |
+| Tare / calibrate / read / diagnostics | `load_cell.py:86` `LOAD_CELL_TARE`, `:94` `LOAD_CELL_CALIBRATE`, `:98` `LOAD_CELL_READ`, `:110` `LOAD_CELL_DIAGNOSTIC` | one-shot calibration & health, **not** a presence input |
+| Probe-by-force | `load_cell_probe.py:357-358` `set_trigger("abs_ge", …)`, article in `trigger_analog` (imported `:15`) | an **MCU-side** comparator on the force stream that fires a probe move |
+| Thresholds | `load_cell_probe.py:268-271` `trigger_force`, `force_safety_limit` (default 2000 g) | grams, used for Z-probing |
+| Standard probe commands | `load_cell_probe.py:693` `probe.ProbeCommandHelper(config, self)` | `PROBE`, `QUERY_PROBE`, `PROBE_ACCURACY`, `Z_OFFSET_APPLY_PROBE` |
+| Tap test | `load_cell_probe.py:632-637` `LOAD_CELL_TEST_TAP` | verifies the cell is alive |
+| Pressure advance | **nothing** — neither file mentions `pressure` or `advance` | **there is no in-tree load-cell PA auto-tune** |
+
+**Verdict table.**
+
+| Question the MMU needs answered | Can the Plimsoll cell answer it? | Why |
+|---|---|---|
+| "Is filament present after the cutter / is the path loaded?" (binary, any time) | **NO** | the cell senses force on its beam; no filament, no force. There is no load-cell entry point in `filament_switch_sensor`/`filament_motion_sensor` |
+| "Did the filament run out mid-print?" | **NO as a discrete event**, *maybe* as a force-collapse signature | a runout during extrusion looks like air-printing, under-extrusion or a partly-cleared clog; a 127.5 counts/g cell + 330 SPS cannot make that a **binary** you would trust to cut/retract an MMU |
+| "Is there a jam / is the nozzle pushing too hard?" | **yes-ish** | the force stream + the MCU comparator are exactly this; a user client could threshold it. Out-of-tree, unvalidated, and no shipped runout object exists |
+| "Tune pressure advance from force?" | **NO** | no in-tree path; `loading`/`probe` are the only consumers |
+
+**Why the physical arrangement cannot rescue it.** The board sits on the toolhead (§0.28), but the cell measures whatever is bolted across *its* beam — and the live config's own comment calls it a "bed load cell" (§0.23.1). Either way the filament path is **not** routed over the sensing beam, so the MMU's question is not in the signal. A design that *did* route the path over the beam would be a different mechanical build, not a config change.
+
+**Conclusion for the record: the lead's relayed claim ("the load cell can itself serve as a filament sensor") is wrong for the MMU sense** — it is true only in the weak sense of "a force stream exists that a bespoke script could watch during extrusion".
+
+### §0.29.2 Question 2 — the exhaustive EBB36 Gen2 pad hunt (result: empty)
+
+**Method.** Page 1 of `sch36.pdf` holds the MCU symbol with a net label on every connected pin. Pin names and their adjacent labels were read by word-coordinate adjacency (labels sit 2–4 pt left of the pin name on the same baseline), then **every candidate token was searched for a second occurrence anywhere on the page** — a second occurrence would be a net label / wire elsewhere. Result: `PC13`, `PC14`, `PC15`, `PA1`, `PA9`, `PA10`, `PB0`, `PB7`, `PB9`, `PB15` each occur **exactly once, as the symbol pin name** ⇒ **no net, no label, no connection**. `TP1`/`TP2`/`TEST`/`SWDIO`/`SWCLK` occur **zero** times ⇒ **no test pads and no SWD header exist on this board**.
+
+**Every accessible (connector-borne) signal pin, and what eats it:**
+
+| MCU pin | Schematic net | Function | Connector | State under the migration |
+|---|---|---|---|---|
+| PD3 | `FAN0_MOSFET` | part-cooling fan PWM | FAN0 | used |
+| PA5 | `FAN1_MOSFET` | hotend fan PWM | FAN1 | used |
+| PD2 / PA4 | `FAN2_MOSFET` / `FAN2-DET` | 3-wire fan PWM / **tach** | FAN2 | used (tach = the last-resort donor) |
+| PA3 | `TH0` | hotend thermistor | TH | used |
+| PC7 | `RGB` | neopixel (buffered) | RGB | used — **operator: untouchable** |
+| PA11 / PA12 | `DM_MCU` / `DP_MCU` | USB D−/D+ | USB-C | used (locked transport) |
+| PB12 / PB13 | `CAN_RX` / `CAN_TX` | CAN transceiver `U11` (SIT1042TK/3) | CAN | wired to the transceiver ⇒ contention, **NO** |
+| PB8 / PB5 | `PROBE_OUT` / `SERVOS` | probe signal (**behind an EL357N opto**) / servo (**direct MCU connection**) | probe | PB8 unusable (opto); **PB5 = MISO in R2** |
+| PB4 | `HE_PWM` | heater | heater | used |
+| PB14 / PA8 / PB6 / PB3 / PD1 | `STEP` / `DIR` / `EN` / `MOT_UART` / `DIAG` | extruder motor + TMC2209 | motor | used |
+| PD0 | `FIL_DET` | filament switch (native protected input) | switch | **DRDY in R2** ← the collision |
+| PA15 | `EndStop` | endstop | switch | X endstop — **operator: untouchable** |
+| PA6 / PA7 | `SDA` / `SCL` | I²C port | I²C | SDA/MOSI + SCL/SCLK in R2 |
+
+**The candidates the lead named, one by one:**
+
+| Candidate | Electrical verdict | Mechanical verdict | Call |
+|---|---|---|---|
+| **PA2** (`RLED`) — run/status LED | fine as GPIO; **already spent** as the load-cell phantom `cs_pin` | exposed only as an LED — no pad | **NO**, and see the note below |
+| **`2DW_CS` PB1, `2DW_CLK` PB2, `2DW_MISO` PB11, `2DW_MOSI` PB10** (LIS2DW12 `U12`) | **no contention**: `2DW_CS` has a **10 kΩ pull-up `R59`**, and `R58`/`R60`/`R61` = 20.5 k on CLK/MISO/MOSI, so with no `[lis2dw]`/`[adxl345]` section the chip is **de-selected** (CS high) and `SDO/SA0` stays high-Z ⇒ these are ordinary MCU GPIOs and a slow opto input would work | **they terminate on `U12` (LGA) and the LQFP48 leads only** — no pad, no via, no header; using one means micro-soldering 0.5 mm leads on a moving toolhead | **NO** for a runbook (the *electrical* objection is dead, the *mechanical* one is decisive) |
+| any free **test pad** | — | **none exist** (`TP*`/`TEST` absent from the schematic) | **NO** |
+| **BOOT0 / PA14** | has the boot button `K1` + `R18` 10 k pull-down | pad exists — but **BOOT0 is sampled at reset**: a filament switch holding it high would boot the ROM bootloader instead of Klipper, on a toolboard you then cannot talk to | **HARD NO** (also the recovery entry point) |
+| **/NRST (PF2)** | reset button `K2` | exposed | **NO** — a reset switch is not an input |
+| **PA4** (FAN2 tach) | input, exposed on the FAN2 connector (`FAN2-DET`) | exposed on FAN2 | **last resort only** — you lose the tach you asked to keep |
+| **PA0** (motor-driver NTC) | ADC input with a soldered divider (`3.3V → R57 2.2 k → NTC → R67 → GND`, `C56` 2.2 µF) | **not broken out** | **NO** |
+| **PA13** (SWDIO) | — | no SWD header exists on the board | **NO** |
+| unconnected set `PC13, PC14, PC15, PA1, PA9, PA10, PB0, PB7, PB9, PB15` | would work as GPIOs | **bare LQFP48 leads, nothing else** | **NO** |
+
+> **Bonus finding for the §0.28 runbook:** `PA2` drives the red run LED through `R23` 1.5 k + `D11` **directly from the GPIO**. Klipper's soft-SPI really toggles the `cs_pin` around every transfer, so while the load cell streams, that LED will look **dim or off** (toggled far above flicker fusion). Cosmetic only — but worth one line in the runbook so nobody reads it as a fault.
+
+**⇒ Pad hunt conclusion: EMPTY.** There is no overlooked *bare* pad. The only *protected, exposed* inputs on the board are the two switch ports (`PD0`, `PA15`) and the probe `PB5` — and R2 already spends all three. **⚠ SUPERSEDED IN PART by §0.29.6: the probe *port* is free in this build (the probe is the Cartographer, its own MCU), so `PB8` — the opto-isolated input of `P4` pin 1 — is available and is the MMU-era sensor home. "No bare pad" stands; "no input left" does not.**
+
+### §0.29.3 Question 3 — the consequence table under the operator's three hard constraints
+
+Constraints in force: (a) a **toolhead filament sensor is required** in the MMU era and **must land on the EBB36** (no second wire to the lowrider unit), (b) **`PA15` is untouchable** (X endstop on the toolhead), (c) **`PC7` is untouchable** (RGB), and the operator's earlier preference: keep a hotend **tach** if at all possible.
+
+| Variant | Pins consumed by the load cell | Free for a filament switch afterwards | Re-tune cost | Code cost | Risk |
+|---|---|---|---|---|---|
+| **R2 as specified (locked for this window)** | `PA6`, `PA7`, `PB5`, `PD0` + phantom `PA2` | **none** — only `PA4`/tach left, which is last-resort | none | none | **MMU era is blocked** unless something gives |
+| R2 + **CS1237** (self-demoted by the operator, `D-20261208r`) | `PA6` + `PB5` (2 pins: sclk + dout) | **`PD0` (native filament input!) + `PA7`** | **yes** — rates are 10/40/640/1280 SPS, no 330 ⇒ `counts_per_gram` re-tuning; accuracy UNKNOWN | none (native family) | operator already rejected on PA-tuning/throughput doubt |
+| **C04 / Adafruit 6432 (I²C)** — §0.27 | `PA6` + `PA7` only | **`PD0` + `PB5`** (`PB5` = the direct, unprotected pin) | moderate (bridge excitation + I²C path) | **≈400-500 lines C+Python + firmware rebuild** | new driver; module cost; §0.27's own caveats |
+| R1 (CS on `PA15`) | `PA15`, `PA6`, `PA7`, `PB5` (still needs MISO/MOSI/DRDY) | `PD0` | none | none | **forbidden** — `PA15` is the endstop |
+
+**Single recommendation (documentation of consequences, not a reopening):** **R2 stands for this window.** If the MMU plan proceeds, the **`ADS122C04`/Adafruit-6432 I²C path is the only no-sacrifice route** — it is the only variant that returns `PD0` (the board's own protected filament input) *and* `PB5` without touching `PA15`, `PC7` or the tach. `PA4`/tach remains the sole fallback and it costs the fan supervision the operator asked to keep.
+
+> **⚠ WITHDRAWN by §0.29.6.** This table scored the MMU era as if `PA4`/tach were the only survivor. It is not: **`PB8` (probe port, `P4` pin 1) is free, protected and isolated**, so R2's row is not "MMU era blocked" but **"MMU-ready, one protected input left"**, and the C04/6432 row drops from "only no-sacrifice route" to **optional luxury**. The table is kept as written because it is the honest record of the pre-`PB8` analysis; §0.29.6.4 is the operative table.
+
+**Cost note the operator should see before he reads the window plan:** adopting R2 **now** means **re-wiring the ADC legs later** — two of the four signal wires (`PD0` DRDY and `PB5` MISO) become the filament switch and a spare, and the two remaining pins become I²C. That is a toolhead re-wire plus a driver, not a config edit. It is **not** a reason to change this window (§0.28's MOD-1 already means the module is not a pure plug-in anyway), but it belongs in the MMU-era budget.
+
+**Does the runbook change before the operator's GO? — NO.** R2's harness is exactly §0.28.5; the only additions are (i) §0.28's **MOD-1** strap and (ii) the `PA2`-LED note above. Nothing in this section moves a wire.
+
+### §0.29.4 Does MOD-1 change the §0.26/§0.27 framing?
+
+**No ranking change, one factual amendment.**
+
+- §0.26's comparison scored R2's "everything already on the board / no soldering" advantage. **MOD-1 adds one hand-soldered 30 AWG wire** (`U5` pin 5 → `J1` pin 2, §0.28.5), so R2 is no longer a *zero-rework* plug-in — it is a **one-wire** build. That narrows R2's advantage over nothing: the alternatives each still cost far more (C04: a module **plus** 400-500 lines **plus** a firmware rebuild; CS1237: re-tune plus UNKNOWN accuracy; ALPS: a fourth MCU).
+- §0.27's Adafruit-6432 wiring analysis is unaffected — it was about that board's own pull-ups and 5 V rail, not about the Plimsoll's DVDD.
+- The one line in §0.26 that must be read as amended: **"`mini_ads1220` needs no rework" ⇒ "needs one strap wire (MOD-1), because its `DVDD` is a separate 3.3 V input that the EBB36 cannot feed (§0.28.6 C-1)".**
+- §0.26's rejection of the chip-only `ADS122C04` rested on "no hobby module" (§0.27 corrected that) and on the driver cost, which §0.28/§0.29 only reinforce: the **driver** is what buys back the two pins, so the driver cost *is* the price of an MMU-ready toolhead.
+
+### §0.29.5 Residual UNKNOWNs
+
+1. **Where the cell physically is** — nozzle/toolhead beam or under the bed. The live config's comment says "bed" (§0.23.1) while §0.26/§0.27 discuss it as a nozzle-force cell. It does not change any verdict here (no arrangement puts the filament path on the beam), but it should be settled so the runbook stops calling it two different things.
+2. **`U12` CS pull-up** is confirmed (`R59` 10 k) but the *pin-level* repurposing plan is untested — irrelevant unless someone actually considers micro-soldering, which this section rules out.
+3. **Lowrider firmware capability**: whether the lowrider/Pico-MMU stack can consume a *toolhead-MCU-hosted* sensor at all (i.e. a Klipper `filament_switch_sensor` on a second MCU and the MMU logic reading it). The operator's constraint makes the sensor physically land on the EBB36, but the **software** wiring of that sensor into lowrider's runout logic was not fetched in this task.
+4. **`PA9`/`PA10`** show no label — if a UART pad exists under a connector it is not drawn; treated as NO.
+5. R2's own bring-up risks (256 kHz soft SPI over a harness, MOD-1) remain from §0.28.7 and are unchanged here.
+
+### §0.29.6 **CORRECTION — `PB8` survives: the MMU toolhead sensor has a home, and `D-20261208s` "zero headroom" is withdrawn**
+
+*Written after the lead's pivot message `01a259a4` (the operator's own question: "what about the probe-port pins PB5 and PB8?"). `§0.29.2` remains the record of the exhaustive search for a **bare pad**; it is correct that none exists. It was wrong only in the last step — it treated the probe port as **occupied**, on the assumption that the probe port belongs to a probe. In this build it does not: the probe is the **Cartographer V4**, a separate USB MCU (`[mcu scanner]`). The EBB36's probe port is **unused**, and it is the best-protected input on the whole board.*
+
+#### §0.29.6.1 The circuit, read off `sch36.pdf` page index 1 (A4 block "B"/"C" area, probe sub-circuit around x 530-730, y 130-215)
+
+Method: vector **wire connectivity** (`page.get_drawings()`, union-find over segment endpoints, crossings not joined) plus **label anchoring** — every local label's text box `y1` lands exactly on its wire's `y` (verified on `P5`'s `24VIN`/`VPROBE`/`5V` = 2.72 pt above their wires, and on `P4`'s `SERVOS` = 217.90 and `PROBE` = 232.28, which are *exactly* two of `P4`'s pin-wire y values). Cross-checked against the BTT wiki text (`bttwiki.txt:419-435`).
+
+**`P4` — the 5-pin probe port (reference `P4`, title text `PROBE` at (424.2, 149.6)), pin → net → function:**
+
+| `P4` pin | Pin-marker text y | Wire y | Net | Function |
+|---|---|---|---|---|
+| **5** | 201.3 | 203.49 | **GND** | ground (proven: wire runs right and down into the GND fork at (528.77, 243.1)) |
+| **4** | 208.3 | 210.69 | **`VPROBE`** | the jumper-selected probe rail — **this is where 5 V comes out** |
+| **3** | 215.3 | 217.90 | **`SERVOS`** | `PB5`, **direct MCU connection, no protection** (`bttwiki.txt:429`) |
+| **2** | 223.5 | 225.10 | **GND** | ground (proven: same fork as pin 5) |
+| **1** | 230.3 | 232.30 | **`PROBE`** | the opto input — **this is the filament-sensor signal pin** |
+
+*Pin numbers run top→bottom 5,4,3,2,1 on this symbol; pin-marker text sits ≈2.0-2.6 pt above its wire, and net-label text boxes end exactly on their wire, which is how pins 3 and 1 were separated.*
+
+**The path, component by component (designators and values as printed; no inference):**
+
+`P4.1` (`PROBE`) → **`R8` 4.7 kΩ** pull-up to `VPROBE` (pin 1 on the `VPROBE` rail, pin 2 on the `PROBE` node) → node → **`R10` 1 kΩ** (pin 1 node, pin 2 opto) → **`E2` pin 1**; `E2` = **`EL357N(B)(TA)-G`** optocoupler; `E2` pin 2 (LED cathode) → GND.
+`E2` pin 4 (phototransistor **collector**) pulled to **3.3 V by `R9` 10 kΩ** → **`R11` 100 Ω** in series → net **`PROBE_OUT`** → **`PB8`**, with **`C57` 22 nF** from `PROBE_OUT` to GND. `E2` pin 3 (emitter) → GND.
+
+So on the MCU side: **`PB8` is actively driven, has its own 10 kΩ pull-up, sees a 100 Ω + 22 nF RC (≈2.2 µs edge, ≈220 µs rise through `R9`), and is galvanically isolated from the port.** On the port side the signal pin is current-limited by 4.7 kΩ and protected by the opto itself — exactly BTT's claim, "the probe interface is protected against ESD and over-voltage by the opto-coupler" (`bttwiki.txt:428`), and the wiki's "the probe output is pulled up to the voltage rail selected by the jumper" (`:426`) is the `R8`→`VPROBE` leg.
+
+#### §0.29.6.2 `P5` — the probe-voltage jumper (3-pin header)
+
+`P5` labels, all three at wire-y − 2.72 pt: **pin 3 = `24VIN`** (272.8), **pin 2 = `VPROBE`** (280.0, the centre pin), **pin 1 = `5V`** (287.2). So:
+
+| `P5` setting | `VPROBE` = | Effect on the toolhead sensor |
+|---|---|---|
+| **1–2 (recommended)** | **5 V** | sensor gets 5 V on `P4.4`; opto pull-up to 5 V; sinking output works, ~1 mA through `R8` |
+| 2–3 | `VIN` (24 V) | **destroys a 5 V sensor** on `P4.4`; a bare mechanical switch would survive (4.7 kΩ limits it to ~5 mA) but there is no reason to do it |
+| **OUT** | **floating** | **the opto LED never conducts ⇒ `PB8` is pinned HIGH by `R9` ⇒ permanent "filament present".** A silent failure mode, not a safe one — **must be a runbook pre-flight check** |
+
+#### §0.29.6.3 Polarity — and why `^!` must **not** be copied from BTT's BLTouch recipe
+
+Klipper plumbing (fetched fresh this session): `klippy/extras/buttons.py:76` `button ^= self.invert` — the debounced state handed to the sensor is the **pin's logical level after `!`**; `filament_switch_sensor.py` `SwitchSensor._button_handler` passes that state straight to `note_filament_present(state)`. So **"filament detected" = logical 1.**
+
+Reading our circuit for **"sensor sinks `P4.1` to GND when filament is present"**:
+
+| Sensor state | `P4.1` | Opto LED | `E2` collector | `PB8` (raw) | Meaning |
+|---|---|---|---|---|---|
+| filament present (output sinks to GND) | ≈0 V | **OFF** (node below V_f) | pulled up by `R9` | **1** | **detected** |
+| no filament (output open / high-Z) | pulled to `VPROBE` | **ON** | LOW | **0** | runout |
+
+⇒ **`switch_pin: <ebbs-mcu-name>:PB8` — no `!`; `^` optional and harmless.** This port is the *inverse* of a bare switch input (where closed reads 0), which is the trap: BTT's own sample config uses `#[bltouch] sensor_pin: ^!EBB:PB8` (`s36.txt`, the vendored `generic-bigtreetech-ebb36-2.cfg`) **because a BLTouch asserts HIGH on trigger**, not because the pin itself is inverted. Copying `^!` here would report **runout when filament is present**. If a *normally-closed* switch is used instead (open when filament is present), add the `!`.
+
+**Sensor types:**
+
+- **Plain NO mechanical switch to GND** — works. Closed (present) sinks the node, LED off, `PB8` = 1. `^`/`!` per the table.
+- **3-pin NPN / open-collector sensor (BTT-style), VCC = `P4.4`, GND = `P4.2` or `P4.5`, OUT = `P4.1`** — works, and this is the intended shape of the port. **`P4.4` = `VPROBE` = 5 V with `P5` 1–2** ⇒ yes, the same connector powers it.
+- **PNP / sourcing sensor** — **does not work**: holding the node high keeps the LED **ON**, so `PB8` = 0 = permanent "no filament". Needs an inverter or a different port.
+- **`filament_motion_sensor` (encoder wheel)** — the ~220 µs rise through `R9`/`C57` makes this a **presence/switch** input only; do not use it for pulse counting. That is exactly what the lowrider needs (a toolhead presence switch after the cutter).
+- **Physical connector:** 5 pins, through-hole, reference `P4`. **Pitch is not in the schematic** (symbol grid only, no footprint) — 2.54 mm is the convention and the board photo agrees, but **confirm with calipers before crimping**. Harness: one 5-pin housing can carry the sensor on **1/2/4** *and* the load cell's MISO on **3** (`PB5`), leaving **5** as a second GND — i.e. under R2 the probe port becomes a single 5-pin toolhead plug, not two.
+
+#### §0.29.6.4 Superseding consequence table (replaces the table in §0.29.3)
+
+| Route | Pins consumed on the EBB36 | What is left for the MMU toolhead sensor | `PC7` RGB | `PA4` tach | `PA15` X endstop | Verdict under the operator's three constraints |
+|---|---|---|---|---|---|---|
+| **R2 (this window)** — Plimsoll `mini_ads1220`, soft SPI | `PA6` MOSI, `PA7` SCLK, `PB5` MISO, `PD0` DRDY | **`PB8` via `P4.1`** — opto-isolated, ESD/over-voltage protected, filtered. Present = 1 with no `!` | **intact** | **intact** | **intact** | **MMU-ready. No migration needed.** Exactly one protected input remains, and that is enough |
+| R2 + CS1237 | `PB5`, `PB7` | `PD0` **and** `PB8` (two inputs) | intact | intact | intact | Already demoted by `D-20261208r`; the second input is the only thing it would add |
+| **C04 / Adafruit-6432 I²C** | `PA6`, `PA7` only | `PD0` **and** `PB8` | intact | intact | intact | **Optional future luxury, not the only route**: buys a second input (dedicated `PD0` "Filament" port *plus* the probe port) at the cost of the driver + a firmware rebuild |
+| R1 (native `[load_cell]` on `PA15`/…) | — | — | intact | intact | **forbidden** | Not permitted: `PA15` is the X endstop on the toolhead |
+
+**Cost note that survives the correction:** R2 adopted now still means **re-wiring the ADC legs later** *if and only if* someone wants the second input (C04/6432) — `PD0` and one other leg become I²C, and `PB5` returns. With `PB8` available, **that re-wire is optional**, which is exactly what changes: it is no longer a forced migration, it is an upgrade.
+
+**Direct answer to the lead's framing question: `D-20261208p`/`D-20261208s` resolve at zero hardware cost.** The toolhead sensor lands on `PB8`, RGB stays on `PC7`, the tach stays on `PA4`, the X endstop stays on `PA15`, and the only new hardware is a 3-wire sensor cable into `P4`.
+
+#### §0.29.6.5 Limits of this correction (what is still UNKNOWN)
+
+1. **`P4` pitch** (above) — measure before crimping.
+2. **`VPROBE` current budget** — the sensor is powered from the toolboard's own 5 V rail (with `P5` 1–2), shared with the opto pull-up (`R8` ≈ 1 mA) and, under R2, with the `mini_ads1220`'s 5 V feed. `bttwiki.txt:369-370` states the *mainboard's* 5 V peak at 1.5 A, but that is **not** the number to budget against a carriage USB feed; keep the sensor well under 100 mA. The chosen sensor's draw is **UNKNOWN** (no part selected).
+3. **`P5`'s physical marking** — the schematic gives pin *numbers*, not a silk `5V/24V` arrow; the runbook must say "the pin nearest the `5V` silkscreen", and be verified with a meter at 5 V before the sensor is plugged in.
+4. **Whether lowrider can consume a second-MCU `filament_switch_sensor`** — unchanged from §0.29.5 item 3.
+5. **Nothing here is tested on hardware** — this is a schematic + driver-source verdict. The 30-second bench confirmation is: `P5` 1–2, meter `P4.4`→`P4.2` = 5.0 V, short `P4.1`→`P4.2` and watch `QUERY_FILAMENT_SENSOR` flip.
+
+#### §0.29.6.6 Runbook deltas from this correction (**the gate answer changes from "NO" to "NO" + two checks**)
+
+- **Does the R2 harness change?** **No** — `§0.28.5`'s 7 wires stand verbatim. `PB8` is not touched by R2.
+- **New pre-flight checks** (both 30 s, both before the GO): (a) **`P5` jumper present in the 1–2 (5 V) position** — jumper out is a *silent* "filament present"; (b) **`P4.4` measures ~5 V** to `P4.2`/`P4.5`.
+- **New runbook note:** the MMU-era toolhead sensor is a **3-wire NPN/open-collector sink-to-GND** device on `P4` pins **1 (signal), 2 or 5 (GND), 4 (5 V)**; `switch_pin: <mcu>:PB8`, no `!`; one shared 5-pin plug may also carry the load cell's MISO on `P4.3`.
