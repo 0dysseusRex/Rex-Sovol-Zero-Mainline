@@ -2010,4 +2010,8 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   §0.24.1); **C-4** excitation is 3.3 V; **C-5** the mechanical facts (single hole, 4-layer, tongue, bottom-side harness,
   female socket); **C-6** cosmetic silk (`CDS1220 Mini`, `Loadd Cell`, no JP2 numbers).
 * Deliverable: §0.28.0-§0.28.7 (`J1` table + layout + hazard map, JP2 verification + bench procedure, `J3`/front end,
-  board physical, **FINAL R2 HARNESS TABLE** + MOD-1 + config block, surprise/correction table, 7 UNKNOWNs).
+  board physical, **FINAL R2 HARNESS TABLE** + MOD-1 + config block, surprise/correction table, 7 UNKNOWNs), plus a
+  §0.28.5 cross-reference block to `D-20261208s` flagging that the table's `PD0` row is a **contested** pin in the MMU era
+  (filament sensor mandatory on the EBB36, `PA15`/`PC7` untouchable ⇒ zero MMU-era headroom): this window's table stands, the
+  pin-budget/pad-hunt/escape-hatch work belongs to **§0.29** (task `01a25993`), and §0.28 contributes the hard fact that the
+  *board* cannot shrink the four-wire requirement — only the driver/transport can.

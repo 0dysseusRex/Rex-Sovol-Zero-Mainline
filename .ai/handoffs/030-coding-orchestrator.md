@@ -2901,6 +2901,8 @@ reference_tare_counts: -115000
 
 **Cost of R2 as now specified:** one solder blob (`JP2` 2–3), one wire (**MOD-1**), 7 harness wires, and the I²C port + the filament input + the probe port's servo pin are consumed on the EBB36.
 
+> **⚠ Cross-reference to `D-20261208s` (landed *after* this parse, `7ca8e03`): the `PD0` row above is a contested pin.** The operator now needs a **toolhead filament sensor on the EBB36** in the MMU era, `PA15` is **not** sacrificeable (the X endstop lives on the toolhead) and `PC7` is untouchable — so R2's four free GPIOs (`PA6`, `PA7`, `PB5`, `PD0`) leave **zero** MMU-era headroom. This does **not** change the R2 table for *this* window (no MMU today, per `D-20261208r`/`D-20261208s`), and it is **not** re-litigated here: the pin-budget consequences, the exhaustive EBB36 pad hunt and the `ADS122C04`/Adafruit-6432 escape hatch are **§0.29's** deliverable (task `01a25993`). What §0.28 owes that task is this precise fact: **`J1` needs exactly the four wires `PA6`/`PA7`/`PB5`/`PD0` and nothing about the *board* can shrink that number** — the only way to return a pin to the EBB36 is to change the *driver* (a native `[load_cell]` I²C family) or to strap CS low (already done) — i.e. the board is not the lever, the transport is.
+
 ### §0.28.6 Item 6 — surprises, and the corrections this section forces on earlier records
 
 | # | Finding | Record that must be amended |
