@@ -1922,3 +1922,39 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   `ALPS-logger` README:203 says Mellow publishes neither sensor, gain nor sensitivity.
 * Deliverable: §0.26.1-§0.26.9 (criteria + pin-cost floor, one subsection per option, comparison table, recommendation,
   explicit UNKNOWN list, migration-plan impact).
+
+## 2026-12-08 (cont.) — §0.27 ADS122C04 re-evaluated with the Adafruit 6432 STEMMA QT module
+
+* Scope: team task `01a2596f`. **Docs-only / read-only**: three scripted read passes on the box's klipper tree
+  (`grep`/`awk`/`wc`/`ls` only), plus public web fetches (Adafruit product page, learn-guide `/pinouts` + `/downloads`,
+  the board's Eagle `.sch` parsed for parts+nets, the MIT CircuitPython driver, TI ADS122C04 datasheet, BTT EBB36 Gen2
+  schematic text). No box writes, no config, no flash, no restarts, nothing pushed; `DECISIONS.md` /
+  `PROJECT_STATUS.md` untouched; `Live Printer/` not refreshed.
+* **Verdict: R2 still wins this migration.** The module objection is closed, the *work* objection is not. C moves up to the
+  credible **future / tap-test path** and now ranks above CS1237 on capability.
+* Module facts: **$19.95** (1-9), 78 in stock; **25.5 x 17.7 x 4.7 mm, 1.6 g, four mounting holes**; two STEMMA QT (keyed
+  JST-SH) + two 0.1" 6-pin headers; `<b>JP1</b>` = AIN0-AIN3 + REF_P/REF_N only, `<b>JP2</b>` = VCC/GND/SCL/SDA/!DRDY/!RESET;
+  R1 10k pack on SCL/SDA to VCC, **R3 10k pull-up on !DRDY**, **R4 10k on !RESET** (⇒ both optional), SJ1/SJ2 address
+  jumpers (4 boards; TI silicon allows 16), SJ3 cuts the LED. **STEMMA power pin is VIN 2.5-5 V — no regulator, no 3V3.**
+* **Load-cell duty: electrically yes.** The chip IS the bridge part — TI §9.2.3 Figure 79 (p.59-60) documents a 4-wire
+  1 kg / 3 mV/V cell at 5 V excitation, gain 128, ratiometric reference, with the standard RF1/RF2 + CDIF1/CCM1/CCM2/CDIF2
+  filter ring and the explicit note that AVDD can serve as the reference. **The board has none of that**: AIN/REF nets go
+  straight from the chip to JP1; only VCC/AVDD decoupling (C1/C3/C5, FB3/FB4) exists. So cell + excitation + filter are a
+  hand-built analog cluster on the gantry, not a plug-in.
+* **Wiring math:** EBB P6 = **5V/GND/SCL/SDA** with **10k pull-ups to 3.3 V** (R34/R35) and **470R series + RB521S-30
+  clamps to 3.3 V** (R40/R41, D13/D15); **no 3.3 V pin**. Powering the module at 5 V puts its own 10k on 5 V ⇒ idle ~3.6 V
+  (clamped), ~140 µA, and V_IH = 0.7·DVDD = 3.5 V (TI p.7) leaves ~0.1 V margin ⇒ **prefer VIN = 3.3 V**; where to tap 3.3 V
+  is a bench check (UNKNOWN). GPIO cost **2** (PA6/PA7) — **frees two pins vs R2's 4**; DRDY is a 3rd pin only if wired via
+  JP2, RESET a 4th, both optional in a poll-only design (Adafruit's driver reads the status register).
+* **CORRECTION to §0.26:** the "~150-220 line new `[load_cell]` module" estimate was too low. All four native families are
+  **MCU-side C streamers** (`src/sensor_ads1220.c` 179, `sensor_cs1237.c` 322, `sensor_ads131m0x.c` 258), and MCU-side I2C
+  streaming has a template (`src/sensor_lis2dw.c` 281: `i2ccmds.h`, `i2c_dev_read`). Realistic cost ≈**400-500 lines over
+  `src/sensor_ads122c04.c` + `klippy/extras/ads122c04.py` + glue, plus an EBB36 firmware rebuild**. The register half is
+  free: Adafruit's MIT driver gives RESET/START/RREG/WREG/RDATA, all 4 config registers, mux/gain/rate enums incl.
+  **RATE_330SPS** (today's rate is native on this chip), 24-bit sign-extended read, and a polled `data_ready`.
+* Mounting: **four holes** beats the `mini_ads1220`'s single hole; **keyed** JST-SH beats the unkeyed 2x6 stack; but total
+  wiring is worse because the analog work moves off-board.
+* Ladder: **R2 > R1 > ADS122C04/6432 > CS1237 > ADS1115 > ALPS** (C now above B: real module, 4 holes, keyed harness,
+  330 SPS identical to today, 2 kSPS headroom, complete register reference; B stays only because it is zero-code).
+* Deliverable: §0.27.1-§0.27.8 (module fact table, objection audit, bridge-duty analysis, EBB36 wiring math + driver
+  size correction, mounting, verdict/ladder, 7 UNKNOWNs, explicit corrections to §0.26).

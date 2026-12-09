@@ -2568,3 +2568,107 @@ Why not a different board as the fallback: the failure modes and their answers d
 - **Nothing to the target map.** §0.24.5/§0.24.7's R2 row stands as written; §0.25's JP2 answer stands as written.
 - The fallback ladder is now explicit (§0.26.7) and the JP2 continuity check is the only physics item on the critical path for it.
 - **Schedule note:** no option here justifies delaying the EBB36 window. If the bench pass on R2 (noise, mount, JP2 continuity) is going to be run at all, it should be run *inside* the migration window on the real toolhead, not as a separate board-buying cycle.
+
+---
+
+## §0.27 ADS122C04 re-evaluation with the Adafruit 6432 STEMMA QT module (2026-12-08)
+
+**Status:** docs-only research. Read-only on the box (three scripted `grep`/`awk`/`wc`/`ls` passes, no writes). No config edits, no flash, no restarts, no `DECISIONS.md` / `PROJECT_STATUS.md` touches. Team task `01a2596f`.
+**Sources read:** `adafruit.com/product/6432` (product page, price/stock/dims/features — fetched 200, 89 KB); `learn.adafruit.com/adafruit-ads122c04-24-bit-adc` + `/pinouts` + `/downloads`; the board's own Eagle schematic `github.com/adafruit/Adafruit-ADS122C04-24-Bit-ADC-PCB` (`…ADC.sch`, parsed for parts + nets); `github.com/adafruit/Adafruit_CircuitPython_ADS122C04` (`adafruit_ads122c04/ads122c04.py`); TI **ADS122C04** datasheet (`ti.com/lit/ds/symlink/ads122c04.pdf`, §9.2.3 **Figure 79 / "Resistive Bridge Measurement"**, p.59-60); the box's Klipper tree (v0.14.0-7-ge6c3e65f) for `load_cell.py` / `sensor_lis2dw.c` / `bus.py`; BTT's EBB36 Gen2 schematic text for the I²C port circuit.
+
+**One-line verdict: the "no hobby module" objection is now dead, and that was never the whole objection.** Adafruit 6432 is real, **$19.95**, in stock, **25.5 × 17.7 × 4.7 mm / 1.6 g**, with **four mounting holes**, keyed JST-SH, and it does break out the full analog front end. But it is a **bare ADC breakout**: no bridge excitation, no input/reference filtering, and there is still **no Klipper `[load_cell]` driver** — and §0.27.4 shows that driver is **bigger than §0.26 said**, because every native `[load_cell]` family streams from **MCU-side C**. **R2 still wins this migration. C moves up to "the credible future / tap-test path".**
+
+### §0.27.1 The module, as documented
+
+| Fact | Value | Source |
+|---|---|---|
+| Part / product | Adafruit **6432**, "ADS122C04 24-Bit ADC — STEMMA QT / Qwiic" | product page |
+| Price / stock | **$19.95** (1-9), $17.96 (10-99), $15.96 (100+), **78 in stock**, USD | product page price block |
+| Board size / mass | **25.5 × 17.7 × 4.7 mm** (1.0 × 0.7 × 0.2 in), **1.6 g** | product page "Product Dimensions/Weight" |
+| Mounting | **four** mounting holes (schematic: `U$25/U$27/U$29/U$30` = MOUNTINGHOLE) | product page; board .sch |
+| Connectors | **two STEMMA QT (JST-SH 4-pin, keyed)** on opposite ends, Qwiic-compatible (`CONN3`/`CONN4`), **plus two 0.1" 6-pin headers** (`JP1`, `JP2`); a loose 0.1" header strip is included | product page; board .sch |
+| STEMMA pinout | **SCL / SDA / VIN / GND** — the power pin is **VIN (2.5-5 V), not a regulated 3V3** — the board has **no regulator and no level shifter** | learn:pinouts ("VIN"); board .sch (no VREG part) |
+| Analog breakout (`JP1`) | **AIN0 / AIN1 / AIN2 / AIN3 / REF_P / REF_N** — nothing else | board .sch nets (`AIN0`→`JP1.5`, `AIN1`→`JP1.4`, `AIN2`→`JP1.3`, `AIN3`→`JP1.2`, `REF_P`→`JP1.6`, `REF_N`→`JP1.1`) |
+| Digital breakout (`JP2`) | **VCC / GND / SCL / SDA / !DRDY / !RESET** | board .sch nets (`JP2.1..6`) |
+| On-board pull-ups | **R1 = 10 kΩ resistor pack** on SCL and SDA **to VCC**; **R3 = 10 kΩ** VCC→**!DRDY**; **R4 = 10 kΩ** VCC→**!RESET**; same pack also serves the ADDR jumpers | board .sch (`R1`/`R3`/`R4`, `SDA`/`SCL`/`!DRDY`/`!RESET` nets) |
+| Address | **default 0x40**; **two solder jumpers (SJ1/SJ2)** ⇒ **4 boards on one bus** (TI's silicon allows **16** — A0/A1 each to DGND/DVDD/SDA/SCL — the board exposes only 4) | learn:pinouts; TI p.1, p.35 |
+| LED | green power LED `D1` + `R2` (10 kΩ) + **SJ3** (closed by default) — cut SJ3 to kill it; at 10 kΩ it draws only ~0.14 mA at 5 V | board .sch nets (`D1.A`→`R2.1`, `D1.C`→`SJ3.2`) |
+| Supply filtering | `C1` 0.1 µF + `C3` 10 µF on VCC; `FB3`/`FB4` ferrites to AVDD/AGND with `C5` 0.1 µF | board .sch |
+| Assembly | SMD-populated from the factory; the 0.1" header ships loose (solder it yourself) | product page ("comes with a bit of 0.1in header") |
+| Chip (per Adafruit + TI) | 24-bit, ΔΣ, PGA 1-128, up to 2 kSPS, up to 20 bits effective, internal 2.048 V ref (5 ppm/°C), external ref inputs, **two matched programmable current sources 10 µA-1.5 mA**, 2.3-5.5 V supply, 315 µA typ, 3-5 V logic, I²C up to Fast-Plus | product page features; TI p.1 |
+
+### §0.27.2 Does it fix the objection? — yes for the module, no for the work
+
+§0.26 ranked C last for "**chip-only, no hobby module found**". That half is now **wrong and must be corrected**: Adafruit sells exactly such a module, cheap and in stock (table above). But the sentence that *decided* C's rank was the one next to it — "≈150-220-line new `[load_cell]` module" — and §0.27.4 shows that estimate was **too optimistic**. So the honest update is: **C's availability objection is closed; C's effort objection is larger than first stated.**
+
+### §0.27.3 Can this board actually read a load cell for `[load_cell]` duty? — yes electrically, **not** out of the box
+
+- **The chip has the full bridge front end**: buffered differential inputs, PGA to 128, buffered differential reference (VREF must be ≥0.75 V and ≤ AVDD, TI p.4), and TI documents the exact use case — **§9.2.3 "Resistive Bridge Measurement" (p.59-60, Figure 79)** with a 4-wire **1 kg, 3 mV/V** load cell at **5 V excitation**, **gain 128**, 20 SPS. TI's stated rationale: *"the bridge excitation voltage is simultaneously used as the reference voltage for the ADC to implement a ratiometric bridge measurement … any drift in excitation voltage also shows up on the reference voltage, consequently canceling out drift error"*, and *"either the dedicated reference inputs can be used, or the analog supply can be used as the reference if the supply is used to excite the bridge"* (p.59). Kelvin-connect the reference pins to the excitation (p.59 note 1).
+- **On this board the front end ends at the bare pins.** `JP1` is AIN0-3 + REF_P/REF_N and **nothing else**: no excitation source, no bridge connector, no input/reference filters (all `AIN*`/`REF_*` nets run straight from `IC1` to `JP1`; the only passives are the VCC/AVDD decoupling and the I²C/DRDY/RESET pull-ups). So a cell lands on **4 header positions plus 2 flying wires**, not on a screw terminal.
+- **What the wiring needs beyond the board:**
+  1. **Excitation**: our toolhead has 5 V on the I²C port (§0.27.4) — wire E+ → 5 V, E− → GND, and either REF_P/REF_N → those same 5 V/GND (proper ratiometric, TI's route) **or** leave REF unwired and configure AVDD as the reference (TI explicitly allows it, p.59) — the latter is 2 fewer wires.
+  2. **Input/reference filtering**: TI's Figure 79 shows the standard ring — series resistors **RF1/RF2** in each input leg, a differential cap **CDIF1** across AINP/AINN, common-mode caps **CCM1/CCM2** to AGND, and **CDIF2** across the reference pins (p.59). **The board has none of these**; the exact component values are in Figure 79 and were *not* captured by my text extraction, so they must be taken from the figure (or TI's reference design package) — **UNKNOWN here by choice, not by guess**.
+  3. **No 3.3 V on board** ⇒ the supply decision is a wiring decision (§0.27.4).
+- Verdict on the engineering question: **the board is electrically capable** (the silicon's bridge design is literally TI's documented example) but it is a **bare breakout**, so the cell + excitation + filter is a small hand-wired network on the toolhead, not a plug-in. That is still far less integration than the ALPS (which needs its own MCU) and roughly comparable to the Plimsoll (which is *already* a bridge-ready board).
+
+### §0.27.4 Wiring math on the EBB36 Gen2 — and the corrected driver size
+
+**The EBB's I²C port (P6), from BTT's schematic (not the wiki prose):** 4-pin header carrying **5 V / GND / SCL / SDA**; **R34/R35 = 10 kΩ pull-ups to 3.3 V**; **R40/R41 = 470 Ω series** in each line with **D13/D15 RB521S-30 Schottky clamps to 3.3 V** (that is the "protection" the wiki describes). There is **no 3.3 V pin on P6** — only 5 V.
+
+**Consequence of powering the Adafruit board from P6's 5 V:** the board's own **10 kΩ pull-ups (R1) go to its VIN = 5 V**. Combined with the EBB's 10 kΩ to 3.3 V the idle high would sit at ≈4.15 V, which the EBB's Schottkys clamp to ≈3.6 V, sinking ≈**140 µA** continuously — and, more importantly, **the ADS122C04's own V_IH is 0.7·DVDD (TI p.7, logic-input-high spec for SCL/SDA/A0/A1/DRDY) = 3.5 V at DVDD = 5 V**, so a 3.6 V bus high is only ~0.1 V of margin. **Recommended wiring is VIN = 3.3 V**: then both pull-up sets sit on 3.3 V (≈5 kΩ combined, no clamp current, idle 3.3 V) and V_IH = 2.31 V. Where to *get* 3.3 V on the toolboard is **not documented on P6** and is a **bench check** (UNKNOWN) — if no 3.3 V tap is reachable, running VIN = 5 V works but with the 0.1 V threshold margin and 140 µA of clamp current; cutting `R1` alone is *not* a fix because it does not change DVDD.
+- *(Rest of the EBB side is already proven:* soft I²C on `PA7`/`PA6` is what BTT's own EBB36 Gen2 sample config uses for the BME280 — `i2c_software_scl_pin: EBB:PA7`, `i2c_software_sda_pin: EBB:PA6`; and `bus.py:307` accepts any `i2c_speed` ≥ 100000 (no maxval).)*
+
+**GPIO count — better than §0.26 said:**
+
+| Signals | Pins | Why |
+|---|---|---|
+| STEMMA QT only (SCL, SDA) | **2** | `!DRDY` and `!RESET` are **not on the STEMMA connector**; and both are pulled up on the board (R3/R4), so the chip runs and DRDY idles high if unwired |
+| - plus `!DRDY` on `JP2` | **3** | conventional `data_ready_pin` style (`ads1220.py:80` makes it mandatory for that family, but the family as a whole does not: `cs1237.py` needs only clock+data) |
+| - plus `!RESET` on `JP2` | 4 | optional — the **RESET command** exists, so the pin is convenience only |
+
+So C costs **2 free GPIOs** (`PA6`/`PA7`) against R2's **4** — it *frees* two pins. **Bus load:** an RDATA transaction is 1 byte out + 3 bytes in ≈ 40 bit-times; at 100 kHz that is ≈0.4 ms ⇒ 330 SPS ≈ 13 % duty, 2 kSPS impossible; at 400 kHz ≈0.1 ms ⇒ 330 SPS ≈ 3 %, 2 kSPS ≈ 20 %. (Whether the G0B1's I²C can run Fast-Plus/1 Mbps — Adafruit's note that "2 kSPS needs 1 MHz I²C" — is **UNKNOWN**; the practical target is 400 kHz.)
+
+**Driver size — CORRECTED UP, this is the real finding.** §0.26 estimated "~150-220 lines copying `cs1237.py`/`ads1220.py`". That is wrong for a *working* `[load_cell]` sensor, because **all four native families stream from MCU-side C, not from Python**:
+- `src/sensor_ads1220.c` **179 lines**, `src/sensor_cs1237.c` **322**, `src/sensor_ads131m0x.c` **258** — each queues timestamped samples on the MCU and pushes them as a bulk message; the Python side (`ads1220.py` 229 lines, `cs1237.py` 124) is only config + decoding.
+- `[load_cell]`'s contract is small — `add_client(cb)` (`load_cell.py:43`), `get_mcu()` (`:282`), and status coming straight out of the message as `msg['errors']`/`msg['overflows']` (`:296-297`), delivering `{'data': [[time, counts], …]}` (`:381` comment "must implement BulkSensorAdc") — so a Python-only module is *conceivable*, but it would be paced by the host/reactor and would not match the timing quality of a bulk stream.
+- **The good news: MCU-side I²C streaming already has a template** — `src/sensor_lis2dw.c` (281 lines) includes `i2ccmds.h`, takes the device by `i2cdev_s` oid and reads its FIFO with `i2c_dev_read` (same pattern in bmi160 / icm20948 / ldc1612 / mpu9250).
+- **Realistic true cost to "it works like a native sensor":** new `src/sensor_ads122c04.c` ≈200-300 lines (copy `sensor_lis2dw.c`'s I²C plumbing + `sensor_ads1220.c`'s sample/queue shape) **+** `klippy/extras/ads122c04.py` ≈150-200 lines (port `ads1220.py` onto `bus.MCU_I2C_from_config`) **+** the one-line `load_cell.py` dict entry + `Kconfig`/`Makefile`/protocol-version glue **+ an EBB36 firmware rebuild and a new verify/burn cycle** (i.e. every MCU that loads `[load_cell]` needs the new binary). **≈400-500 lines across C and Python, plus firmware discipline.**
+- **The register half is nearly free**: Adafruit's MIT CircuitPython driver (`adafruit_ads122c04/ads122c04.py`) is a complete register-level reference — RESET/START/RREG/WREG/RDATA commands, all four config registers, the mux/gain/rate enums **including `RATE_330SPS`** (so today's 330 SPS is a native rate on this chip), 24-bit sign-extended read, and a status-register `data_ready` (proving a **poll-only** design is possible ⇒ the 2-pin case is real).
+
+### §0.27.5 Mounting on a moving toolhead
+
+- **25.5 × 17.7 × 4.7 mm, 1.6 g, four mounting holes** — mechanically this is *easier* than the `mini_ads1220` (which offers a **single** hole the operator says is still usable) and it is a proper 4-hole pattern rather than one screw.
+- **Harness: real advantage.** STEMMA QT is a **keyed 4-pin JST-SH** — it cannot be reversed, unlike the Plimsoll's **unkeyed 2×6 2 mm** stack (the same class of trap as the reversed FAN0/FAN2 jumper order, §0.24.9). Price: the keyed cable also means you **cannot** re-purpose pins, and `DRDY`/`RESET` are only reachable via the unkeyed 0.1" header (`JP2`).
+- **Against it:** the cell + excitation + filter network is **not on the board**, so the "harness" is really a 4-hole PCB *plus* a hand-built analog cluster on a moving gantry, and the board is ~2× the area of the small ADS1220 board.
+- Net: **mounting is a win over the `mini_ads1220`; total wiring is not**, because the analog work moves from "already done on the Plimsoll" to "do it yourself".
+
+### §0.27.6 Updated verdict and ladder
+
+**For THIS migration: unchanged — R2 is primary.** Board in hand, **zero code**, **zero firmware rebuild**, the CS strap is board-designed and datasheet-cleared (§0.25), and it costs 4 free pins we provably have. The Adafruit module cannot be substituted into the window without writing ~400-500 lines and re-flashing the toolboard MCU; that is a **project**, not a migration step.
+
+**C's new position: the future / tap-test path, ranked #2 behind R1 for *this* window but clearly ahead of where §0.26 put it on capability.** It is now the option to pick if (a) tap-test (Order 6) ever needs more than 330-640 SPS, (b) we tire of the `mini_ads1220`'s single-hole mount, or (c) we want a keyed, connectorized analog front end. It is no longer "unobtainable".
+
+**What switching would cost, stated plainly:**
+- **Buy:** 1 × Adafruit 6432 (**$19.95**) + 1 × STEMMA QT JST-SH 4-pin cable + a few passives for TI Figure 79 (RF1/RF2, CDIF1, CDIF2, CCM1, CCM2) + 0.1" header.
+- **Write:** `src/sensor_ads122c04.c` (~200-300 lines, template `sensor_lis2dw.c` + `sensor_ads1220.c`), `klippy/extras/ads122c04.py` (~150-200, template `ads1220.py` onto I²C; register map free from Adafruit's driver), `load_cell.py` dict line, build/Kconfig glue.
+- **Flash:** EBB36 Gen2 firmware rebuild (new binary ⇒ new config hash ⇒ the usual verify/burn discipline). **Nothing else on the printer changes** — no extra MCU, no CAN, no USB port, and it *saves* 2 GPIOs versus R2.
+- **Versus staying:** R2 = solder one blob, done, today, reversible in one `cs_pin` edit.
+
+**Ladder after §0.27:** **1) R2** (this migration) · **2) R1** (same board, fallback) · **3) ADS122C04 + Adafruit 6432** (*future/tap-test path; module exists, driver is the only cost*) · **4) CS1237** (still 2 pins/native, but mount and noise are less known than C's now) · **5) ADS1115** · **6) ALPS**. Note this swaps C above B — justified by: C now has a real module, **four** holes, a keyed harness, a **330 SPS** rate identical to today, 2 kSPS headroom, and a complete MIT register reference; B has no citable dimensions and no known noise figure. B stays on the sheet because it is **zero code**.
+
+### §0.27.7 Residual UNKNOWNs
+
+1. **No 3.3 V tap on the EBB36 Gen2 I²C port** (P6 = 5 V/GND/SCL/SDA per BTT schematic) — whether one is reachable elsewhere on the toolboard is a bench check, not a docs fact.
+2. **The 5 V-power consequences are analysis, not measurement**: idle bus ≈3.6 V clamped, ≈140 µA clamp current, V_IH margin ≈0.1 V. Needs a meter before anyone commits to 5 V power.
+3. **TI Figure 79's filter component values** were not captured by the PDF text extraction — take them from the figure/reference-design package.
+4. **Noise / effective resolution at 330 SPS on this board** — TI's 20 SPS figure (31 mg repeatability on a 1 kg cell) does not transfer to 330 SPS; the noise table at that rate was not extracted.
+5. **Fast-Plus / 1 Mbps I²C support** on the G0B1 (needed for the 2 kSPS dream) — UNKNOWN.
+6. **STEMMA cable type needed** (A-A vs A-B) depends on which end plugs where; not resolved here.
+7. Everything §0.26 already listed for C (silicon price vs board price, register-field diff vs the ADS1220) stands.
+
+### §0.27.8 Corrections this section makes to §0.26
+
+- §0.26's **"chip-only, no hobby module found" is superseded**: Adafruit **6432**, $19.95, in stock, documented pinout, four mounting holes.
+- §0.26's **"≈150-220-line new `[load_cell]` module" is understated**: the native families are MCU-side C streamers (`src/sensor_ads1220.c` 179 / `cs1237.c` 322 / `ads131m0x.c` 258), so a comparable module is **≈400-500 lines over C + Python plus a firmware rebuild**; the register map itself is free (Adafruit's MIT driver).
+- §0.26's **"2 pins + DRDY = 3"** is refined to **2 pins** for a poll-only design (`!DRDY`/`!RESET` pulled up on the board; Adafruit's driver polls the status register), 3-4 only if those signals are wired via `JP2`.
+- §0.26's **ranking of C below CS1237** no longer holds on capability; it holds only on schedule for this window.
