@@ -3144,3 +3144,7 @@ Reading our circuit for **"sensor sinks `P4.1` to GND when filament is present"*
 - **Does the R2 harness change?** **No** — `§0.28.5`'s 7 wires stand verbatim. `PB8` is not touched by R2.
 - **New pre-flight checks** (both 30 s, both before the GO): (a) **`P5` jumper present in the 1–2 (5 V) position** — jumper out is a *silent* "filament present"; (b) **`P4.4` measures ~5 V** to `P4.2`/`P4.5`.
 - **New runbook note:** the MMU-era toolhead sensor is a **3-wire NPN/open-collector sink-to-GND** device on `P4` pins **1 (signal), 2 or 5 (GND), 4 (5 V)**; `switch_pin: <mcu>:PB8`, no `!`; one shared 5-pin plug may also carry the load cell's MISO on `P4.3`.
+
+---
+**Runbook (DRAFT, `D-20261208x`):** [`.ai/runbooks/ebb36-gen2-migration-window.md`](runbooks/ebb36-gen2-migration-window.md) — phases 0-6 (pre-flight/snapshots → DFU+by-id → `JP2`/MOD-1 → harness → swap → config → gates 0-8) consolidating §0.23-§0.29 + `D-20261208e..w`, with abort criteria per phase, the H36-refit rollback and the 9 residual UNKNOWNs each paired with a bench action.
+**Nothing in it has been executed**; it is docs-only, and its Phase 5 cites §0.28.5's `[load_cell plimsoll]` block verbatim rather than retyping it.
