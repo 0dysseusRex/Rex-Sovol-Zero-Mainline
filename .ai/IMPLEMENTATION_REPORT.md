@@ -1886,3 +1886,39 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
 * Cross-references patched so §0.24 is no longer stale: §0.24.1 schematic bullet, §0.24.4 R2, §0.24.5 CS row + jumpers risk,
   §0.24.8 items 1–2 (R2 = recommended, R3 no longer needed, JP2 closed).
 * Deliverable: §0.24.9 + §0.25.1–§0.25.6.
+
+## 2026-12-08 (cont.) — §0.26 loadcell alternatives comparison (ADS1115 / CS1237 / ADS122C04 / Mellow ALPS vs R2)
+
+* Scope: team task `01a25952`. **Read-only research**: the box's installed Klipper tree was read over SSH (`git describe` =
+  v0.14.0-7-ge6c3e65f; only `grep`/`awk`/`wc`), plus two TI datasheets and two public ALPS docs. No box writes, no config
+  edit, nothing flashed or restarted, nothing pushed; `DECISIONS.md` / `PROJECT_STATUS.md` untouched; `Live Printer/` not
+  refreshed (read-only pass, no PASS to record).
+* **Verdict: R2 (`mini_ads1220`, JP2 pads 2-3, 4-wire soft SPI) stays primary.** Nothing on the sheet beats native driver +
+  already-owned board + a strap the board was designed for (§0.25.5). **Single best fallback = R1 on the same board** (free
+  `PA15` by moving the X endstop), not a different ADC. Ladder: R2 > R1 > CS1237 > ADS122C04 > ADS1115 > ALPS.
+* **(A) ADS1115 — reject, and the operator's "would need a driver" understates it.** The in-tree `ads1x1x.py` (398 lines)
+  does cover the part but publishes it as **pin type `adc` only** (`:206-212`, check at `:208`; `setup_adc_sample`/`_callback`
+  at `:382`/`:385`), consumed by thermistors/analog buttons/filament-width sensors (`adc_temperature.py:23`,
+  `temperature_mcu.py:32`, `buttons.py:108`, `hall_filament_width_sensor.py:65,69`, `adc_scaled.py:15,55`,
+  `tsl1401cl_filament_width_sensor.py:35`, `gcode_button.py:16-20`) — **never** by `[load_cell]`
+  (`load_cell.py:534-541` = hx71x/ads1220/cs1237/ads131m0x only; `load_cell_probe.py:673-680` same four). Missing piece is
+  also analog: 16-bit, best PGA FSR ±0.256 V (datasheet p.1/3/4/15) ⇒ LSB 7.81 µV ⇒ **≈32 g/count** against our recorded
+  243 nV/g (`counts_per_gram: 127.5427`, `printer.cfg:532`), i.e. ~4100x coarser than the ADS1220 today before any amplifier.
+* **(B) CS1237 — keep as the #2 board option.** Native (`CS1237_SENSOR_TYPE`, `cs1237.py:124`), 2 pins (`sclk_pin`+`dout_pin`,
+  same-MCU, `:30-40`), rates 10/40/640/1280 with default 640 (`:19-28`) — our 330 SPS is not a native rate. 4 free pins − 2
+  leaves 2 spare, so it *fixes* the §0.24.4 shortfall; but it replaces the board we own, needs a re-tune, and the **module
+  dimensions are UNKNOWN** (one bounded web attempt returned no results page; no retry per task rule; no noise claim made).
+* **(C) ADS122C04 — best hardware fit, worst availability.** 24-bit, 2 kSPS, I2C (soft I2C supported, `bus.py:302-327`),
+  16 addresses (A0/A1), `DRDY` needs a pull-up to DVDD, separate `RESET`, WQFN 3.0x3.0x0.75 mm / TSSOP. **No Klipper support**
+  ⇒ ≈150-220-line new `[load_cell]` module (port of `ads1220.py`'s 229-line structure onto I2C) and, being chip-only with no
+  hobby module found, a custom PCB. Price **UNKNOWN** (TI page JS-rendered; operator's "expensive" recorded as unverified).
+* **(D) Mellow ALPS — reject; it is an MCU board, not an ADC board.** Mellow FLY-ALPS **v6** = **STM32F072 + ADS131M02**,
+  flashed as a standalone Klipper MCU over USB (`autopa/docs/ALPS.md:1,3-5,137`), configured `[mcu alps]` +
+  `[load_cell_probe] sensor_type: ads131m02` with `cs_pin: alps:PA15`, `spi_bus: spi1_PB4_PB5_PB3` (`:84-101`) — the ADC sits
+  behind its own MCU bit-banging SPI, so the EBB36 can never reach it. `ads131m02` is in-tree (`ads131m0x.py:406-409` →
+  `load_cell.py:534-541`) but only *through* that MCU ⇒ a **4th MCU**, colliding with the locked USB transport (Cartographer
+  owns the EBB passthrough) or re-opening CAN. Operator's "custom firmware" is directionally wrong — it is a stock menuconfig
+  MCU build — while "the cartographer takes up the usb" is exactly right. Springs/price/what cell ships **UNKNOWN**;
+  `ALPS-logger` README:203 says Mellow publishes neither sensor, gain nor sensitivity.
+* Deliverable: §0.26.1-§0.26.9 (criteria + pin-cost floor, one subsection per option, comparison table, recommendation,
+  explicit UNKNOWN list, migration-plan impact).

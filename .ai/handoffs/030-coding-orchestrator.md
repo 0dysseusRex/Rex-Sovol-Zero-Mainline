@@ -2449,3 +2449,122 @@ and a restart always recovers.
 
 *Prior art:* not needed, and not retrievable here — GitHub code search requires authentication, so other ADS1220 configs could
 not be surveyed. **UNKNOWN** whether anyone else straps it low; the datasheet is explicit enough that it does not matter.
+
+---
+
+## §0.26 Load-cell alternatives: `mini_ads1220`-R2 baseline vs ADS1115 / CS1237 / ADS122C04 / Mellow ALPS (2026-12-08)
+
+**Status:** read-only research pass. No box writes, no config edits, no flash, no `DECISIONS.md` / `PROJECT_STATUS.md` touches. Team task `01a25952`.
+**Sources actually read for this section:** the box's installed Klipper tree (`git describe` = **v0.14.0-7-ge6c3e65f**, read over SSH, no writes); TI **SBAA355/SBAS… ADS1115** datasheet (`ti.com/lit/ds/symlink/ads1115.pdf`, text-extracted); TI **ADS122C04** datasheet (`ti.com/lit/ds/symlink/ads122c04.pdf`); `github.com/CrispyButtermilkChickenSalad/ALPS-logger` `README.md`; `github.com/G0BL1N/autopa/blob/main/docs/ALPS.md`; §0.23/§0.24/§0.25 of this handoff for the EBB36 pin ledger and the R1/R2/R3 options.
+
+**One-line verdict — R2 stays primary.** R2 is the only option that is *native driver + already-owned board + a strapping option the board was designed to offer* (§0.25.5). Nothing below beats it on the two criteria that actually gate this migration (pin cost and zero new code). **The single best fallback if R2 disappoints is R1 on the same board** (free `PA15` by moving the X endstop to the mainboard, §0.24.4) — not a different ADC. The only *board* fallback worth keeping on the sheet is **CS1237**, and only if the disappointment is "pins did not work out"; it is not a fallback for noise and not a fallback for mounting (§0.26.3).
+
+### §0.26.1 The baseline and the common criteria
+
+Baseline = **`mini_ads1220` in R2 shape**:
+- 4 EBB36 pins: `SCLK PA7`, `MOSI PA6`, `MISO PB5`, `DRDY PD0`; power 5 V + GND from the I²C header (board has its own `U5 RS3236-3.3` LDO fed from header VBUS, §0.24.1).
+- `~{CS}` strapped low via JP2 pads 2–3, phantom `cs_pin: EBB:PA2` (onboard `rled`, not brought out — §0.24.1/§0.25.5). Datasheet-cleared: self-resync in ≈54.7 ms normal / ≈27.4 ms turbo without `CS` edges (§0.25.1–§0.25.4).
+- **0 lines of Klipper code.** `ads1220.py` is already the driver in production today (`Live Printer/config/printer.cfg:521` `sensor_type: ads1220`).
+- Tuning **carries with the board, not the host**: `gain: 128`, `sample_rate: 330`, `vref: internal`, `input_mux: AIN0_AIN1`, `counts_per_gram: 127.5427`, `reference_tare_counts: -115000` (`printer.cfg:527-533`) are re-derived by `CALIBRATE_LOAD_CELL` in about a minute, so *any* option here pays that cost — it is not a differentiator.
+- Mount: one through-hole, operator states it remains usable ⇒ §0.24.8's mount risk drops from "blocking" to "bracket it".
+
+Common criteria used for each option: **(1)** EBB36 interface cost — how many of the **4** free wireable pins (`PA6`, `PA7`, `PB5`, `PD0`; §0.23.5) and which connector; **(2)** Klipper support — native / new driver / new firmware / new MCU; **(3)** MCU count and transport; **(4)** size + mounting reality on a moving toolhead; **(5)** cost class; **(6)** performance vs the two uses (slow Z-offset probing at ~330 SPS today, future tap-test = Order 6); **(7)** wiring complexity; **(8)** collision with locked constraints (USB transport locked; Cartographer owns the EBB USB passthrough; 24 V toolhead rails); **(9)** what it displaces or re-opens.
+
+Pin-cost floor for everything below: **2 pins minimum** for any 2-wire part (I²C needs SCL+SDA — *soft* I²C is supported on arbitrary GPIOs in this tree: `klippy/extras/bus.py:302-327` accepts `i2c_software_scl_pin` / `i2c_software_sda_pin` from `:314-320`, min `i2c_speed` 100000 at `:307`), **4 pins** for a 4-wire SPI part with a DRDY line, **5 pins** for a 4-wire SPI part *without* the CS strap (that is exactly the §0.24.4 shortfall).
+
+### §0.26.2 (A) ADS1115 I²C module — **no `[load_cell]` path exists, and it is a 16-bit part behind a missing analog front end**
+
+Operator's characterization ("cheap, tiny, easy mount — would need a driver") is **half right and materially understated**: the missing piece is not only a driver, it is a **bridge front end**.
+
+Chip facts (TI ADS1115 datasheet): 16-bit ΔΣ, **8 SPS – 860 SPS** programmable, I²C, internal reference, on-chip PGA with FSR **±0.256 V to ±6.144 V** (p.1, p.3, p.4); PGA is a switched-capacitor amplifier with gains 2/3…16 (p.15); one `ADDR` pin gives **4 selectable addresses**, up to 4 devices on one bus (p.20, p.31).
+
+Klipper facts (installed tree, verified — this is the decisive part):
+- `[load_cell]` accepts exactly four sensor families: `hx71x` (`hx711`/`hx717`), `ads1220`, `cs1237`, `ads131m0x` (`klippy/extras/load_cell.py:534-541`). `[load_cell_probe]` accepts the **same four** (`klippy/extras/load_cell_probe.py:673-680`). There is **no I²C member and no generic ADC member**.
+- `ads1x1x.py` exists in-tree (`klippy/extras/ads1x1x.py`, 398 lines) and does cover the ADS1115 — but it publishes the chip as a **pin type `adc`**, nothing else: `setup_pin()` accepts `pin_type == 'adc'` only (`ads1x1x.py:206-212`, the check at `:208`) and exposes `setup_adc_sample` / `setup_adc_callback` (`:382`, `:385`), with the I²C bus from `bus.MCU_I2C_from_config` (`:195`). In this tree the consumers of an `adc` pin are thermistor-style sensors and analog buttons/filament-width sensors — `buttons.py:108`, `temperature_mcu.py:32`, `adc_temperature.py:23`, `hall_filament_width_sensor.py:65,69`, `adc_scaled.py:15,55`, `tsl1401cl_filament_width_sensor.py:35`, and `[gcode_button]` analog range (`gcode_button.py:16-20`) — **none of them is `[load_cell]`**, and `load_cell.py` contains no `adc` reference at all.
+- So "use the in-tree ADS1x15 module" does **not** give load-cell semantics: no `counts_per_gram`, no `LOAD_CELL_TARE`/`CALIBRATE_LOAD_CELL`, no `[load_cell_probe]`, no probe-pressure path.
+
+Performance reality (arithmetic on our own recorded tuning; **assumptions stated**): the ADS1220 at `gain: 128` + internal 2.048 V reference has an LSB of `2·2.048/(128·2²³)` = **1.907 nV**, and our measured `counts_per_gram: 127.5427` (`printer.cfg:532`) therefore corresponds to **≈243 nV/g** in the present cell+harness. The ADS1115's *best* case is PGA gain 16 → FSR ±0.256 V → LSB `0.512/65536` = **7.81 µV**, i.e. **≈32 g per count**. Even with a ×100 external instrumentation amplifier it would be ≈0.32 g/count — still ~40× coarser than today, and now with an analog stage whose gain drift, excitation and offset live outside Klipper's calibration model. (The cell's true sensitivity/excitation are **UNKNOWN**; if the cell is more sensitive the absolute grams-per-count improves but the *ratio* to the ADS1220 stays ~4100:1.) Effective resolution also falls with data rate (TI ADS1115 p.11, Table 6-2) — not extracted numerically here.
+
+- **Pins:** 2 (`SCL`+`SDA`), and they can be soft-I²C. Same header as R2's 5 V/GND.
+- **Klipper:** new `[load_cell]` sensor module (~150-200 lines copying `cs1237.py`'s bulk-reader shape, not `ads1220.py`'s SPI shape) **plus** an analog front end (bridge excitation + amp) **plus** re-tare.
+- **Verdict: reject.** It is not "cheap and tiny" in system terms — it is a new driver *and* a new analog design in front of a part that is 8 bits short for the job. Keep it only as the "if someone already sells a load-cell-shaped ADS1115 board with the amp built in" case, and even then the 16-bit ceiling stands.
+- **What it would re-open:** nothing structural (2 of 4 free pins), so this is one of the few rejects that is cheap to *revisit* — but only against a driver+front-end decision, not against R2.
+
+### §0.26.3 (B) CS1237 — **native driver, 2 pins, dissolves the pin problem; mounting and rate are the open questions**
+
+- **Klipper: native and already a `[load_cell]` type** — `CS1237_SENSOR_TYPE = {'cs1237': CS1237}` (`klippy/extras/cs1237.py:124`), registered by `load_cell.py:534-541`. Two wires plus power: `sclk_pin` + `dout_pin`, both required on the **same MCU** (`cs1237.py:30-40`), so on the EBB it must be `EBB:` pins — which is fine.
+- **Rate:** `rate_options {'10':0,'40':1,'640':2,'1280':3}` with default **640** (`cs1237.py:19-28`). Our 330 SPS is *not* a native rate: it becomes 640 (faster, fine) or 40 (far too slow for probing). Note this is a genuine behavioural change — the probe-pressure filter tuning in `probe_pressure.cfg` is built around the ADS1220's 330 SPS stream.
+- **Gain:** `gain_options {'1':0,'2':1,'64':2,'128':3}` (`cs1237.py:22-26`) — same top gain as the ADS1220, and `reference_output` exists as an option. Resolution is 24-bit class, but noise performance is **UNKNOWN** to me; I did not read a CS1237 datasheet, so no noise/ENOB claim is made either way.
+- **Pins:** 2 (one clock, one bidirectional data). With 4 free that leaves **2 spare** — the first option on this sheet that actually *fixes* the `§0.24.4` 4-vs-5 shortfall rather than avoiding it.
+- **Mounting / physical profile: UNKNOWN.** The operator's "boards bigger/harder to mount" is plausible but I could not source a single citable dimension: a DuckDuckGo HTML query for CS1237 module board dimensions returned the engine's own landing page (bot-blocked), and per the task's no-retry-loop rule I stopped there rather than guessing. Structurally what *is* knowable: a CS1237 module is a bare breakout with 4 header/solder-pad connections to the printer + 4 to the cell, i.e. **no cartridge-style 2×6 stack** like the Plimsoll's J1, so it cannot reuse that mechanical interface.
+- **Wiring:** simple per-lane but point-to-point (no header), and it *replaces* the Plimsoll rather than adding to it — so it also gives up the board we already own.
+- **Verdict: keep as the #2 board option, conditional on the dimensions question.** It stays #2 for the right reason (native driver + 2 pins) and it should **not** be ranked above R2, because R2 costs 4 pins we demonstrably have (§0.24.4/§0.25) and CS1237 costs a new board + a re-tune + an unverified mount.
+- **What it would displace:** the `mini_ads1220` and its J1 stack; everything else (driver, units, calibration flow) stays.
+
+### §0.26.4 (C) ADS122C04 — **best hardware fit, worst availability; a chip, not a board**
+
+Chip facts (TI ADS122C04 datasheet): **24-bit**, 4-channel, **2 kSPS**, ΔΣ with PGA 1–128, **I²C** interface (it is the I²C sibling in the ADS122x family — the ADC core and 4-configuration-register architecture are the same design, register map documented at **p.41, Table 17**; I did **not** diff the bit fields against the ADS1220's `SBAS501 §8.6`, so treat it as a *structural* port, not a field-level one); **16 pin-configurable addresses** from A0/A1; `DRDY` pin which the datasheet explicitly says to connect to **DVDD through a pull-up**; separate `RESET` pin; packages **WQFN 3.0×3.0×0.75 mm** and TSSOP.
+
+- **Interface cost:** 2 pins (soft I²C supported, `bus.py:302-327`) **plus** a `DRDY` pin — so realistically **3**, and `DRDY` should be a real GPIO on the same MCU (the same-MCU rule `ads1220.py:80-87` enforces for SPI would have to be re-imposed by the new module). With 4 free that still fits.
+- **Klipper:** **no support at all** — it is not in `load_cell.py:534-541`. A new `[load_cell]` sensor module is required: `MCU_I2C_from_config`, a config-register read/write pair, a `data_ready_pin` with same-MCU validation, and a `bulk_sensor.FixedFreqReader` — the `ads1220.py` *structure* (229 lines) with I²C transport substituted for SPI. Realistic size **≈150-220 lines**, i.e. the same class of change as `cs1237.py` (124 lines) but with more state (address, 4 registers, reset sequence). This is a genuine "commission it as a task later" item, not a bench afternoon.
+- **Availability / price class: UNKNOWN, and that is the finding.** It is sold as a **chip only** (3×3 mm WQFN is beyond hand-soldering without a stencil/reflow); my bounded search surfaced no hobby breakout board, and TI's store pricing page is JS-rendered so no citable figure was captured. The operator's "expensive" is recorded as an unverified operator statement, not a sourced number. The practical consequence is not price at all — it is that choosing this means **spinning a tiny PCB** with the load-cell connector, which re-opens §0.24.8 mount questions that the single-hole Plimsoll had just closed.
+- **Performance:** the best of the four on paper (24-bit, 2 kSPS ⇒ up to 6× our current rate, real DRDY). If future tap-test (Order 6) ever needed more than 330-640 SPS over a *quiet* bus, this is the technically right part.
+- **Verdict: technically the best fit, practically the worst.** Rank it **last on schedule risk**, not last on capability. It is the option to revisit if and only if someone later wants a custom load-cell board designed anyway.
+- **What it would displace/re-open:** the Plimsoll + a PCB fabrication step + a new driver + the migration window's timeline.
+
+### §0.26.5 (D) Mellow ALPS — **it is an MCU board, not an ADC board — and that is what disqualifies it here**
+
+Identification (this is where the operator's description needs correcting):
+- The product is **Mellow FLY-ALPS** (the `autopa` doc names the revision **"Mellow Fly ALPSv6"**, `autopa/docs/ALPS.md:1`). It is described as a "pressure module" that streams **raw/filtered ADC data over USB-C serial** (`ALPS-logger/README.md:3`), with the protocol reverse-engineered from Mellow's own web tool (`mellow.klipper.cn/en/docs/ToolsDoc/fly-alps-tool`, `README.md:10-11`), **115200 baud, newline-terminated text** (`README.md:78`), ≈**488 SPS** through a host bridge (`README.md:45`).
+- It is **an MCU board**: flashing Klipper "client" firmware onto **its internal STM32F072 over USB** is the documented path (`autopa/docs/ALPS.md:3-5`), via ROM DFU `0483:df11` with *no* bootloader offset. The **24-bit ADS131M02 ADC sits behind that MCU and streams over USB** (`ALPS.md:137`) — the Klipper config proves the topology: `[mcu alps]`, then `[load_cell_probe]` with `sensor_type: ads131m02`, `cs_pin: alps:PA15`, `spi_bus: spi1_PB4_PB5_PB3` (`ALPS.md:84-101`). Those `alps:` pins are the **ALPS's own** MCU bit-banging its own ADC. **The EBB36 can never speak to that ADC directly.**
+- Consequence: `sensor_type: ads131m02` *is* in-tree (`ads131m0x.py:406-409` `{"ads131m02","ads131m04"}` → `load_cell.py:534-541`), which makes the ALPS look native — but it is only reachable **through the ALPS's own MCU**, which means a **4th MCU** on this printer.
+- Operator characterization check: "**custom firmware**" — **not quite**. It is a stock Klipper MCU build (`make menuconfig` → STM32F072 / USB PA11-12 / no bootloader), i.e. the same flashing job we have done three times, not a firmware project. "**flashable with klipper + USB**" — correct. "**the cartographer takes up the usb on the ebb36**" — **correct and decisive**: the ALPS is a device that needs its own USB (or CAN) port; it is not a peripheral that hangs off the EBB's spare GPIOs.
+- So its real cost is: one more USB cable/port to the moving toolhead (the EBB passthrough is occupied by the Cartographer, §0.23/§0.24; the §0.22 evidence says the QinHeng hub under the toolboard already drops both toolhead MCUs when it resets — putting a **third** device behind it is a direct §0.22 escalation), or **CAN**, which re-opens the transport the operator locked (D-20261208h) and needs the external USB-CAN dongle he floated.
+- Calibration: "Mellow does not publish the ALPS sensor, gain or sensitivity" (`ALPS-logger/README.md:203`) ⇒ a full known-mass fit is mandatory, and `autopa` itself warns a known-mass fit describes only the tested direction/contact point/temperature (`:210`).
+- Mounting, springs, included cell and price: **UNKNOWN**. The docs I read confirm it is a *pressure probe assembly* (not a bare ADC), but none of them states what springs/load cell it ships with, nor a price. What is knowable is that adopting it **replaces the whole sense element**, i.e. it is a different mechanical design on the X carriage, not a new ADC on the existing cell.
+- **Verdict: reject for this migration.** It is the only option that violates two locked constraints at once (USB transport; MCU count/hub risk) to buy something we do not need (a complete probe assembly when the cells and the Plimsoll already exist). It stays on the sheet as the answer to "if we ever want an off-the-shelf pressure probe" — with CAN as the only sane transport.
+
+### §0.26.6 (E) Comparison table
+
+| Criterion | **Baseline: `mini_ads1220` R2** | **A: ADS1115 module** | **B: CS1237** | **C: ADS122C04** | **D: Mellow FLY-ALPS** |
+|---|---|---|---|---|---|
+| EBB36 pins used (of 4 free) | **4** (`PA7/PA6/PB5/PD0`) + phantom `PA2` for CS | 2 (soft I²C) | 2 | 2 + DRDY = 3 | **0** — needs its own port |
+| Connector | I²C header (5 V/GND) + 4 signals; board has J1 2×6 stack | header + 4 wires to cell | 4 wires + 4 to cell | custom PCB needed | own cable to toolhead |
+| Klipper support | **native, in production today** | `ads1x1x.py` = `adc` pin only ⇒ **no `[load_cell]`** | **native** (`cs1237.py:124`) | **none** | native *as an MCU* (`ads131m02`) |
+| New code | **0** | `[load_cell]` module + analog front end | 0 (re-tune only) | ≈150-220 lines | 0 (menuconfig build) |
+| New MCU / transport | none | none | none | none | **4th MCU on USB (locked) or CAN (re-opened)** |
+| ADC resolution / rate vs now | 24-bit @ 330 SPS (today) | 16-bit, 8-860 SPS; **≈32 g/count** unamplified | 24-bit class, rates 10/40/**640**/1280 | 24-bit, **2 kSPS** | 24-bit ADS131M02, ≈488 SPS |
+| Mounting | single hole, operator-confirmed usable | tiny, easy | **UNKNOWN** dims; no header stack | chip-only, needs own PCB | aimed at a whole probe assembly; springs/price **UNKNOWN** |
+| Cost class | already owned | cheap (module) | cheap (module) | operator: expensive — **unverified**; no module found | operator: good price — **unverified** |
+| Wiring complexity | medium (4 wires, one solder blob) | low | low-medium | high (PCB + assembly) | medium (but a 2nd cable to the toolhead) |
+| Collides with locked constraints | no | no | no | no | **yes — USB locked / hub risk §0.22 / CAN re-open** |
+| Displaces / re-opens | nothing (§0.25 cleared the strap) | adds an analog design problem | replaces the board we own | new driver + fabrication + schedule | replaces the sense element + adds a bus |
+
+### §0.26.7 (E) Recommendation
+
+**R2 remains primary, unchanged.** The comparison does not move it: R2 is the only entry with zero new code, a board already in hand, and a CS-strap that the board's own jumper was designed for (§0.25.5). Everything it costs — 4 of 4 free pins — is a cost we have already proven we can pay (§0.24.4 + §0.25), and the one risk it carried (single-hole mounting) was downgraded by the operator's own confirmation.
+
+**Single best fallback: R1 on the same `mini_ads1220`** — move the X endstop to the mainboard to free `PA15`, keep the real `cs_pin`, still zero new code, still the same board, ~one extra wire and one endstop re-pin. That is the fallback for the *worst* case, the JP2 continuity check failing or the strap being physically impractical: no new part, no new driver, no new bus.
+
+Why not a different board as the fallback: the failure modes and their answers differ, and none of them is "swap to C or D".
+- **Noise / soft-SPI flakiness** ⇒ the fix is electrical, in order: shorten/route the 4-wire harness, keep the sensor wires away from the heater pair, drop `spi_speed` to 128000, then re-tare. No option on this sheet is *known* quieter — CS1237 noise is **UNKNOWN** to me, and ADS122C04's quiet I²C path costs a new driver + a PCB.
+- **Mounting** ⇒ a printed bracket for the single hole; the only "mount-forgiving" option is the ALPS, and it is exactly the one that breaks the USB lock and adds a hub client under a hub with a §0.22 history.
+- **Pins** ⇒ R1 (above), or CS1237 if we also want to stop depending on the strap.
+- **Rate / future tap-test (Order 6)** ⇒ nothing here *needs* changing now; 330 SPS is the shipped rate and 640 (CS1237) or 2 kSPS (ADS122C04) are only relevant if tap-testing ever demands it. Re-open the ADS122C04 question *only* together with a decision to fabricate a board.
+
+**Ranking to carry forward:** **1) R2** · **2) R1** (same board, if the strap fails) · **3) CS1237** (only if the board itself must go, and only after the dimension/mount question is answered on a real board) · **4) ADS122C04** (technically best, schedule-worst; revisit only with a PCB decision) · **5) ADS1115** (16-bit + no `[load_cell]` + needs an amp; keep only as a "board with the amp built in" curiosity) · **6) ALPS** (a whole different probe + a 4th MCU; not a migration option).
+
+### §0.26.8 UNKNOWNs left open by this pass (not guessed)
+
+1. **CS1237 module dimensions / mass** — the one bounded web attempt returned no results page (DDG HTML bot-block); no dimension, no photo measurements, no vendor sheet captured.
+2. **CS1237 noise / effective resolution** — no CS1237 datasheet read; no claim made.
+3. **ADS122C04 price** — chip-only, TI store JS-rendered, no distributor quote captured; no hobby module found in the bounded search.
+4. **ALPS price, mounting hardware, springs, and whether its load cell is included** — not stated in any doc read; `ALPS-logger` explicitly says Mellow publishes neither sensor, gain nor sensitivity (`README.md:203`).
+5. **Our cell's true sensitivity and excitation voltage** — the 243 nV/g figure is derived from our own `counts_per_gram` (`printer.cfg:532`) and is stated as arithmetic, not measurement.
+6. **ADS122C04 register-field compatibility with the ADS1220** — same 4-register architecture (ADS122C04 p.41 Table 17) but I did not diff bit fields against `SBAS501 §8.6`.
+
+### §0.26.9 What this changes in the migration plan
+
+- **Nothing to the target map.** §0.24.5/§0.24.7's R2 row stands as written; §0.25's JP2 answer stands as written.
+- The fallback ladder is now explicit (§0.26.7) and the JP2 continuity check is the only physics item on the critical path for it.
+- **Schedule note:** no option here justifies delaying the EBB36 window. If the bench pass on R2 (noise, mount, JP2 continuity) is going to be run at all, it should be run *inside* the migration window on the real toolhead, not as a separate board-buying cycle.
