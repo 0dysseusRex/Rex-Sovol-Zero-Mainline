@@ -1958,3 +1958,56 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   330 SPS identical to today, 2 kSPS headroom, complete register reference; B stays only because it is zero-code).
 * Deliverable: §0.27.1-§0.27.8 (module fact table, objection audit, bridge-duty analysis, EBB36 wiring math + driver
   size correction, mounting, verdict/ladder, 7 UNKNOWNs, explicit corrections to §0.26).
+
+## 2026-12-08 (cont.) — §0.28 the operator's KiCad project: definitive `mini_ads1220` pinout, JP2 truth, final R2 harness
+
+* Scope: team task `01a2598a`. **Docs-only and strictly read-only on `C:\Users\udrdr\Downloads\mini_ads1220`** — every file
+  was parsed as text by throwaway S-expression parsers in `.tmp/kicad/` (untracked); no KiCad app was launched, nothing in
+  that directory was modified, moved or re-saved. No box access, no config, no flash, no restart, nothing pushed;
+  `DECISIONS.md` / `PROJECT_STATUS.md` untouched; `Live Printer/` not refreshed.
+* Inventory parsed: `plimsoll.kicad_pcb` (pad↔net pairs, pad shapes/coords, silks, courtyards, Edge.Cuts, stackup,
+  thickness), `plimsoll.kicad_sch` (symbol pin names + net labels), `jlcpcb/production_files/BOM-plimsoll.csv` +
+  `CPL-plimsoll.csv`, `Gerber/` (`GTL/G1/G2/GBL` ⇒ 4 layers, `GML` outline, empty bottom BOM/POS). The `jpg`/`pdf`
+  artefacts were **not** used as evidence (no raster reader); `installed.jpg`/`installed2.jpg` are flagged as the human's
+  best ground truth on the intended mounting.
+* **`J1` fully pinned** (this closes the gap §0.24.1 explicitly left open — "still has to be read off the silkscreen"):
+  1 `VBUS` 5 V · 2 `+3V3` (DVDD) · 3 `/B6` (JP2.1) · 4 GND · 5 GND · 6 `/B5` MOSI (U1.16 DIN) · 7 `/D2` **dead end** ·
+  8 `/B4` MISO (U1.15 DOUT) · 9 `/D3` **dead end** · 10 `/B3` SCLK (U1.1) · 11 GND · 12 `/C13` `~DRDY` (U1.14). Female
+  2 mm socket on **B.Cu** at (29.48, 47.48) rot −90; pad 1 = the only `roundrect` pad + silk step-notch; row A (y 47.48)
+  = odd/power, row B (y 45.48) = even/all four SPI+DRDY signals. The bottom-face silk legend `GND C13 / D3 B3 / D2 B4 /
+  GND B5 / B6 GND / 5V 3v3` matches the netlist pair-for-pair.
+* **Mis-pin hazard map** (5 cases): row swap puts **5 V on `+3V3` = `U1.13 DVDD` ⇒ ADC destroyed** (most likely builder
+  error); end-for-end flip puts **5 V on `U1.14 ~DRDY` and 5 V on the EBB DRDY pin ⇒ both destroyed**; column +1 = bus
+  dead only; column −1 puts **GND on `+3V3` = across the LDO output ⇒ `U5` destroyed**.
+* **`JP2` verified, §0.25's conclusion CONFIRMED pad-for-pad** (pad 1 `/B6` ← `J1.3` only; pad 2 `Net-(JP2-C)` → `U1.2`
+  the ADC's `~{CS}` and nothing else; pad 3 GND; footprint `…_Bridged12` = factory 1–2). The **continuity caveat is
+  dropped** as a design question (the folder carries the matching JLCPCB production package, so the file is the fabricated
+  revision); a 20-second ring-out stays as build insurance. Jumper sits **directly behind `U1`** (bottom side) ⇒ iron, not
+  hot air. The rework is **non-destructive in every failure mode** (2–3 plus the old 1–2 still gives `~CS` = GND; the only
+  bad outcome is "no change").
+* **`J3` = JST PH 4-pin vertical**, pads 1–4 = `E+` = **`+3.3VADC` (3.3 V excitation!)**, `E−` = GND, `S−` → R8 100 Ω →
+  U1.10 AIN1, `S+` → R7 100 Ω → U1.11 AIN0/REFP1; pad 1 = roundrect marker; **`S−` precedes `S+`** (polarity trap).
+  Front end fitted = R7/R8 100 Ω + **C7 100 nF differential** across AIN0/AIN1; **C1/C2 DNP** (no common-mode caps);
+  REFP0 = excitation / REFN0 = GND (hardware is ratiometric) but the driver keeps `vref: internal`; CLK = GND.
+  **Zero ESD/TVS on the board.**
+* **BLOCKING FINDING — the board needs TWO rails.** `+3V3` = {`J1.2`, `U1.13` DVDD, `C9.1`} and nothing links it to the
+  LDO's `+3.3VADC`; 5 V alone powers AVDD and leaves DVDD dead. The EBB36 Gen2 has **no 3.3 V connector pin** ⇒ **MOD-1:
+  one 30 AWG wire `U5` pin 5 (36.13, 40.615) → `J1` pin 2 (29.48, 45.48)**, 8.2 mm, fallback `J3` pin 1. Module becomes
+  single-supply 5 V; `J1.2` then left unconnected; module must not be re-stacked on a Plimsoll host without removing it.
+* **Board physical:** 15.12 × 29.15 overall, main body 15.12 × 20.36, tongue 13.43 × 6.35, concave R≈1.22 mm left-edge
+  relief at y 40.36–42.80 (purpose UNKNOWN); **1.6 mm, 4 layers** (F/In1/In2/B, 0.1 mm prepregs); **one** NPTH 3.2 mm M3
+  hole at (36.6, 31.84) — 4.6 mm from the right edge, 5.1 mm from the nearest part — so an M3 head clears; all 12 SMD parts
+  on **top**, `J1` + `JP2` on **bottom**, `J3` on **top** ⇒ harness plugs from below, cell cable from above, rework before
+  mounting; heights **UNKNOWN** (model links only). Recommendation: bracket with a 2×6 male header + an M3 at `H1`
+  (17.2 mm apart) = two-point mount, replacing §0.24.5's "free-hanging pouch".
+* **Final R2 harness table written for the runbook:** 7 conductors — 5 V `J1.1`, GND `J1.4`, SCLK `PA7`(P6 SCL)→`J1.10`,
+  MOSI `PA6`(P6 SDA)→`J1.6`, MISO `PB5`(probe)→`J1.8`, DRDY `PD0`(filament)→`J1.12`, phantom `cs_pin: extruder_mcu:PA2`
+  (onboard LED), optional 2nd GND `J1.11`, plus MOD-1 on-board — with wire colours and the exact `[load_cell plimsoll]`
+  block, plus a continuity-ring build check and a current-limited first power-up.
+* **Corrections forced on earlier records:** **C-1** board needs 5 V **and** 3.3 V (amends §0.24.1, §0.24.5, §0.26 power
+  rows); **C-2** `D2`/`D3` are MCU net labels, **not** ESD diodes — the board has no diodes at all (amends §0.24.1);
+  **C-3** the 10 µF is on the analog rail and `C6` 1 µF is the VBUS bulk cap, `C7` is the differential filter (amends
+  §0.24.1); **C-4** excitation is 3.3 V; **C-5** the mechanical facts (single hole, 4-layer, tongue, bottom-side harness,
+  female socket); **C-6** cosmetic silk (`CDS1220 Mini`, `Loadd Cell`, no JP2 numbers).
+* Deliverable: §0.28.0-§0.28.7 (`J1` table + layout + hazard map, JP2 verification + bench procedure, `J3`/front end,
+  board physical, **FINAL R2 HARNESS TABLE** + MOD-1 + config block, surprise/correction table, 7 UNKNOWNs).

@@ -2672,3 +2672,254 @@ So C costs **2 free GPIOs** (`PA6`/`PA7`) against R2's **4** — it *frees* two 
 - §0.26's **"≈150-220-line new `[load_cell]` module" is understated**: the native families are MCU-side C streamers (`src/sensor_ads1220.c` 179 / `cs1237.c` 322 / `ads131m0x.c` 258), so a comparable module is **≈400-500 lines over C + Python plus a firmware rebuild**; the register map itself is free (Adafruit's MIT driver).
 - §0.26's **"2 pins + DRDY = 3"** is refined to **2 pins** for a poll-only design (`!DRDY`/`!RESET` pulled up on the board; Adafruit's driver polls the status register), 3-4 only if those signals are wired via `JP2`.
 - §0.26's **ranking of C below CS1237** no longer holds on capability; it holds only on schedule for this window.
+
+---
+
+## §0.28 The operator's own KiCad project — definitive `mini_ads1220` pinout, JP2 truth, and the final R2 harness
+
+*Task `01a2598a`. Source: the operator's project at `C:\Users\udrdr\Downloads\mini_ads1220`, opened **read-only** — every file was parsed as text, no KiCad application was launched, nothing was modified, moved or re-saved.*
+
+### §0.28.0 What was in the project, and what each file is authoritative for
+
+| File / dir | Used for |
+|---|---|
+| `plimsoll.kicad_pcb` | **The authority for this section.** Pad↔net pairing, pad shapes/coords, silkscreen text, courtyards, Edge.Cuts outline, stackup, thickness. KiCad 7 syntax, nets stored as `(net N "name")`. |
+| `plimsoll.kicad_sch` | The **symbol** pin names (which `U1` pad is `DIN`, which is `~{CS}`, …) and the net labels (`B3`/`B4`/`B5`/`B6`/`C13`/`D2`/`D3`). |
+| `jlcpcb/production_files/BOM-plimsoll.csv` | The parts actually bought (LCSC codes, values, quantities). |
+| `jlcpcb/production_files/CPL-plimsoll.csv` | Which **side** each SMD part is on (12 parts, all `top`). |
+| `Gerber/` | `plimsoll.GTL` + `.G1` + `.G2` + `.GBL` ⇒ **four copper layers**; `plimsoll.GML` outline; `plimsoll-POS-Bottom.csv` + `plimsoll-BOM-Bottom.csv` ⇒ **zero bottom-side SMD parts**. |
+| `plimsoll-Fab-Top.pdf`, `mini.jpg`, `installed.jpg`, `installed2.jpg` | Present, but **not used as evidence** — this agent cannot read raster/PDF page content. `installed.jpg`/`installed2.jpg` are the operator's own photos of the fitted module and are the best available ground truth on the *intended mounting*; a human should look at them. |
+| `plimsoll-Library.pretty/`, `plimsoll-backups/`, `.history/` | Not needed, not touched. |
+
+Because the folder also contains **the JLCPCB production package for these very gerbers**, the `.kicad_pcb` is not just "a design" — it is the revision that was fabricated. That is what lets §0.28.2 drop a caveat §0.25 had to keep.
+
+### §0.28.1 Item 1 — `J1`, the 12-pin interface header, definitively
+
+`J1` = `Connector_PinSocket_2x06_P2.00mm_Vertical` (**female socket**, THT), footprint layer **`B.Cu`**, placed at **(29.48, 47.48) mm, rotation −90°**; pad pitch 2.00 mm, drill 0.8 mm, pad 1.35 mm. Pad 1 is the **only non-round pad** (`roundrect`) ⇒ the pin-1 marker is the square pad, exactly as on the far side of the connector the silkscreen draws a step-notch at the same corner (`B.SilkS` segments 28.42,47.48 → 28.42,46.48 → 30.48,46.48 and 28.42,47.48 → 28.42,48.54).
+
+**Definitive pinout** (pin → world mm → net → role → `U1` pad; every row is a pad→net binding read out of the PCB):
+
+| Pin | World (x, y) | Net | Role | `U1` pad | Direction |
+|---|---|---|---|---|---|
+| **1** | 29.48, 47.48 | **`VBUS`** | **5 V in** → `U5` VIN + EN (`U5.1`, `U5.3`), `C6.1` | — | power in |
+| **2** | 29.48, 45.48 | **`+3V3`** | **3.3 V logic in** → `U1.13` **DVDD**, `C9.1` | 13 `DVDD` | power in |
+| **3** | 31.48, 47.48 | `/B6` | CS selector leg → **`JP2.1`**, nothing else | (via JP2 to 2) | I/O (unused in R2) |
+| **4** | 31.48, 45.48 | **`GND`** | ground | — | power |
+| **5** | 33.48, 47.48 | **`GND`** | ground | — | power |
+| **6** | 33.48, 45.48 | `/B5` | **MOSI** → `U1.16` | 16 `DIN` | in (to ADC) |
+| **7** | 35.48, 47.48 | `/D2` | **dead end** — 1 pad, 0 track segments, no `U1` connection | — | — |
+| **8** | 35.48, 45.48 | `/B4` | **MISO** → `U1.15` | 15 `DOUT/~DRDY` | out (from ADC) |
+| **9** | 37.48, 47.48 | `/D3` | **dead end** — 1 pad, 0 track segments, no `U1` connection | — | — |
+| **10** | 37.48, 45.48 | `/B3` | **SCLK** → `U1.1` | 1 `SCLK` | in (to ADC) |
+| **11** | 39.48, 47.48 | **`GND`** | ground | — | power |
+| **12** | 39.48, 45.48 | `/C13` | **`~DRDY`** → `U1.14` | 14 `~{DRDY}` | out (from ADC) |
+
+**Row/column layout.** Two rows, 2.00 mm apart, with the odd/even pairs sharing an x:
+
+- **Row A — `y = 47.48`** (1.67 mm from the tongue's bottom board edge at `y = 49.15`): **1, 3, 5, 7, 9, 11** = 5 V, `/B6`, GND, dead, dead, GND.
+- **Row B — `y = 45.48`**: **2, 4, 6, 8, 10, 12** = 3.3 V, GND, MOSI, MISO, SCLK, DRDY.
+- Columns at `x = 29.48, 31.48, 33.48, 35.48, 37.48, 39.48` (2 mm); rightmost pad is 1.72 mm from the board's right edge (41.2).
+- ⇒ **every SPI/DRDY signal is on one row (B)** and every supply/GND is on the other (A) except pin 2. A builder who "counts six pins along a row" gets row B and then wires 5 V to pin 2 by accident — see H-1 below.
+
+**Pin-1 orientation rule, unambiguous:** with the **ADC chip (and the load-cell JST) facing you, JST at the top**, pin 1 is the **bottom-left** pad and it is **the only square pad**. Turn the board over to solder `JP2` (bottom face) and the same pad is **bottom-right**.
+
+**Silkscreen cross-check (bottom face).** Board-level text at `(31.05, 43.05) rot 270` on `B.SilkS` reads, as six two-token rows:
+
+```
+GND C13
+D3  B3
+D2  B4
+GND B5
+B6  GND
+5V  3v3
+```
+
+Set-wise that is exactly `{5V, B6, GND, D2, D3, GND}` for one row and `{3v3, GND, B5, B4, B3, C13}` for the other — i.e. **the legend matches the netlist pair-for-pair**, which is a second, independent confirmation of the table above. Do not rely on the legend's *reading direction* to decide which physical row is odd; use the square pad.
+
+#### The mis-pin hazard map (12 contacts, 2 mm, female socket on the module, **unkeyed**)
+
+| # | Mistake | What lands where | Severity |
+|---|---|---|---|
+| **H-1** | **Row swap** — harness wired/counted 2 mm off, so each wire mates the *other* row of the same column | 5 V → **pin 2 = `+3V3` = `U1.13 DVDD`** (ABS max ≈3.6 V) ⇒ **`U1` destroyed**; GND → pin 3 `/B6` (inert); MOSI → pin 5 GND; MISO → pin 7 dead end; SCLK → pin 9 dead end; DRDY → pin 11 GND | **FATAL — the most likely builder error** |
+| **H-2** | **End-for-end flip** (harness rotated 180° in its plane) ⇒ pin `k` mates pad `13−k` | 5 V → **pin 12 `/C13` = `U1.14 ~DRDY` (an ADC output)** ⇒ **`U1` destroyed**; and the DRDY wire → **pin 1 = 5 V** ⇒ **EBB36 GPIO destroyed**; SCLK → pin 3 `/B6` (with the factory JP2 bridge this is clocking the ADC's CS line); MISO → pin 5 GND; MOSI → pin 7 dead end; GND → pin 9 dead end | **FATAL ×2** |
+| **H-3** | **Column shift +1** (off by one contact along the row) | 5 V → pin 3 `/B6` (inert); GND → pin 6 MOSI; MOSI → pin 8 MISO; MISO → pin 10 SCLK; SCLK → pin 12 DRDY; DRDY → past the end, dangling | bus dead, **no rail damage** |
+| **H-4** | **Column shift −1** | 5 V → off the end, dangling; GND → **pin 2 `+3V3`** ⇒ after MOD-1 that is **GND across the LDO output** ⇒ **`U5` destroyed**; MOSI/MISO/SCLK each one pin early | **FATAL (LDO)** |
+| **H-5** | Wired from the **front** face's pin-1 convention | same as H-2 (mirror) | **FATAL ×2** |
+
+**Mitigations (adopt all three):** (a) **build by continuity, not by counting** — each wire must ring to the `U1`/`U5` pin named in the table below; (b) fill/blank the six unused contacts in the housing or mark them with heat-shrink so an off-by-one cannot be seated; (c) **first power-up on a current-limited 5 V bench supply (100 mA)** with the module alone, never straight onto the toolboard.
+
+### §0.28.2 Item 2 — `JP2` verified: §0.25's conclusion is correct and the caveat is **dropped**
+
+`JP2` = `Jumper:SolderJumper-3_P1.3mm_Bridged12_RoundedPad1.0x1.5mm_NumberLabels`, footprint layer **`B.Cu`**, at **(29.33, 36.41) rot 90**, pads on a 1.3 mm pitch, pad 2 = the 1.0 × 1.5 mm **rectangle**, pads 1 and 3 = rounded ends (and, unlike the library part, **no printed `1`/`2`/`3` on the silkscreen** — the only shape cue is the rectangular middle pad).
+
+| Pad | World (x, y) | Net | Connects to |
+|---|---|---|---|
+| **1** | 29.33, 37.71 | **`/B6`** | `J1.3` **only** |
+| **2** | 29.33, 36.41 | `Net-(JP2-C)` | **`U1.2` = the ADS1220's `~{CS}` — only** |
+| **3** | 29.33, 35.11 | **`GND`** | the ground network (`J1.4`, `J1.5`, `J1.11`, `J3.2`, `U1.4`…) |
+
+⇒ **§0.25's geometry-derived conclusion is exactly right, pad for pad**: pad 1 = header `~{CS}` leg, pad 2 = ADC `~{CS}`, pad 3 = GND, and the footprint's own name `…_Bridged12` = the factory link is **1–2**. Three independent facts now agree (net names, the footprint library name, and the copper/silks in the manufactured gerber package), so:
+
+> **The continuity-check caveat from §0.25 can be dropped as a design question.** It is no longer "we infer the pads; probe them before trusting". The pads are known. Keep a *single* 20-second continuity check purely as build-time assembly insurance (§0.28.2 below), not as research.
+
+**R2 build procedure — definitive bench instruction (`JP2` re-bridge 1–2 → 2–3):**
+
+1. **Landmark:** `JP2` is on the **bottom face, directly behind the ADC** — its pads sit between `U1`'s two pin rows (pads at `y = 35.1/36.4/37.7` vs `U1` rows at `y = 38.575` and `32.850`). Because `U1` is on the **other** side, **use an iron, not hot air**.
+2. **Identify the pads before touching them** (meter, continuity/beep):
+   | Probe | Should ring to | Meaning |
+   |---|---|---|
+   | **pad 1** | `J1` pin 3 (and, *with* the factory blob, also `U1.2`) | `/B6` end |
+   | **pad 2** (the small **rectangle**) | `U1` pin 2 (`~CS`) | **the ADC's CS** |
+   | **pad 3** | `GND` (`J1.4`/`5`/`11`, `J3.2`) | **GND end** — the target |
+3. **Cut the factory 1–2 bridge**: flux + solder wick, or score the ~0.3 mm copper neck with a scalpel at low angle. Iron ≈330 °C, short dwell.
+4. **Verify the cut:** pad 1 ↔ pad 2 must read **open** (>1 MΩ).
+5. **Bridge 2–3**: a single small solder blob across the 1.3 mm pitch. Add nothing else.
+6. **Acceptance:** pad 2 ↔ pad 3 (GND) = **0 Ω**; pad 2 ↔ pad 1 = **open**; pad 2 ↔ `U1.2` = **0 Ω** (it is the same net).
+7. **It is forgiving:** if someone bridges 2–3 *and* leaves the factory 1–2 in place, `U1.2` is still `GND` — the ADC still works, only pad 1/`J1.3` is also grounded (which the harness leaves unconnected anyway). **There is no destructive failure mode in this rework**; the only bad outcome is "no change", i.e. `~CS` still floating from the harness's point of view.
+
+### §0.28.3 Item 3 — the load-cell connector `J3` and the analog front end
+
+`J3` = `Connector_JST:JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical` (vertical, THT), footprint layer `F.Cu`, at **(36.75, 23.65) rot 180**; pad 1 is the **roundrect** pad (the pin-1 marker), pads 2–4 oval. Silkscreen `E+ / E− / S− / S+` on both `F.SilkS` and `B.SilkS`, in pin order.
+
+| Pin | World (x, y) | Net | Silk | Role |
+|---|---|---|---|---|
+| **1** | 36.75, 23.65 | **`+3.3VADC`** | `E+` | **bridge excitation = 3.3 V** (the board's own LDO output) |
+| **2** | 34.75, 23.65 | **`GND`** | `E−` | excitation return |
+| **3** | 32.75, 23.65 | `/Signal−` | `S−` | → `R8` 100 Ω → **`U1.10` = `AIN1`** |
+| **4** | 30.75, 23.65 | `/Signal+` | `S+` | → `R7` 100 Ω → **`U1.11` = `AIN0/REFP1`** |
+
+*Note the order: `S−` is pin 3 and `S+` is pin 4 — signal polarity is reversed relative to a "S+ then S−" habit. Wire to the silk, not to muscle memory.*
+
+**Is "everything is already on the board" (§0.27) true?** Yes for **signal conditioning**, with two qualifications that matter:
+
+| Block | Parts on the board | Status |
+|---|---|---|
+| Series (differential) filter | `R7`, `R8` = 100 Ω 0603 (LCSC `C22775`) | fitted |
+| Differential cap across `AIN0`/`AIN1` | **`C7` = 100 nF** 0603 (`C14663`) — it sits between `U1.10` and `U1.11`, so it is the **filter**, not a decoupler | fitted |
+| Common-mode caps to GND | `C1`, `C2` = 100 nF — **DNP, absent from the JLCPCB BOM** | **not fitted** |
+| Excitation | `+3.3VADC` fed from `U5` (RS3236-3.3) — a plain rail, **no switch, no current source** ⇒ the bridge is **continuously powered** | fitted (always on) |
+| Reference | `REFP0` = `+3.3VADC` (= excitation), `REFN0` = `GND` ⇒ **hardware is wired ratiometric** | fitted, **not used** (`vref: internal`, see below) |
+| Clock | `CLK` (`U1.3`) tied to GND ⇒ internal oscillator | fitted |
+| **ESD / TVS** | **none — the board has zero diodes** | **absent** |
+
+So: the *conditioning* is all there; what is **not** there is any ESD protection, and the cell leads are guarded only by 100 Ω series plus the ADS1220's own internal ESD diodes. Also note the front end is **3.3 V-excited, not 5 V** — §0.24.1 wrote "Excitation±" with no voltage.
+
+**Gain/excitation sanity (arithmetic).** With `gain: 128` and `vref: internal` (2.048 V) the full-scale differential input is **±2.048/128 = ±16 mV**. A 3.3 V-excited cell at 1 mV/V full load puts **3.3 mV** across the bridge ⇒ comfortably inside ±16 mV, so the 3.3 V excitation does **not** force a gain change relative to the live tuning. (`vref: internal` is what the live block uses, `Live Printer/config/printer.cfg:531`; the hardware's external option is `vref: REF0` per `ads1220.py:63`, and `REF1` is the one that conflicts with an `AIN0_AIN1` mux — `ads1220.py:68-73` — so `REF0` would be the correct external experiment if drift ever shows up. **Nothing to change now.**)
+
+**Cell reversal.** `JST PH` is a keyed series, so the plug cannot be reversed by accident. If it is force-fitted or re-pinned: `E+`↔`S+` and `GND`↔`S−` ⇒ the bridge is fed backwards through the 100 Ω signal path and the ADC sees ≈3.3 V differential. Since `AVDD` = 3.3 V, that is **at** the analog absolute-maximum, not above it ⇒ expect **garbage readings and no rail damage**, but the 100 Ω resistors then carry the bridge current (≈0.1 W). Do not test it; wire to the silk.
+
+### §0.28.4 Item 4 — board physical
+
+**Outline** (`Edge.Cuts`, closed loop; all coordinates mm):
+
+| Feature | Extent |
+|---|---|
+| Overall bbox | **15.12 × 29.15** (`x` 26.08…41.20, `y` 20.00…49.15) |
+| Main body | 15.12 × 20.36 (`y` 20.00…40.36) |
+| **Tongue** (carries `J1` only) | 13.43 × 6.35 (`x` 27.77…41.20, `y` 42.80…49.15) |
+| Left-edge relief | concave arc `(29.223, 40.360) → (30.457, 41.505) → (29.383, 42.800)`, **R ≈ 1.22 mm**, deepest point `x = 30.457` — i.e. a bite ≈2.2 mm into the tongue's left edge, purpose **undocumented** |
+| Thickness / layers | **1.60 mm**, **4 copper layers**: `F.Cu / 0.1 prepreg / In1.Cu / 1.24 core / In2.Cu / 0.1 prepreg / B.Cu` (`setup.stackup`), corroborated by `Gerber/plimsoll.GTL + .G1 + .G2 + .GBL` |
+| Vias | tented on both sides (`setup.tenting`) |
+
+Four layers with 0.1 mm to the inner copper is good news for the analog front end: the filter has a solid reference immediately under it.
+
+**Mounting — exactly one hole.** `H1` = `MountingHole_3.2mm_M3`, **NPTH 3.2 mm** (electrically isolated), at **(36.60, 31.84)**: right side of the main body, **4.60 mm** from the right edge, 8.5 mm up from the tongue step, **17.2 mm** from `J1.1`, **8.2 mm** from `J3.1`, and **5.1 mm** from the nearest part (`C8` at 33.33, 35.805). An M3 pan head (≈Ø5.5) clears every component. The nearest *board feature* is the relief arc's neighbourhood only in `y`; nothing else is within 4 mm of the hole.
+
+**Faces and stacking (cable vs stacked).**
+
+| Item | Face | Consequence |
+|---|---|---|
+| All 12 SMD parts (`POS-Top.csv` 12 rows, `POS-Bottom.csv` empty) | **top** | ADC, LDO, filter, caps all face away from the mating header |
+| `J1` 2×6 2 mm **female socket** | **bottom** | the harness must be a **male** 2×6 2 mm header plugging in **from below**; the ADC faces up |
+| `J3` JST PH | **top** | the load-cell plug enters from **above**, i.e. the **same** side as the ADC and the **opposite** side from the harness — route the cell cable around the board, not across `U1` if avoidable |
+| `JP2` solder jumper | **bottom** | do the R2 rework **before** the module is mounted/plugged |
+| Board-level silk (`CDS1220 Mini`, project URL, the `J1` pin legend) | **bottom** | the labelled face *is* the harness face — read it from below |
+
+**Heights: UNKNOWN.** The project carries 3D-model *links* (`J1`, `J3`, `U1`, `U5`, passives) but no dimensions, so nothing here may be quoted as a clearance. Firm physical facts only: `J1` is a 2 mm-pitch **vertical THT pin socket**, `J3` a **vertical JST PH**, everything else ≤ 0805 / SOT-23-5 / TSSOP-16. **Measure with calipers** before designing a bracket.
+
+**Mounting recommendation that falls out of the geometry** (answers §0.24.5's "free-hanging board" risk using the board's own hardware): a small bracket that carries a **2×6 2 mm male header** for the socket **plus** an **M3 standoff at `H1`** supports the module at both ends 17.2 mm apart — no pouch, no strain-relieved strap.
+
+### §0.28.5 Item 5 — the **FINAL R2 HARNESS TABLE**
+
+#### MOD-1 (new prerequisite): one wire, `+3.3VADC` → `+3V3`
+
+The single most important finding of the whole parse: **this board needs *two* supply rails, and the EBB36 Gen2 can only supply one of them.**
+
+| Rail | Pads on the board | Fed by |
+|---|---|---|
+| **`VBUS` = 5 V** | `J1.1`, `U5.1` (VIN), `U5.3` (EN), `C6.1` | the harness |
+| **`+3.3VADC`** | `U5.5` (VOUT), `U1.12` AVDD, `U1.9` REFP0, `J3.1`, `C8.1`, `C10.1`, `C11.1`, `C12.2` | the on-board LDO |
+| **`+3V3`** | **`J1.2`, `U1.13` DVDD, `C9.1` — and nothing else** | **the harness only** |
+
+There is **no** resistor, jumper or net-tie between `+3V3` and `+3.3VADC` (the BOM contains exactly two resistors, both 100 Ω in the filter). `U1.13` is `DVDD` per `plimsoll.kicad_sch`, so 5 V alone powers the analog side and leaves the digital core dead. And the EBB36 Gen2 has **no 3.3 V connector pin** to bring it out (`sch36.txt`: the I²C port is 5 V/GND/SCL/SDA with `R34`/`R35` 10 k to 3.3 V and `R40`/`R41` 470 Ω + `RB521S-30` clamps; every other header is 5 V, 24 V or a GPIO — §0.27.7 UNKNOWN 1 stands).
+
+⇒ **MOD-1:** solder **one 30 AWG wire from `U5` pin 5** (world **36.13, 40.615** — the LDO's VOUT pad, 1.325 × 0.6 mm) **to `J1` pin 2** (29.48, 45.48; 8.2 mm, the shortest run). Fallback if the SOT-23 pin is too fine: **`J3` pin 1** (36.75, 23.65) is the same net and is a through-hole.
+
+- **Verify before power:** `J1.2` ↔ `U5.5` = 0 Ω.
+- **Verify with power:** 5 V on `J1.1` ⇒ **3.3 V on `J1.2`** (and ~3.3 V on `J3.1`).
+- **Consequence:** the module becomes **single-supply 5 V**; the LDO now carries AVDD + DVDD (≈0.5 mA — trivial), and `J1.2` is left **unconnected in the harness**.
+- **Warning:** after MOD-1 the module must **not** be re-stacked on a Plimsoll host (which supplies its own 3 V3 on `J1.2`) without removing the strap — two sources on one node.
+
+#### The harness (7 conductors, 4 EBB36 connectors, EBB36 side identical to §0.24.4/§0.26)
+
+| # | EBB36 Gen2 pin | EBB36 landing point | `J1` pin | Board net | ADS1220 pin | Klipper option (MCU name `extruder_mcu`, §0.24.5) | Wire colour |
+|---|---|---|---|---|---|---|---|
+| 1 | **`5V`** | **I²C port** (`P6`) | **1** | `VBUS` | (→`U5` VIN/EN) | — (power) | **red** |
+| 2 | **`GND`** | **I²C port** (`P6`) | **4** | `GND` | `DGND` (4/13) | — (power) | **black** |
+| 3 | **`PA7`** (the port's `SCL`) | **I²C port** (`P6`) | **10** | `/B3` | **1 `SCLK`** | `spi_software_sclk_pin: extruder_mcu:PA7` | **yellow** |
+| 4 | **`PA6`** (the port's `SDA`) | **I²C port** (`P6`) | **6** | `/B5` | **16 `DIN` (MOSI)** | `spi_software_mosi_pin: extruder_mcu:PA6` | **green** |
+| 5 | **`PB5`** | **probe port**, servo/control pin (§0.24.4: the only "direct connection to the MCU") | **8** | `/B4` | **15 `DOUT` (MISO)** | `spi_software_miso_pin: extruder_mcu:PB5` | **white** |
+| 6 | **`PD0`** | **filament port** | **12** | `/C13` | **14 `~{DRDY}`** | `data_ready_pin: extruder_mcu:PD0` | **blue** |
+| 7 | — (software) | — | **— (none)** | — | — | `cs_pin: extruder_mcu:PA2` — **phantom**, onboard run LED (never wired) | — |
+| 8 | optional 2nd `GND` | I²C port, 2nd ground wire | **11** | `GND` | `DGND` | — | **black** |
+| M | **MOD-1** strap | on the module | (`J1.2` unused) | `+3.3VADC`→`+3V3` | 13 `DVDD` | — | (on-board wire) |
+
+**Not wired, deliberately:** `J1.3` (`/B6` — supplied by the `JP2` 2–3 blob), `J1.2` (supplied by MOD-1), `J1.5`/`J1.11` (redundant GND; `J1.11` only if #8 is used), `J1.7`/`J1.9` (**dead ends** — nothing to connect).
+
+**Config block this table maps to** (klipper `v0.14.0-7`; option names verified against the live block `Live Printer/config/printer.cfg:520-533` and `klippy/extras/ads1220.py`):
+
+```
+[load_cell plimsoll]
+sensor_type: ads1220
+cs_pin: extruder_mcu:PA2                 # phantom; see JP2 2-3
+data_ready_pin: extruder_mcu:PD0         # J1.12  /C13  -> U1.14 ~DRDY
+spi_software_sclk_pin: extruder_mcu:PA7  # J1.10  /B3   -> U1.1  SCLK
+spi_software_mosi_pin: extruder_mcu:PA6  # J1.6   /B5   -> U1.16 DIN
+spi_software_miso_pin: extruder_mcu:PB5  # J1.8   /B4   -> U1.15 DOUT
+spi_speed: 256000
+input_mux: AIN0_AIN1
+gain: 128
+sample_rate: 330
+vref: internal
+counts_per_gram: 127.5427
+reference_tare_counts: -115000
+```
+
+(`bus.MCU_SPI_from_config(config, 1, …)`, `ads1220.py:76` ⇒ mode 1 is set in code, not in the config; `data_ready_pin` is required and must be on the same MCU, `ads1220.py:80-87`.)
+
+**Build & first-power sequence.** 1) continuity-check every wire to the **`U1`/`U5` pin**, not to the pad number; 2) `JP2` 2–3 (§0.28.2) and **MOD-1** (§0.28.5) done and verified; 3) power the module alone from a **current-limited 5 V** (expect well under 1 mA before the ADC is talked to) and confirm 3.3 V on `J1.2`/`J3.1`; 4) then connect to the EBB36 and `FIRMWARE_RESTART`. Sleeve length ~10–15 cm, kept away from the heater and fan PWM (§0.24.5 unchanged; drop to `spi_speed: 128000` if reads look noisy).
+
+**Cost of R2 as now specified:** one solder blob (`JP2` 2–3), one wire (**MOD-1**), 7 harness wires, and the I²C port + the filament input + the probe port's servo pin are consumed on the EBB36.
+
+### §0.28.6 Item 6 — surprises, and the corrections this section forces on earlier records
+
+| # | Finding | Record that must be amended |
+|---|---|---|
+| **C-1 (blocking)** | The board needs **5 V *and* 3.3 V**. `DVDD` (`U1.13`) is on `+3V3`, which exists **only** on `J1.2`; nothing on the board links it to the LDO's `+3.3VADC`. 5 V alone leaves the ADC's digital core unpowered. | **§0.24.1** "the board expects **5 V** on the header, not 3.3 V" — half right; **§0.24.5** "Power: 5 V + GND from the I²C header" — **incomplete**; **§0.26** "power 5 V + GND from the I²C header" — **incomplete**. All three now need **MOD-1**. |
+| **C-2** | **There are no ESD diodes or TVS on this board.** `D2`/`D3` are net labels for the host MCU's `PD2`/`PD3` (same family as `B3`/`B4`/`B5`/`B6`/`C13`), and they reach **`J1.7` and `J1.9` only**, with zero track segments and no `U1` pin. The BOM has two resistors and six capacitor values, no diodes; `U1.6`/`U1.7` are explicitly unconnected. | **§0.24.1**'s "`D2`/`D3` ESD diodes on the SPI/DRDY nets" ⇒ **wrong**; delete. (Good news: `J1.7`/`J1.9` are free dead ends.) |
+| **C-3** | Decoupling is **not** what §0.24.1 described: `VBUS` has `C6` = **1 µF**; the 10 µF (`C11`) and 1 µF (`C10`) sit on the **`+3.3VADC`** analog rail; `C7` is the **differential filter across `AIN0`/`AIN1`**, not a supply cap. | **§0.24.1** "`C11 10u` on VBUS, `C7/C8/C9 100n`". |
+| **C-4** | Excitation is **3.3 V** (`J3.1` = `+3.3VADC` = LDO output), not 5 V; the hardware is wired **ratiometric** but the driver runs `vref: internal`. | **§0.24.1 / §0.26** — worth stating explicitly; no config change. |
+| **C-5 (new, mechanical)** | Single M3 **NPTH** hole at (36.6, 31.84); 4-layer 1.6 mm; tongue 13.43 × 6.35; `J1` is a **female socket on the bottom**, `J3` on the top, `JP2` on the bottom ⇒ the harness header must be **male**, the rework happens before mounting, and the board can be supported at **both** ends (header + hole). | **§0.24.5**'s mechanical risk bullet — the board's own hardware is the fix, no pouch needed. |
+| **C-6 (cosmetic)** | Silk prints **`CDS1220 Mini`**; `J3`'s value field says **`Loadd Cell`**; the `J1` legend exists **only** on the bottom face and `JP2` has **no printed pin numbers**. | none — noted so nobody is surprised. |
+
+**Thermal / 85 °C question:** every fitted part is **ceramic SMD** (0603/0805) plus two ICs; the only through-hole parts are `J1`/`J3` (hand-fit, absent from the JLCPCB BOM). **No electrolytic, no tantalum** anywhere ⇒ there is no wet-capacitor life/venting limit on the toolhead. Part-level dielectric/voltage ratings are **not** in the project (the BOM carries LCSC codes only) — see UNKNOWN 3.
+
+### §0.28.7 Residual UNKNOWNs
+
+1. **Component heights** — `J1` socket, `J3` JST PH, and the clearance under the tongue. The project has 3D-model links, not dimensions. Calipers.
+2. **Purpose of the R≈1.2 mm left-edge relief** (y 40.36…42.80, deepest x 30.457). Not documented; do not design a bracket into that space until it is understood.
+3. **Dielectric/voltage of the four passive BOM lines** (`C22775` 100 Ω, `C14663` 100 nF, `C15850` 10 µF, `C28323` 1 µF) — LCSC codes captured, datasheets **not** fetched in this task.
+4. **Whether the operator's physical board matches this revision** — the folder holds the matching JLCPCB package, so *probably*; the §0.28.2 ring-out settles it in 20 seconds.
+5. **`PB5` as an SPI MISO** — §0.24.4's "no protection, direct MCU connection" stays a **documentation** fact; no measurement taken.
+6. **No EBB36 `[load_cell]` bring-up has happened yet**, so 256 kHz soft SPI over a harness next to a 120 W heater is still unproven on this hardware (unchanged from §0.24.5).
+7. Alternatives ladder UNKNOWNs from §0.26/§0.27 are unchanged and unaffected by this parse.
