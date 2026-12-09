@@ -1859,3 +1859,30 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
 * Deliverable: §0.24.1–§0.24.8 (items 1–6), with the free-pin ledger, the four wire headers/risks, the revised ranking
   (ADS1220-soft-SPI-on-EBB36 now option 1, CS1237 promoted to 2, mainboard ADS1220 demoted to 3, HX717 4, ADS122C04 5,
   ADS1120 dead) and the refreshed open questions (Q1/Q2 resolved; six new gates, the blocking one being the fifth pin).
+
+## 2026-12-08 (cont.) — §0.24.9 operator Q3–Q6 folded in, and §0.25 R2 datasheet check (ADS1220 `~CS` low) + `JP2` resolved
+
+* Scope: lead messages (Q3–Q6 answers) and task `01a25940`. Read-only: one TI PDF plus the board's own `plimsoll.kicad_sch`.
+  No box access, no config change, nothing flashed, nothing pushed, `DECISIONS.md`/`PROJECT_STATUS.md` untouched.
+* **Q3–Q6 folded into §0.24.9.** Tach: plan keeps a tach, fallback (tach cut) accepted, no pin contortion — and the finding
+  that on the EBB36 Gen2 the **only tach-capable output is FAN2 `PD2` + `PA4`** (vendor sample has no tach on FAN1/`PA5`), so
+  "hotend fan tach survives" implies the hotend fan goes to FAN2; **`PA4` must be configured without `^`** (the PB14 lesson;
+  the vendor sample uses no `^` on any tach). Transport: USB locked, only-CAN-future rationale recorded, plus the honest
+  context (main MCU already runs CAN via the CB1 `gs_usb` adapter; a USB-CAN dongle would be a separate `can1`). Fans: 24 V
+  per fan, amps still unmeasured ⇒ checklist item, plus the **reversed FAN0/FAN2 jumper pin-order** hazard. LED: 3-pin plug,
+  `PC7` 5 V-buffered / 3.3 V logic — fine.
+* **§0.25 verdict: R2 SAFE.** TI SBAS501 explicitly supports a permanently-low `~CS` (p.4 pin table "Connect to DGND if not
+  used"; p.9 timing note 2; p.36 §8.5.1 / §8.5.1.1), frames commands by clock count (`complete command` = command byte +
+  register bytes), and **self-resynchronises** via the SPI timeout (§8.5.1.6: 14000 × t_MOD normal / 28000 × t_MOD turbo =
+  ≈54.7 ms, then "the next SCLK pulse starts a new communication cycle"). p.51 §9.1.6 makes only the CS *GPIO setup* step
+  conditional, so POR/RESET/WREG/RREG/START/SYNC/DRDY all behave identically. Benign caveats: DOUT/DRDY is always driven with
+  CS low (single slave — true here) and DRDY is always actively driven. Klipper's `ads1220.py` already issues whole commands
+  per transfer (`:206-218`) and validates the reset image on every start (`:179-192`), so there is no permanent desync path.
+* **`JP2` RESOLVED (was UNKNOWN):** `Jumper:SolderJumper_3_Bridged12` at `(256.54, 181.61)` rot 270 — a 3-pad SPDT selector,
+  pads 1+2 factory-bridged. Geometry-resolved nets: **pad 1 = header `~{CS}`/`B6`**, **pad 2 = the ADS1220's `~{CS}`**
+  (wire runs toward `U1` at x = 218.44), **pad 3 = GND** (wire to the GND symbol at 194.31). Factory 1–2 = normal SPI;
+  **2–3 = ADC `~{CS}` to GND** — the strap-low option is designed into the board. Residual: confirm pad orientation by
+  continuity (factory state pads 1–2 ring together, pad 3 isolated and ringing to GND); R2 stands either way.
+* Cross-references patched so §0.24 is no longer stale: §0.24.1 schematic bullet, §0.24.4 R2, §0.24.5 CS row + jumpers risk,
+  §0.24.8 items 1–2 (R2 = recommended, R3 no longer needed, JP2 closed).
+* Deliverable: §0.24.9 + §0.25.1–§0.25.6.

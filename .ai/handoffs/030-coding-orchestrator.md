@@ -2105,7 +2105,7 @@ for free (§0.24.3).
 - `J1 Conn_02x06_Odd_Even` — the toolhead mating header: 2×6, **2 mm pitch, not keyed**.
 - `J3 LoaddCell` — the cell: `Signal+`, `Signal−`, `Excitation+`, `Excitation−`.
 - `D2`/`D3` ESD diodes on the SPI/DRDY nets; `R7`/`R8` 100 Ω series; **`JP2` sits on the `~{CS}` net** (purpose
-  **UNKNOWN** from the text extraction — see §0.24.4 R2).
+  **UNKNOWN** from the text extraction — see §0.24.4 R2; **resolved in §0.25.5: a 3-pad CS selector**).
 - `REFP0`/`REFP1` are on the `+3.3VADC` net, but the driver runs `vref: internal` today, so the reference is unchanged
   whatever the board does with them.
 
@@ -2212,10 +2212,11 @@ assumptions.** Preferred if the operator accepts the wiring.
 
 **R2 — strap `~{CS}` low in the harness and give Klipper a phantom `cs_pin`.** With a single device on the bus, tying the
 ADS1220's `~{CS}` to GND is the classic single-slave trick, and `cs_pin` can point at `EBB:PA2` — a real, unused MCU pin
-that is **not wired anywhere**, so Klipper's toggling only blinks the onboard run LED. Cost: nothing. **UNKNOWN and
+that is **not wired anywhere**, so Klipper's toggling only blinks the onboard run LED. Cost: nothing. ~~**UNKNOWN and
 therefore blocking:** whether the ADS1220's serial interface re-frames correctly on an 8-clock boundary with `CS`
-permanently low is a datasheet question (SBAS501), not something to assume. `JP2` sits on the `~{CS}` net and may exist
-for exactly this, but its function could not be determined from the text extraction. **Cheapest option; check this first.**
+permanently low is a datasheet question (SBAS501), not something to assume.~~ **RESOLVED 2026-12-08 — see §0.25: the
+datasheet explicitly supports a permanently-low `~CS` (with an SPI-timeout self-resync), and the board even ships a CS
+selector (`JP2`) for exactly this ⇒ R2 is SAFE and is now the recommended option.**
 
 **R3 — use the probe-port `PB8` for `~{DRDY}`.** Only if a measurement shows `PB8` is a plain 3.3 V input with the voltage
 jumper out (the wiki says the probe pin is "protected against over voltage via an opto-coupler" and pulled up to the
@@ -2232,7 +2233,7 @@ jumper-selected 5 V/24 V rail; a logic-level DRDY cannot drive an opto LED, so t
 | Load-cell ADC | `mini_ads1220` (ADS1220), **no MCU**: `[load_cell] sensor_type: ads1220` | keep the section name `[load_cell plimsoll]`, and keep `extruder_mcu` as the **MCU name** (`[mcu extruder_mcu]`) so no other pin reference in `printer.cfg` churns |
 | SPI | **software**: `spi_software_sclk_pin: PA7`, `spi_software_mosi_pin: PA6`, `spi_software_miso_pin: PB5`, `spi_speed: 256000` | `ads1220.py:76`, mode 1 |
 | DRDY | `data_ready_pin: PD0` | required and same-MCU (`ads1220.py:80-87`) |
-| CS | `cs_pin:` per R1/R2/R3 | the only open decision |
+| CS | `cs_pin:` per R1/R2/R3 — **R2 recommended and proven safe (§0.25)**: `cs_pin: EBB:PA2` (phantom) + JP2 pads 2–3 | the only open decision, now cheap |
 | Power | 5 V + GND from the **I²C header** | `U5` is fed from `VBUS`; **never** take power from the probe port, whose rail is jumper-selected 5 V/24 V — 24 V onto `VBUS` destroys `U5` and the ADC |
 | Tuning | `input_mux: AIN0_AIN1`, `gain: 128`, `sample_rate: 330`, `vref: internal`, `counts_per_gram: 127.5427`, `reference_tare_counts: -115000` | carry across verbatim |
 
@@ -2244,8 +2245,8 @@ first (it carries four of the seven conductors), bring `PB5`/`PD0` as single wir
 **Risks.**
 
 - *Jumpers*: the probe port's voltage jumper sets a **5 V or 24 V** rail — it must be out (or left at 5 V), and its power
-  pin must not feed the ADC. `JP2` on the ADC board is **UNKNOWN** (§0.24.4 R2); it is the one jumper that could silently
-  decide the whole build.
+  pin must not feed the ADC. `JP2` on the ADC board is **resolved in §0.25.5** (CS selector; factory = header CS, 2–3 =
+  ADC `~{CS}` to GND) — it is the jumper that makes R2 a one-blob rework instead of a harness hack.
 - *I²C pull-ups*: 10 kΩ to **3.3 V** on `PA6`/`PA7`, plus a 470 Ω series and a 3.3 V Schottky clamp — harmless for
   push-pull SPI at 256 kHz and 3.3 V-clamped, so no back-feed into a 3.3 V part. **No pull-up removal needed.** The bus
   must have no other device on `PA6`/`PA7`.
@@ -2300,9 +2301,11 @@ correct. One inconsistency in our own file: its comment says "spi_speed is left 
 
 **Still open — and these gate the loadcell window:**
 
-1. **Which fifth pin** (§0.24.4): **R1** move the X endstop to the mainboard, **R2** strap `~{CS}` low + phantom `cs_pin`
-   (needs the ADS1220 datasheet check), or **R3** measure `PB8`. **The only blocking decision.**
-2. **`JP2`** — what the solder jumper on the `~{CS}` net actually does (**UNKNOWN** from the schematic text).
+1. **Which fifth pin** (§0.24.4): **R2 is now PROVEN SAFE (§0.25) and recommended** — `cs_pin: EBB:PA2` (phantom) + JP2
+   pads 2–3 ⇒ 4-wire build, zero rework beyond one solder blob. **R1** (move the X endstop to the mainboard) stays as the
+   no-rework alternative; **R3** (measure `PB8`) is no longer needed. Operator still confirms the JP2 continuity check.
+2. ~~**`JP2`** — what the solder jumper on the `~{CS}` net actually does~~ **RESOLVED (§0.25.5):** a 3-pad
+   `SolderJumper_3_Bridged12` CS selector — factory 1–2 = header CS → ADC, 2–3 = **ADC `~{CS}` → GND**.
 3. **Mechanical mount** on the EBB36 Gen2: bracket or pouch, plus strain relief for the load-cell harness.
 4. **Header power-pin positions** on `J1` — read off the silkscreen (`mini.jpg` or the board in hand) before crimping; the
    five signals are settled, the power/GND positions are not.
@@ -2313,3 +2316,136 @@ correct. One inconsistency in our own file: its comment says "spi_speed is left 
 
 **Requested next step:** none from me beyond this section. If the lead wants **R2** unblocked, the next read is the ADS1220
 datasheet (SBAS501) on `CS`-low framing — one page, no box access.
+
+### §0.24.9 Operator answers to Q3–Q6, folded in (received 2026-12-08 while this pass ran)
+
+**Q3 TACH — "prefer the hotend fan tach to survive, but it can be cut if absolutely necessary."** Plan stays: keep a tach,
+fallback (tach cut → fixed-speed fan) is acceptable and **no pin contortion for it**. Two consequences for the target map:
+
+- On the EBB36 Gen2 the **only tach-capable fan output is FAN2 (`PD2`) with tach `PA4`** — the vendor sample has
+  `#[heater_fan 3w_fan2] pin: EBB:PD2` / `#tachometer_pin: EBB:PA4`, while `[heater_fan hotend_fan] pin: EBB:PA5` has
+  **no tach line at all** (`sample-bigtreetech-ebb36-gen2-v1.0.cfg:52-59`). So "hotend fan tach survives" ⇒ the **hotend
+  fan must be wired to FAN2**, and part cooling takes FAN0/FAN1. If the blowers need FAN2's PWM, the tach is what gets cut —
+  which the operator has already accepted.
+- **PA4 pull-up check (the PB14 lesson):** the vendor sample writes the tach as `tachometer_pin: EBB:PA4` with **no `^`**
+  (the only `^` in the whole file are the probe `^!PB8` and the diag `^PD1`, lines 65/79). The PB14 failure on the H36 was a
+  `^` internal pull-up fighting the fan's open-collector tach, so **configure PA4 without `^`** and treat "rpm stuck at 0" as
+  a signal-level question, never as "add a pull-up". Matches §0.23.1's FAN2/`PA4` row.
+
+**Q4 TRANSPORT — "might switch to CAN at a later date. At the moment I just need the printer to work and USB is already
+shown to work on the Zero. If I did go CAN I would use a USB-to-CAN board, as I'm still unsure about the mainboard's CAN
+implementation."** Recorded and **not re-opened**: USB is the locked decision for this migration. Honest context, stated once:
+the **main MCU already runs CAN through the CB1's `gs_usb` adapter** with no issues for months, so the uncertainty is about
+the *toolhead* CAN path (two dead H36 boards, `D-20261128b`) — which is fair. If a USB-CAN dongle is ever added it becomes a
+**separate `can1` interface**, not a change to the CB1's existing `can0` role.
+
+**Q5 FANS — "Yes, 24V per fan."** All three (hotend + two blowers) run on the **24 V jumper setting**; the **amperage is
+still unmeasured**, so `1 A/output` stays a **checklist item, not a blocker**: *verify no brownout at full duty on all three
+fans simultaneously*. **Window-checklist hazard, carried from §0.23.1: the FAN0 and FAN2 voltage-jumper pin order is
+reversed** on the EBB36 — set each jumper against the silkscreen, not by assuming FAN2 mirrors FAN0.
+
+**Q6 LED — "Yes, 3-pin plug."** 5 V WS2812-class strip on the 3-pin RGB port, `PC7`. PC7 is **5 V-buffered** but still
+**3.3 V logic in**, which is exactly what Klipper drives — fine, no level shifter, no pin change.
+
+---
+
+## §0.25 R2 check: ADS1220 with `~CS` strapped permanently low — datasheet read (TI **SBAS501**), plus the **JP2** answer (2026-12-08)
+
+Task `01a25940`. Read-only: one datasheet PDF plus the board's own schematic file. No box access, no config change, nothing
+flashed, nothing pushed.
+
+**Source:** `https://www.ti.com/lit/ds/symlink/ads1220.pdf` (3.2 MB PDF, 54 pages, text-extracted with `pypdf`; revision line
+"SBAS501D – MAY 2013 – REVISED MAY 2026", p.36 footer). Page numbers below are the PDF's own printed page numbers.
+
+> ### **VERDICT: R2 SAFE.**
+> The ADS1220 is *explicitly designed* for a permanently-low `~CS` and has a documented self-resynchronising SPI timeout,
+> which removes the only thing that could have made this unsafe. R2 also turns out to be **supported by the board itself**:
+> `JP2` is a CS selector with a factory-default "CS from the toolhead" position and an alternative "**ADC `~CS` → GND**"
+> position.
+
+### §0.25.1 (a) Does the interface frame correctly without `CS` edges?
+
+Yes — framing is by **clock count**, and the datasheet says so in three places:
+
+- p.36 §8.5.1: "…**If the serial bus is not shared with any other device, CS can be tied low permanently** so that only
+  signals SCLK, DIN, and DOUT/DRDY are required to communicate with the device."
+- p.36 §8.5.1.1: "CS must remain low for the duration of the serial communication. When CS is taken high, the serial
+  interface is reset… **If the serial bus is not shared with another peripheral, CS can be tied low.**"
+- p.36 §8.5.1.6: "This feature is especially useful in applications where **CS is permanently tied low and is not used to
+  frame a communication sequence.** … For the RREG and WREG commands, **a complete command includes the command byte plus
+  the register bytes** that are read or written."
+
+That maps one-to-one onto Klipper's driver, which already issues complete commands per transfer: `send_command()` is a
+one-byte `spi_send` (RESET `0x06`, START/SYNC `0x08` are single-byte commands), `read_reg()` is one `spi_transfer` of
+command + data, `write_reg()` is one `spi_send` of command + register bytes (`klippy/extras/ads1220.py:206-218`).
+
+### §0.25.2 (b) Any prohibition or caveat?
+
+**No prohibition** — CS-to-GND is endorsed in three independent places: the pin table (p.4: "CS … Chip select; active low.
+**Connect to DGND if not used**"), the timing-table footnote (p.9, note 2: "CS can be tied low permanently in case the serial
+bus is not shared with any other device"), and §8.5.1/§8.5.1.1/§8.5.1.6 (p.36).
+
+Three caveats, all benign in our topology:
+
+- p.36 §8.5.1.5: "DOUT/DRDY goes to a high-impedance state when **CS is high**" ⇒ with CS low it is **always driven**. Safe
+  only because the bus is single-slave (MISO goes to `PB5` and nowhere else).
+- p.36 §8.5.1.3: "The DRDY pin is **always actively driven, even when CS is high**" ⇒ the dedicated `DRDY` trigger keeps
+  working, which is also what Klipper requires (`data_ready_pin` is mandatory, `ads1220.py:80-87`).
+- The "clock 8 extra SCLKs to force DOUT high" note in §8.5.6 (p.41) belongs to the **CS-polling** method and does not apply.
+- Klipper will still toggle its phantom `cs_pin` around every transfer. With `cs_pin: EBB:PA2` that only blinks the onboard
+  run LED; the ADS1220 sees a continuous low and nothing else changes.
+
+### §0.25.3 (c) Can a partial/garbled transfer desync it permanently?
+
+**No.** p.36 §8.5.1.6: "Whenever a complete command is not sent within **14000 × t_MOD** (normal mode, duty-cycle mode) or
+**28000 × t_MOD** (turbo mode), **the serial interface resets and the next SCLK pulse starts a new communication cycle.**"
+With `t_MOD = 1/f_MOD` and `f_MOD = 256 kHz` normal / `512 kHz` turbo (p.9 timing footnote), that is a **fixed ≈54.7 ms**
+self-recovery in both modes. Independently, Klipper validates the reset state on every start: `reset_chip()` sends RESET
+(`0x06`) and then requires all four configuration registers to equal the reset image, else it raises *"Invalid ads1220 reset
+state"* (`ads1220.py:179-192`) — a Klipper restart always lands in a known state. **There is no permanent desync path**, and no
+START/SYNC rescue command is needed.
+
+### §0.25.4 (d) Does power-on timing and pre-conversion register access still work `CS`-low?
+
+Yes — p.51 §9.1.6 pseudo-code makes **exactly one step conditional on CS**: "**If the CS pin is not tied low permanently**,
+configure the microcontroller GPIO connected to CS as an output". Everything else is unconditional and identical: POR delay
+(min. 50 µs), RESET `06h`, WREG configuration, optional RREG read-back, START/SYNC `08h`, then the loop "wait for DRDY low →
+24 SCLK rising edges". That is precisely Klipper's `reset_chip()` → `setup_chip()` → DRDY-triggered batch read.
+
+### §0.25.5 `JP2` — **resolved** (was UNKNOWN in §0.24.1/§0.24.4): the board has a built-in CS-strap option
+
+From `plimsoll.kicad_sch`: **`JP2` is `Jumper:SolderJumper_3_Bridged12`** at `(256.54, 181.61)`, rotation 270 — a **3-pad
+SPDT solder jumper with pads 1+2 factory-bridged**, i.e. a *selector*, not a simple strap. Its three nets, resolved from the
+symbol's own pin geometry (pin 2 is at local `(0, −3.81)` and maps exactly onto the wire end at `(252.73, 181.61)`; pins 1/3
+are at local `(∓5.08, 0)` mapping to `(256.54, 176.53)` and `(256.54, 186.69)`):
+
+| pad | coordinate | net | evidence |
+|---|---|---|---|
+| 1 (top) | 256.54, 176.53 | `~{CS}` / `B6` — the **toolhead header's CS** | wire to the `~{CS}` label at 262.89, 176.53 |
+| 2 (middle) | 252.73, 181.61 | the **ADS1220's `~{CS}` pin** | wire runs toward `U1`, which sits at x = 218.44 |
+| 3 (bottom) | 256.54, 186.69 | **GND** | wire down to the GND power symbol at 194.31 |
+
+⇒ **Factory state (1–2) = header CS → ADC CS = normal SPI**, which is what the H36 install does today. Re-bridging **2–3
+grounds the ADC's `~{CS}`** and leaves the header's CS line dangling — that *is* R2, and it is **designed in**, not a hack.
+
+*Residual:* the pad-1-vs-pad-2 orientation comes from geometry, not from a silkscreen photo. **Confirm on the physical board
+before reworking:** in factory state pads 1 and 2 ring together and **pad 3 is the isolated one** (and rings to GND). If the
+opposite ever held, R2 still stands — bridge the ADC-side pad (or the ADS1220's TSSOP pin 2) to GND directly. **`JP2`
+affects elegance, not the verdict.**
+
+### §0.25.6 What this changes, and the conditions attached
+
+R2 moves from *"UNKNOWN, blocking"* to **SAFE and board-supported**: `cs_pin: EBB:PA2` (phantom, toggles only the run LED) +
+JP2 pads 2–3 ⇒ the load cell becomes a **4-wire + 5 V/GND** build — `SCLK PA7`, `MOSI PA6`, `MISO PB5`, `DRDY PD0`, power
+from the I²C header. R1 (move the X endstop to the mainboard) remains the zero-rework alternative; **R3 (measure `PB8`) is no
+longer needed**.
+
+**Conditions for "SAFE", all of which hold or are trivial:** (1) single slave on the soft-SPI bus — true, `PA6`/`PA7`/`PB5`
+carry nothing else; (2) the phantom `cs_pin` must be a pin with no other function (`PA2`; any unused MCU pin would do);
+(3) the dedicated `DRDY` pin stays (Klipper requires it anyway); (4) do the JP2 rework **after** the continuity check;
+(5) no `^` pull-ups on the SPI pins; (6) with CS strapped low there is no per-transfer interface reset, so a soft-SPI abort
+costs **≈55 ms of stale samples** instead of one command — the loud failure mode is Klipper's *"Invalid ads1220 reset state"*,
+and a restart always recovers.
+
+*Prior art:* not needed, and not retrievable here — GitHub code search requires authentication, so other ADS1220 configs could
+not be surveyed. **UNKNOWN** whether anyone else straps it low; the datasheet is explicit enough that it does not matter.
