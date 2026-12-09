@@ -1798,3 +1798,28 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   split or a powered hub (bench decision). `BED_MESH_CALIBRATE` is the highest-risk remaining step because it streams for
   minutes.
 * Commits: local only, no push.
+
+## 2026-12-08 — EBB36 Gen2 migration research (read-only): fact sheet, H36 IO diff, loadcell ADC verdicts
+
+* Scope: task `01a25928`, handoff 030 §0.23. Research only: sources pulled, three files fetched for citation, no box
+  writes, no config changes, nothing flashed, nothing pushed.
+* Sources: BTT `EBB_GEN2/EBB36_GEN2` sample config + `BIGTREETECH_EBB36_GEN2_SCH.pdf` (5 sheets, text extracted with
+  pypdf), esoterical EBB36 Gen2 page, `global.bttwiki.com/EBB36_GEN2.html`; plus TI `ads1120.pdf` device-comparison table,
+  `ti.com/product/ADS1120`, and Klipper v0.14.0 `load_cell.py` / `ads1220.py` / `ads1x1x.py` / `hx71x.py` / `cs1237.py`.
+* Key facts established: MCU **STM32G0B1CBT6** (128 KB); Katapult offset **8 KiB** (app at `0x08002000`), DFU is the
+  first-flash path, factory pre-flash state **UNKNOWN**; 1× TMC2209 2 A; onboard **LIS2DW12TR** on SPI2; 1 heater 120 W;
+  TH0 + onboard driver NTC; FAN0/FAN1 2-pin + FAN2 3-pin with tach `PA4`; per-fan 5 V/24 V jumpers with **reversed FAN0
+  vs FAN2 pin order**; RGB `PC7` buffered to 5 V; Endstop `PA15` + Filament `PD0`; 10 kΩ-pull-up I²C header `PA7/PA6`;
+  USB-C data only (**cannot power the board**), 24 V via XT30 on the mandatory adapter; passthrough `P7` is a USB
+  downstream of an on-board **FE1.1S hub** plus a **TUSB212** redriver.
+* Loadcell verdicts: (a) ADS1120 on I²C is **impossible** — TI lists ADS1120 as SPI-only (I²C siblings are
+  ADS1119/1219/112C04/122C04), and Klipper `[load_cell]` has no I²C sensor type at all; (b) ADS1120 over SPI is out —
+  `ads1220.py` is ADS1220-specific (24-bit, 8-bit `RREG 0x20`/`WREG 0x40`), the ADS1120 is 16-bit with 16-bit commands, and
+  the only SPI pins are consumed by the onboard LIS2DW and are not broken out; (c) ranked: keep the ADS1220 on the main
+  H743 if the sensor is really bed-mounted (the config's own comment says "bed load cell"), else CS1237 or HX717 on the
+  I²C header as plain GPIO (both klipper-native, 2 pins), with ADS122C04 as the only true I²C twin and the only option
+  needing a new driver.
+* Item B drift, stated in the section: the CB1 was unreachable during the research, so the inventory comes from the
+  `Live Printer/config` snapshot (`printer.cfg` `7feaabab…`/18192 B) rather than the live `6263e5de…`. Pins are unaffected
+  by the model-block save, but it must be re-verified before any window.
+* Deliverable: six subsections (§0.23.1 A … §0.23.6 F) with tables, verdicts and six open questions.

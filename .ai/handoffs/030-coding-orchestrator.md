@@ -1840,3 +1840,186 @@ Retry order unchanged: restart → `CARTOGRAPHER_QUERY` → `G28`. If the hub dr
 is a load split (move the V4 to a different CB1 port so one hub failure cannot take both MCUs, or feed the hub from a
 dedicated 5 V supply) — that is a bench decision, not a config change. Until then, `BED_MESH_CALIBRATE` is the riskiest
 step in the chain, because it streams continuously for minutes.
+
+## §0.23 EBB36 Gen2 migration research: fact sheet, H36 IO diff, loadcell ADC path (read-only, 2026-12-08)
+
+Task `01a25928`. Sources pulled: (1) `github.com/bigtreetech/EBB` `EBB_GEN2/EBB36_GEN2` — official
+`sample-bigtreetech-ebb36-gen2-v1.0.cfg` + `Hardware/BIGTREETECH_EBB36_GEN2_SCH.pdf` (5 sheets, text extracted);
+(2) `canbus.esoterical.online/.../BigTreeTech EBB36 Gen2/README.html`; (3) `global.bttwiki.com/EBB36_GEN2.html`.
+Supporting: TI `ads1120.pdf` + `ti.com/product/ADS1120`, and Klipper `v0.14.0` source (`load_cell.py`, `ads1220.py`,
+`ads1x1x.py`, `hx71x.py`, `cs1237.py`).
+
+**Two caveats about this section.** (i) The CB1 was unreachable during the research (TCP/22 timing out, host likely down
+for the H36 work), so §0.23.3 uses the `Live Printer/config` snapshot: `printer.cfg` `7feaabab…`/18192 B — that is the
+pre-`SAVE_CONFIG` file; the live one is `6263e5de…` with the model block appended. Pins are unchanged by that save, so the
+inventory stands, but the drift is real and must be re-verified before any migration window. (ii) Everything below is
+read-only research; no box writes, no config changes, nothing flashed.
+
+### §0.23.1 A. EBB36 Gen2 fact sheet
+
+| Item | Fact | Source |
+|---|---|---|
+| MCU | **STM32G0B1CBT6**, Cortex-M0+, 64 MHz, LQFP48, 128 KB flash | wiki spec; schematic U4 "STM32G0B1CBT6" |
+| Klipper pre-flashed? | **UNKNOWN** — none of the three sources says whether the board ships with Katapult, with a BTT bootloader, or blank. Treat first bring-up as a DFU job and verify by USB enumeration | all three silent (checked) |
+| Flash layout | `No bootloader` → app at `0x08000000`; `8KiB bootloader` (Katapult) → app at `0x08002000` | wiki menuconfig rows |
+| Katapult / first flash | DFU: power off, **remove** the USB/CAN jumper (USB mode), USB from host to the *adapter* Type-C, hold BOOT, tap RST, count 5, release BOOT; then `make flash FLASH_DEVICE=0483:df11`. Afterwards Katapult over CDC | esoterical "DFU" steps 1-7 |
+| Stepper drivers | **1× TMC2209**, UART, 2 A max, flyback+ESD TVS per coil, onboard NTC under the driver | wiki "Motor Interface" |
+| Onboard accelerometer | **LIS2DW12TR** (schematic U12), SPI2: `cs PB1`, `sck PB10`, `miso PB2`, `mosi PB11` | schematic sheet 1; sample cfg `[lis2dw]` |
+| Heater outputs | 1× HE0, 120 W (24 V / 5 A), flyback protected, fused on the adapter board, screw terminals | wiki "Heater Interface" |
+| Thermistor inputs | 1× external TH0 (`PA3`, 2 kΩ pull-up, PT1000 or NTC) **plus** 1× onboard driver NTC (`PA0`, 2 kΩ) | wiki + sample cfg `[extruder]`/`[temperature_sensor EBB36]` |
+| Fan outputs | `FAN0 PD3`, `FAN1 PA5` (2-pin) and `FAN2 PD2` + **tach `PA4`** (3-pin). Per-fan **5 V/24 V jumpers**, and FAN0/FAN2 jumpers are **reversed pin order** | wiki "Fan Interface"; sample cfg |
+| Fan current | 24 V: 1 A per output. 5 V: 1.5 A total across all three. 5 V peak 1.5 A on the mainboard rail | wiki "Notes" |
+| RGB | 1× 3-pin, buffered to a **full 5 V swing**, pin `PC7`, ESD + Schottky clamp | wiki "RGB Interface"; sample cfg |
+| Switch inputs | **Filament `PD0`**, **Endstop `PA15`**, both pulled to 3.3 V, ESD/Zener/current-limit protected | wiki "Switch Interface" |
+| Probe port | multiplexed MicroProbe / BLTouch / 24 V inductive; `PB8` sensor, `PB5` servo; 5 V/24 V jumper. **The servo pin has no protection by design** | wiki "Probe Interface" |
+| Extra output | `PA2` single pin ("Output" connector) | sample cfg `[output_pin OUTPUT_PIN]` |
+| I²C | dedicated port, **10 kΩ pull-ups to 3.3 V**, 5 V + GND on the same header; sample cfg shows `i2c3_PA7_PA6` (hardware) *and* `i2c_software_scl_pin: PA7` / `sda: PA6` | wiki "I²C Interface"; schematic P6; sample cfg |
+| USB | native STM32 FS device on `PA11/PA12` **plus** `TUSB212RWBR` redriver (U9), `FE1.1S` 4-port hub (U10) and 2× `FSUSB42MUX` (U5/U8) | schematic sheet 5 |
+| Passthrough | `P7` 4-pin `5V/GND/OUT_DM/OUT_DP`, a **USB downstream port of the on-board FE1.1S hub** in USB mode | wiki ("the passthrough port will adapt"); schematic P7/U10 |
+| CAN | `PB12/PB13`, jumper select, optional 120 Ω termination jumper, JST-XH (CAN only — not for USB) | wiki |
+| Power | adapter board **mandatory**; 24 V via XT30/AMASS 2+2 (`P8`); `LN5016` buck → 5 V, `RT9020-33` → 3.3 V; **the adapter's Type-C cannot power the board** | wiki; schematic sheets 4-5 |
+| Environment | tested to a 75 °C chamber; fan recommended above 60 °C | wiki |
+
+**"Same slow-CDC class as our scanner/H36?"** Yes in kind — the G0B1's USB is the same full-speed (12 Mbit) native device
+peripheral class as the G431 on the H36, so per-device throughput is no better. What *is* different is the electrical
+path: an on-board **TUSB212 redriver**, a deliberate hub topology, and (per the wiki) "signal boosters to ensure rock
+solid USB connectivity". That is a genuine improvement over the H36's bare trace, but it is not a fix for the
+**hub-level** reset seen in §0.22 — see §0.23.6.
+
+### §0.23.2 B. What the H36 is actually doing today (`extruder_mcu`, H36 Combo V2, G431CBT6)
+
+| Function | H36 pin | Config location |
+|---|---|---|
+| X endstop | `PB3` (IO.0), pull-up, no invert | `[stepper_x] endstop_pin: ^extruder_mcu:PB3` |
+| Extruder step/dir/en | `PB9` / `PC15` / `!PC14` | `[extruder]` |
+| Extruder TMC2209 UART | `PB6`, `run_current 0.7`, `sense_resistor 0.110`, `stealthchop_threshold 0` | `[tmc2209 extruder]` |
+| Heater HE0 | `PB13` | `[extruder] heater_pin` |
+| Hotend thermistor TE0 | `PA3`, 2 kΩ | `[extruder] sensor_pin` |
+| Driver NTC | `PA0`, **4.7 kΩ** pull-up | `[temperature_sensor driver_temp]` |
+| Hotend fan PWM | `PB12` | `[heater_fan hotend_fan] pin` |
+| Hotend fan tach | `PB14`, **no `^`** (internal pull-up deliberately off) | same section, `tachometer_pin` |
+| Part cooling ×2 (paralleled) | `PB2` + `PB0` | `[multi_pin part_cooling_pins]` |
+| Toolhead LEDs | `PB5`, 3× WS2812 | `[neopixel toolhead_leds]` |
+| Plimsoll load cell (ADS1220, soft SPI) | `CS PA14`, `DRDY PA1`, `SCLK PB7`, `MOSI PA13`, `MISO PA15` | `[load_cell plimsoll]`, `sample_rate 330`, `gain 128`, `counts_per_gram 127.5427` |
+| ADXL345 | *parked*: `CS PA4`, `SCLK PA5`, `MOSI PA7`, `MISO PA6` (commented "BISECT stage 1") — the live accel is on the **Cartographer** (`[adxl345] cs_pin: scanner:PA0`) | commented block |
+| Toolhead MCU temp | internal `temperature_mcu` | `[temperature_sensor toolhead_mcu…]` |
+| EXP1 header (alias map) | `PA8, PC9, PA10, PA9, PC11, PC10, PD8, PC12` | `[board_pins]` |
+| EXP2 header (alias map) | `PB14, PB13, PC7, PB12, PC6, PB15, PC8, RST` | `[board_pins]` |
+
+Not on the toolhead: main MCU is `canbus_uuid 570424c137dd` (H743); Y endstop `^PD1`; Z endstop `probe:z_virtual_endstop`
+(Cartographer); filament runout switch `PB2` on the **main** MCU — same pin number as the H36's part-cooling pin, but a
+different chip, so no conflict.
+
+#### Comparison
+
+| Function | H36 today | EBB36 Gen2 | Verdict |
+|---|---|---|---|
+| X endstop | `PB3` (IO.0 connector) | `PA15` (Endstop connector) | **fits**, needs a re-terminated 2/3-pin plug |
+| Extruder stepper | `PB9/PC15/PC14` | `PB14/PA8/PB6` | **fits**, config-only |
+| TMC2209 UART | `PB6`, sense 0.110 | `PB3`, sense **UNKNOWN** (verify board revision) | **fits**, verify `sense_resistor` |
+| Heater | `PB13` | `PB4` | **fits** |
+| Hotend thermistor | `PA3`, 2 kΩ | `PA3`, 2 kΩ | **fits**, no change |
+| Driver NTC | `PA0`, **4.7 kΩ** | `PA0`, **2.2 kΩ** + onboard NTC | **fits**, `pullup_resistor` must change to 2200 and the type to match BTT's sample |
+| Hotend fan + tach | `PB12` + tach `PB14` | `FAN2` = `PD2` + tach **`PA4`**, 3-pin | **fits**; the EBB tach assumes 100 % duty — ours is `fan_speed: 1`, so OK. Whether `PA4` carries an internal pull-up is **UNKNOWN** (the same trap that cost us days on `PB14`) |
+| Part cooling ×2 | `PB2`+`PB0` in parallel | `FAN0 PD3` + `FAN1 PA5`, separate outputs | **fits**, better: two outputs instead of one paralleled pair; use `[multi_pin]` to keep one klipper pin |
+| Neopixel ×3 | `PB5`, 3-pin | `RGB PC7`, 3-pin, buffered 5 V | **fits**, verify the strip is 5 V and the connector pin order |
+| Load cell | ADS1220 soft-SPI, 5 pins | **no 5-pin header**; free pins are `PA2`, `PD0`, `PA6/PA7` (I²C), `PB5` (unprotected) | **GAP** — see §0.23.4 |
+| ADXL345 | parked | onboard LIS2DW (`PB1/PB2/PB10/PB11`) | **not needed** — accel lives on the Cartographer |
+| Toolhead MCU temp | internal | internal | **fits** |
+
+### §0.23.3 C. Gap list
+
+1. **Load cell (the only hard gap).** The ADS1220 needs 5 signals. The EBB36 exposes: `PA2` (Output, 1), `PD0` (Filament,
+   1), `PA6`/`PA7` (I²C, 2), `PB5` (servo, 1, explicitly unprotected). That is 5 usable pins **but** across four different
+   connectors, and `PB8` sits behind an opto-coupler with a jumper-selected (5 V or 24 V) pull-up rail, so it must be
+   treated as a probe input rather than a general GPIO. See §0.23.4 for the ranked
+   answer; the best one depends on where the load cell physically lives.
+2. **Fan current budget.** H36 drove the two part-cooling blowers as one paralleled pair, which is a hint that a single
+   H36 output could not carry them. The EBB36 gives two outputs but the **total 24 V fan budget is 1 A per output and
+   1.5 A peak on the 5 V rail**, and the wiki is explicit that all three outputs share limits. Measure the blowers before
+   committing (`UNKNOWN` today).
+3. **Fan jumper pin order.** FAN0 and FAN2 voltage jumpers are **reversed relative to each other** on the silkscreen.
+   Wrong jumper = 24 V onto a 5 V fan. This is a documented burn hazard; it belongs in the migration checklist.
+4. **No BLTouch/probe port needed** — the Cartographer is USB on the passthrough. That frees `PB8`/`PB5`, but see (1).
+5. **Nothing else is missing.** One endstop, one heater, one thermistor, one stepper, three fans, RGB, I²C, USB, CAN all fit.
+
+### §0.23.4 D. Loadcell ADC feasibility
+
+**(a) "mini ADS1120 on the EBB36 I²C pins" → NO, twice over.**
+* The ADS1120 is **SPI-only**. TI's own device-comparison table in the ADS1120 datasheet lists the ADS1120 interface as
+  `SPI`, and the I²C members of that family are the **ADS1119 / ADS1219 / ADS112C04 / ADS122C04** (`ads1120.pdf`, device
+  comparison table; also `ti.com/product/ADS1120` "Interface type: SPI"). There is no ADS1120 I²C mode to enable.
+* Even if it had I²C, Klipper `v0.14.0` `[load_cell]` accepts only `hx71x` (`hx711`/`hx717`), `ads1220`, `cs1237`,
+  `ads131m0x` (`load_cell.py` sensor factory). There is **no I²C sensor type** in `[load_cell]` at all, so the I²C route
+  is blocked in software as well as hardware.
+
+**(b) "ADS1120 over the EBB36 SPI bus" → NO without a new driver, and the pins are not exposed.**
+* Klipper's `ads1220.py` is ADS1220-specific: `WREG_CMD 0x40`, `RREG_CMD 0x20`, 4-bit register select, 24-bit samples.
+  The ADS1120 uses 16-bit commands with an 8-bit payload and a different register map, so the driver cannot talk to it.
+* The only SPI bus on the board is `spi2` and its four pins are consumed by the onboard LIS2DW (`PB1/PB2/PB10/PB11`), which
+  are not broken out to a header. Reusing them means desoldering U12 and microsoldering, plus a fifth wire for `DRDY`
+  (the LIS2DW footprint has no data-ready line). Possible for an expert, not a migration plan.
+* Therefore the correct move on the SPI side is **stay with an ADS1220-type device** (24-bit, 2 kSPS, SPI, klipper-native)
+  and solve the *pin* problem, not the chip problem.
+
+**(c) Ranked alternatives**
+
+| Rank | Option | Pins needed on EBB36 | Klipper driver | Rate | Verdict |
+|---|---|---|---|---|---|
+| 1 | **Keep the load cell off the toolhead** — wire the ADS1220 to the main H743 MCU | main-board header (5) | `ads1220` (native) | 330 SPS as today | Best *if* the sensor is really bed-mounted: the config comment in `[load_cell plimsoll]` already calls it a "**bed** load cell", in which case putting it on the toolhead board was always an accident of convenience. Needs a free 5-pin header on the OEM mainboard — `UNKNOWN`, must be checked. |
+| 2 | **CS1237 board** on the I²C header used as plain GPIO | 2 (`PA6`,`PA7`) + 5 V/GND from the same header | `cs1237` (native, in-tree) | 10 / 40 / **640** / 1280 SPS | Cleanest toolhead-side option: one 4-pin connector, no soldering. 640 SPS is enough for slow Z-offset probing; it is **not** a tap sensor. |
+| 3 | **HX717** on the I²C header as GPIO | 2 + 5 V/GND | `hx71x` (`hx717`) | 320 / 80 / 20 / 10 SPS | Same wiring, 24-bit, native driver. 320 SPS max is *below* today's 330 SPS. |
+| 4 | **ADS122C04** (TI's I²C twin of the ADS1220: 24-bit, 2 kSPS, 4-ch, I²C) | 2 (`PA6`,`PA7`) | **none** — would need a new ~150-line module | 2 kSPS | Best *hardware* fit for the I²C port and the only option that keeps today's rate/behaviour; costs a driver. Note the ADS122C04 is **not** a drop-in for `ads1220.py`. |
+| 5 | **ADS1115 / ADS1015** on I²C | 2 | `ads1x1x` (native) | 128-860 SPS | **Not usable as a load cell**: `ads1x1x` is a generic ADC pin source, not a `[load_cell]` sensor. Fine for an aux temperature/analog input only. |
+| — | ADS1120 (any transport) | — | none and incompatible | — | Rejected by (a)/(b). |
+
+Note for every option: `[load_cell]` requires the ADC to be on the **same MCU** (`hx71x.py`/`cs1237.py` raise if
+`sclk_pin['chip']` differs from `dout_pin['chip']`), so "put an I²C ADC on another board and read it remotely" is not a
+path either.
+
+### §0.23.5 E. Proposed target map + migration checklist + risks
+
+Target (USB transport, one cable, Cartographer on the passthrough):
+
+| Function | EBB36 Gen2 | Config delta |
+|---|---|---|
+| MCU | `[mcu extruder_mcu] serial: /dev/serial/by-id/usb-Klipper_stm32g0b1_<serial>-if00` | **keep the section name `extruder_mcu`** so every existing `extruder_mcu:` pin reference stays valid |
+| X endstop | `PA15` | `endstop_pin: ^extruder_mcu:PA15` |
+| Extruder | `PB14` / `PA8` / `!PB6` | step/dir/en |
+| TMC2209 | UART `PB3`, `sense_resistor` per board (verify) | uart_pin; resistor only if different |
+| Heater / thermistor | `PB4` / `PA3` | `heater_pin` |
+| Driver NTC | `PA0`, **pullup 2200** | `pullup_resistor: 2200`, thermistor type per BTT sample |
+| Hotend fan + tach | `PD2` + `PA4` | `pin`, `tachometer_pin` (and `tachometer_ppr`/`poll_interval` re-verify) |
+| Part cooling | `PD3` + `PA5` via `[multi_pin]` | update the two pins |
+| LEDs | `PC7` | neopixel `pin` |
+| Accel | unchanged — Cartographer `scanner:PA0` | none |
+| Load cell | per §0.23.4 decision | pending |
+| `[board_pins]` EXP1/EXP2 aliases | delete (H36-only) | cleanup |
+
+Migration window checklist: snapshot `printer.cfg`/`cartographer.cfg`/`probe_pressure.cfg` with timestamped backups and
+keep the H36 config as a named fallback file; flash/verify the EBB36 and confirm the `by-id` path before touching pins;
+change the toolhead block only; set every fan jumper to match the fan's voltage **after** checking the reversed FAN0/FAN2
+ordering; never have USB and CAN connected at the same time (wiki: host damage); verify `sense_resistor`; run
+`QUERY_ENDSTOPS`, `PID_CALIBRATE`, `CARTOGRAPHER_QUERY`, then a guarded `G28` before any mesh.
+
+Risks: (1) first-flash path is DFU and the factory state is `UNKNOWN`; (2) the adapter board is mandatory and the Type-C
+cannot power the board — 24 V must come from the XT30; (3) the 1 A/24 V fan budget with two blowers on one harness;
+(4) the reversed fan jumpers; (5) the load cell gap is unresolved; (6) **this migration does not by itself fix the
+§0.22 shutdown** — that was a *hub-level* reset of the external QinHeng 4-port at `usb 6-1`. What it does fix is the
+topology: with the Cartographer behind the EBB's own passthrough, the toolhead needs **one** USB cable and the external
+hub leaves the toolhead path entirely. That is a real reduction in failure surface, but it moves the Cartographer behind
+the EBB's FE1.1S hub — one more hop, never a guarantee.
+
+### §0.23.6 F. Open questions for the operator
+
+1. **Which exact "mini ADS1120" board?** Link or photo. The verdict in §0.23.4 (a) is chip-level and holds either way,
+   but if the board is actually an ADS1220/ADS122C04 the answer changes completely.
+2. **Where is the load cell physically mounted** — toolhead/nozzle force, or the bed? `[load_cell plimsoll]`'s own comment
+   says "bed load cell", which would mean it should move to the main H743, not the toolhead.
+3. **Must the hotend fan tach survive?** It fits (`FAN2 PA4`), but we should verify `PA4` has no internal pull-up before
+   the window, given the `PB14` history.
+4. **CAN as a fallback transport?** The H743 already runs `can0` and the EBB36 has CAN on `PB12/PB13` with termination.
+   A CAN toolhead would remove USB from the toolhead path entirely and is arguably the most robust answer to §0.22 — but
+   it is a different flashing/bring-up job and needs the adapter's JST-XH harness.
+5. **Part-cooling blower current** (per fan, at 24 V) to check the 1 A budget.
+6. **Is the toolhead LED strip 5 V WS2812** and does it fit a 3-pin RGB header?
