@@ -2023,3 +2023,293 @@ the EBB's FE1.1S hub — one more hop, never a guarantee.
    it is a different flashing/bring-up job and needs the adapter's JST-XH harness.
 5. **Part-cooling blower current** (per fan, at 24 V) to check the 1 A budget.
 6. **Is the toolhead LED strip 5 V WS2812** and does it fit a 3-pin RGB header?
+
+---
+
+## §0.24 Loadcell re-verify with the CORRECTED board — `mulcmu/Plimsoll` `mini_ads1220` (ADS1220) on the EBB36 Gen2 (read-only, 2026-12-08)
+
+Task `01a25935`. **Supersedes §0.23.4 on the loadcell question; corrects one row of §0.23.1.** Sources, all read this
+session: `github.com/mulcmu/Plimsoll` — repo-root `README.md` (2 726 B, quoted verbatim below), the `mini_ads1220/` file
+listing via the GitHub API, `mini_ads1220-schematic.pdf` (416 075 B, text-extracted, 1 sheet), `plimsoll.kicad_sch`
+(724 011 B, parsed for connector geometry); `wiki.fysetc.com/docs/H36-Combo-V2` (307 402 B); `global.bttwiki.com/EBB36_GEN2.html`
+and BTT's own `EBB_GEN2/EBB36_GEN2/sample-bigtreetech-ebb36-gen2-v1.0.cfg`; and the Klipper `v0.14.0-7-ge6c3e65f` sources
+already deployed on the CB1 (`klippy/extras/ads1220.py`, `klippy/extras/load_cell.py`). **No printer access was required and
+none was attempted: no box writes, no config changes, no flashing, nothing pushed.**
+
+**Headline, three lines.**
+
+1. **The device was mis-identified in §0.23.4, favourably.** It is not "an ADS1120 on I²C"; it is `mini_ads1220`, built on
+   the **ADS1220** — the exact chip Klipper's native `[load_cell] sensor_type: ads1220` already drives on the H36 today.
+   Every chip-level objection in §0.23.4 evaporates, and **there is no new driver to write**.
+2. **The obstacle is pins, not software.** A faithful H36→EBB36 migration leaves **four** wireable GPIOs free
+   (`PA6`, `PA7`, `PB5`, `PD0`); this board needs **five** signals. Exactly one pin has to be bought somewhere (§0.24.4).
+3. **The upstream H36-V2 example is wrong**: its `spi_software_mosi_pin: PB13` is the **hotend heater** on a V2, and its
+   three `spi_software_*` lines omit the `toolhead:` prefix. Our live `[load_cell plimsoll]` holds the correct V2 mapping.
+   Do not copy the README block.
+
+### §0.24.1 Item 1 — the board, verbatim from the repository
+
+`mini_ads1220/` contains: `mini_ads1220-schematic.pdf` (416 075 B), `plimsoll.kicad_sch`, `mini.jpg`, `installed.jpg`,
+`installed2.jpg`, `jlcpcb/`, `plimsoll-Library.pretty/`, plus symbol and footprint tables. **There is no BOM file and no
+per-board README** — the board's documentation is the repository-root `README.md`.
+
+`README.md`, verbatim (`README.md:31-37,45-73`; `**…**` and `_…_` are the README's own markup):
+
+> `### Mini HX717 / Mini ADS1220`
+> "Addon for a FYSETC H36 **v1** Toolhead board. Uses the 2x6 2mm expansion pin headers for mounting. Hardware spi works
+> for the H36_COMBO. The H36_COMBO_V2 changed the header pins."
+> "Straight needle 2mm 2x6 female pin header (4.3mm plastic body) fits with 6mm standoff but doesn't clear the _IO.0+1_
+> with a cable installed. A bent needle 2mm 2x6 header works (6mm plastic body) with 8mm standoff after bending the pins
+> to be straight."
+> "Klipper configs for ADS1220/HX717 configs."
+> "Users have reported **software SPI** is functional on the v2 boards."
+
+Config blocks, verbatim (`README.md:48-73`):
+
+```
+H36 V1
+sensor_type: ads1220
+cs_pin: toolhead:PB6
+spi_bus: spi1a
+data_ready_pin: toolhead:PC13
+
+sensor_type: hx717
+sclk_pin: toolhead:PB3
+dout_pin: toolhead:PB4
+```
+
+```
+H36 V2
+sensor_type: ads1220
+cs_pin: toolhead:PA14
+data_ready_pin: toolhead:PA1
+spi_software_sclk_pin:PB7
+spi_software_mosi_pin:PB13
+spi_software_miso_pin:PA15
+spi_speed: 256000
+
+sensor_type: hx717
+sclk_pin: toolhead:PB7
+dout_pin: toolhead:PA15
+```
+
+**The board has no MCU.** Unlike the repo's original "alpha" board (`README.md:9-29`, STM32F072 + HX717, with the warning
+"Crystal less main clock is problematic with Klipper"), `mini_ads1220` is a bare ADC + LDO + ESD hanging off the toolhead's
+SPI. So there is **no firmware, no USB device, no CAN node, nothing to flash** — and Klipper's same-MCU rule is satisfied
+for free (§0.24.3).
+
+**Schematic** (`mini_ads1220-schematic.pdf`, one sheet, nets and refs extracted):
+
+- `U1 ADS1220xPW` — the ADC. `U5 RS3236-3.3` LDO **fed from the header's `VBUS`** ⇒ the board expects **5 V** on the
+  header, not 3.3 V; a second low-noise LDO makes `+3.3VADC` for the analog rail. `C11 10u` on VBUS, `C7/C8/C9 100n`.
+- `J1 Conn_02x06_Odd_Even` — the toolhead mating header: 2×6, **2 mm pitch, not keyed**.
+- `J3 LoaddCell` — the cell: `Signal+`, `Signal−`, `Excitation+`, `Excitation−`.
+- `D2`/`D3` ESD diodes on the SPI/DRDY nets; `R7`/`R8` 100 Ω series; **`JP2` sits on the `~{CS}` net** (purpose
+  **UNKNOWN** from the text extraction — see §0.24.4 R2).
+- `REFP0`/`REFP1` are on the `+3.3VADC` net, but the driver runs `vref: internal` today, so the reference is unchanged
+  whatever the board does with them.
+
+**J1 pinout, derived from geometry — not guessed.** J1 is placed at `(93.98, 54.61)`, rotation 0, in
+`plimsoll.kicad_sch`; its five signal wires sit on a 2.54 mm row grid and carry **two labels each** — the signal name and
+the *H36-v1 MCU pin name*. The pairing is unambiguous:
+
+| J1 row | signal | header position label | H36 v1 MCU pin | STM32G0 SPI1 role |
+|---|---|---|---|---|
+| 1 | `~{CS}` | `B6` | `PB6` | chip select (GPIO) |
+| 2 | `MOSI` | `B5` | `PB5` | SPI1_MOSI |
+| 3 | `MISO` | `B4` | `PB4` | SPI1_MISO |
+| 4 | `CLK` | `B3` | `PB3` | SPI1_SCK |
+| 5 | `~{DRDY}` | `C13` | `PC13` | data ready (GPIO) |
+| 6 | power | — | — | `VBUS` (5 V), `+3V3`, `GND` as power symbols |
+
+The mapping is self-consistent three ways: it reproduces the README's V1 block (`cs PB6`, `drdy PC13`, hardware `spi1a`), it
+matches `PB3/PB4/PB5 = SPI1_SCK/MISO/MOSI`, and it explains the V1 HX717 block (`sclk PB3`, `dout PB4` = the CLK and MISO
+positions). The **signal→name** map is settled; the **power/GND pin positions** on the 12-pin header still have to be read
+off the silkscreen before crimping.
+
+### §0.24.2 Item 2 — honest amendment of §0.23.4
+
+§0.23.4 was written against "a mini ADS1120 board" and returned five verdicts. Amended:
+
+| §0.23.4 finding | status now |
+|---|---|
+| The **ADS1120 is SPI-only** (TI comparison table in `ads1120.pdf`), not I²C | **STANDS** as a chip fact, still true — and now **IRRELEVANT**: the board carries an ADS1220, not an ADS1120 |
+| `[load_cell]` has **no I²C sensor type** (only `hx71x`, `ads1220`, `cs1237`, `ads131m0x`) | **STANDS** and still binding — this is what kills every I²C proposal, ADS122C04 included |
+| ADS1120-over-SPI is out because `ads1220.py` is ADS1220-specific | **MOOT** — the chip *is* the ADS1220 |
+| The ADC must be on the **same MCU** as its driver (`ads1220.py:83-87` enforces it for `data_ready_pin`; `hx71x`/`cs1237` enforce it for their pins) | **STANDS** — it is why the ADC belongs on the toolboard, not the mainboard |
+| Only `PB10`/`PB11` remain on the H36 V2 once the LIS2DW takes SPI2 | **STANDS** but H36-scoped; irrelevant to the EBB36 |
+
+Net: **the loadcell question is REOPENED and has collapsed to pins plus a mechanical mount.** Nothing about the chip is in
+doubt any more.
+
+### §0.24.3 Item 3 — feasibility verdict: ADS1220 over Klipper SOFT SPI on the EBB36 Gen2
+
+**Driver side: YES, with zero Klipper code changes.** From `klippy/extras/ads1220.py` (`v0.14.0-7-ge6c3e65f`):
+
+- `:76` `self.spi = bus.MCU_SPI_from_config(config, 1, default_speed=spi_speed)` — the generic helper, **mode 1**
+  (CPOL 0 / CPHA 1; the ADS1220 supports modes 1 and 3). The helper builds hardware SPI from `spi_bus`, and **software SPI
+  from `spi_software_sclk_pin` / `_mosi_pin` / `_miso_pin` plus any `cs_pin`** ⇒ arbitrary GPIOs are permitted, exactly as
+  the upstream README's V2 block already does and as our live H36 section proves empirically.
+- `:80` `drdy_pin = config.get('data_ready_pin')` — **required**, not optional; `:83-87` resolves it and raises
+  `"data_ready_pin must be on the same MCU"` if the SPI pins and DRDY disagree.
+- `:75-76` `spi_speed = 512000 if self.is_turbo else 256000`, injected as `default_speed`; `spi_speed:` is still honoured by
+  the helper (floor 100 000), so the rate is tunable downward if soft SPI misbehaves.
+- `:37`, `:45`, `:55`, `:63-65` `gain` / `sample_rate` / `input_mux` / `vref` are all `getchoice` with defaults
+  `128` / 330-normal / `AIN0_AIN1` / `internal` — **exactly the values in our live `[load_cell plimsoll]`** ⇒ the port is a
+  **pin rename, not a re-tune**. `counts_per_gram: 127.5427`, `reference_tare_counts: -115000` and `spi_speed: 256000` all
+  carry across unchanged (same chip, same cell, same gain and mux).
+
+**Timing side: comfortable, bounded.** A 24-bit read is ≈4 bytes ≈ 32 SCLK cycles; at 256 kHz that is ~125 µs, i.e. ~4 %
+duty at 330 SPS. Soft SPI on the EBB36's **Cortex-M0+ at 64 MHz** gets ~125 cycles per half-clock against Klipper's ~10-20;
+the 170 MHz G431 on the H36 already runs soft SPI at 256 kHz with this driver, and Klipper's `hx71x`/`cs1237` bit-bang
+comparable rates on far slower boards. **No timing objection.** The first bench check is a 60 s `LOAD_CELL_READ` stability
+run plus the MCU load figure; `spi_speed: 128000` is the escape hatch.
+
+**Pin side: NO — it does not fit as a 5-wire drop-in.** Free-pin ledger for a faithful H36→EBB36 migration, from BTT's own
+`sample-bigtreetech-ebb36-gen2-v1.0.cfg` plus `bttwiki.txt:389-448`:
+
+| EBB36 Gen2 pin | connector | needed by the migration? | free? |
+|---|---|---|---|
+| `PB14`/`PA8`/`PB6`, `PB3` | Motor (+ TMC UART) | yes | no |
+| `PB4` | Heater | yes | no |
+| `PA3` | TH | yes | no |
+| `PA0` | TMC NTC (`driver_temp`) | yes | no |
+| `PD3`, `PA5`, `PD2` | FAN0 / FAN1 / FAN2 | yes | no |
+| `PA4` | FAN2 tach | yes (Q3) | no |
+| `PC7` | RGB (5 V buffered — **output only**) | yes (Q6) | no |
+| `PA15` | Endstop | yes — this **is** the X endstop (`^extruder_mcu:PB3` today) | no |
+| `PD0` | Filament (runout) | **no** — the runout sensor is on the mainboard (`switch_pin: PB2`) | **YES** |
+| `PA6`, `PA7` | I²C | **no** | **YES, two** |
+| `PB5` | Servo (probe port) | **no** — the probe is the Cartographer over USB | **YES** |
+| `PB8` | Probe sensor | **no** | **NO — input-only**: opto / over-voltage stage with a **jumper-selected 5 V or 24 V** pull-up rail (`bttwiki.txt:420-428`) |
+| `PA2` | `#[output_pin rled]` — onboard run LED | n/a | **NO connector** — see the §0.23.1 correction below |
+| `PB1`/`PB2`/`PB10`/`PB11` | onboard LIS2DW | n/a | not headered |
+
+⇒ **four** wireable GPIOs (`PA6`, `PA7`, `PB5`, `PD0`) against **five** required signals (CS, SCLK, MOSI, MISO, DRDY).
+
+**Correction to §0.23.1**, row *"Extra output | PA2 single pin ('Output' connector)"*: wrong. BTT's Gen2 sample config has
+`#[output_pin rled]` / `pin: EBB:PA2` — the onboard run LED — and the wiki's interface list (Power, Fans ×3, Thermistor,
+RGB, Communication, Probe, Heater, Motor, Switches ×2, I²C; `bttwiki.txt:389-448`) contains **no output/single-pin port**.
+`PA2` exists on the MCU but is not brought out, so it cannot carry a wire.
+
+### §0.24.4 Item 3 (cont.) — pin-role assignment, and the three ways to buy the fifth pin
+
+The assignment is nearly forced by *what kind of signal each free pin tolerates*:
+
+| signal | pin | why |
+|---|---|---|
+| `SCLK` | **`PA7`** | must be a push-pull output; I²C-header pin with a 10 kΩ pull-up to **3.3 V** (`bttwiki.txt:445`) and a 470 Ω series + 3.3 V Schottky clamp (`sch36.txt` ≈165-167). Harmless at 256 kHz (≈0.33 mA through the pull-up) and 3.3 V-clamped, so it can never inject 5 V into the ADC |
+| `MOSI` | **`PA6`** | same header, same reasoning; rides the same 4-way connector as `SCLK` |
+| `MISO` | **`PB5`** | the **only** free pin with "no protection at all … a direct connection to the MCU" (`bttwiki.txt:429`) — the right place for the fast, ADC-driven line |
+| `~{DRDY}` | **`PD0`** | a slow signal (3 ms at 330 SPS), so the filament input's "ESD, Zener + current-limiting resistor" and 3.3 V pull-up (`bttwiki.txt:439-440`) are irrelevant; the push-pull DRDY only has to charge the pin |
+| `5 V` + `GND` | **I²C header** | `U5` is fed from `VBUS`, so the board wants **5 V**, and the I²C header is the only free connector carrying 5 V + GND beside `PA6`/`PA7` (5 V @ 3 A budget — trivially enough) |
+| `~{CS}` | — | **the missing fifth pin** — one of R1/R2/R3 |
+
+**R1 — free `PA15` by moving the X endstop to the main H743.** The X endstop is the toolhead switch
+(`endstop_pin: ^extruder_mcu:PB3` today); the mainboard's X input is unused (Y is `^PD1` on the mainboard, Z is
+`probe:z_virtual_endstop`). Cost: one 2-wire lead re-routed down the gantry plus a config change. **No exotic
+assumptions.** Preferred if the operator accepts the wiring.
+
+**R2 — strap `~{CS}` low in the harness and give Klipper a phantom `cs_pin`.** With a single device on the bus, tying the
+ADS1220's `~{CS}` to GND is the classic single-slave trick, and `cs_pin` can point at `EBB:PA2` — a real, unused MCU pin
+that is **not wired anywhere**, so Klipper's toggling only blinks the onboard run LED. Cost: nothing. **UNKNOWN and
+therefore blocking:** whether the ADS1220's serial interface re-frames correctly on an 8-clock boundary with `CS`
+permanently low is a datasheet question (SBAS501), not something to assume. `JP2` sits on the `~{CS}` net and may exist
+for exactly this, but its function could not be determined from the text extraction. **Cheapest option; check this first.**
+
+**R3 — use the probe-port `PB8` for `~{DRDY}`.** Only if a measurement shows `PB8` is a plain 3.3 V input with the voltage
+jumper out (the wiki says the probe pin is "protected against over voltage via an opto-coupler" and pulled up to the
+jumper-selected 5 V/24 V rail; a logic-level DRDY cannot drive an opto LED, so this needs a **measurement, not a guess**).
+
+**Do not** use `PC7` (5 V buffered output), `PA2` as a wire, or `PD1` (TMC DIAG — two drivers on one net).
+
+### §0.24.5 Item 4 — updated target map: the loadcell row, wiring, and risks
+
+**Loadcell row** (replaces the loadcell rows of §0.23.1/§0.23.2):
+
+| Item | Target (EBB36 Gen2) | Notes |
+|---|---|---|
+| Load-cell ADC | `mini_ads1220` (ADS1220), **no MCU**: `[load_cell] sensor_type: ads1220` | keep the section name `[load_cell plimsoll]`, and keep `extruder_mcu` as the **MCU name** (`[mcu extruder_mcu]`) so no other pin reference in `printer.cfg` churns |
+| SPI | **software**: `spi_software_sclk_pin: PA7`, `spi_software_mosi_pin: PA6`, `spi_software_miso_pin: PB5`, `spi_speed: 256000` | `ads1220.py:76`, mode 1 |
+| DRDY | `data_ready_pin: PD0` | required and same-MCU (`ads1220.py:80-87`) |
+| CS | `cs_pin:` per R1/R2/R3 | the only open decision |
+| Power | 5 V + GND from the **I²C header** | `U5` is fed from `VBUS`; **never** take power from the probe port, whose rail is jumper-selected 5 V/24 V — 24 V onto `VBUS` destroys `U5` and the ADC |
+| Tuning | `input_mux: AIN0_AIN1`, `gain: 128`, `sample_rate: 330`, `vref: internal`, `counts_per_gram: 127.5427`, `reference_tare_counts: -115000` | carry across verbatim |
+
+**Wiring / connector notes.** Four different mating systems: the I²C header (4-way: 5 V, GND, `PA6`, `PA7`), the servo pin
+in the probe port (`PB5`), the filament pin (`PD0`), and the ADC's own **2 mm 2×6 unkeyed** `J1`. Build the I²C harness
+first (it carries four of the seven conductors), bring `PB5`/`PD0` as single wires in the same sleeve, and use a **keyed**
+2×6 housing with pin 1 marked — a one-row shift on an unkeyed 2 mm header puts 3.3 V or 5 V onto a signal pin.
+
+**Risks.**
+
+- *Jumpers*: the probe port's voltage jumper sets a **5 V or 24 V** rail — it must be out (or left at 5 V), and its power
+  pin must not feed the ADC. `JP2` on the ADC board is **UNKNOWN** (§0.24.4 R2); it is the one jumper that could silently
+  decide the whole build.
+- *I²C pull-ups*: 10 kΩ to **3.3 V** on `PA6`/`PA7`, plus a 470 Ω series and a 3.3 V Schottky clamp — harmless for
+  push-pull SPI at 256 kHz and 3.3 V-clamped, so no back-feed into a 3.3 V part. **No pull-up removal needed.** The bus
+  must have no other device on `PA6`/`PA7`.
+- *Connector mix across four headers*: the risk is mis-plugging, not electrical — key and label the harness.
+- *Mechanical (highest field-failure probability)*: the board is designed to be **screwed onto the H36's 2 mm header stack**
+  (`README.md:37`: needle header, 6/8 mm standoffs, `IO.0`/`IO.1` clearance). On the EBB36 there is **no header and no
+  mount**: the ADC becomes a free-hanging board carrying a load-cell harness on a moving toolhead. Needs a bracket or a
+  strain-relieved pouch.
+- *Analog*: `J3`'s `Excitation±`/`Signal±` stay on the toolhead (a few cm) — the entire reason this board beats a mainboard
+  ADC. Keep the cell leads short and away from the heater and fan PWM.
+- *EMI*: 256 kHz soft SPI over a sleeve-length harness next to a 120 W heater and three fan outputs; drop to
+  `spi_speed: 128000` (floor 100 000) if reads look noisy.
+- *Documentation*: the upstream V2 block must not be copied (§0.24.6).
+
+### §0.24.6 The two documentation defects — and why our live config is right
+
+1. **`spi_software_mosi_pin: PB13` in the README's H36-V2 block is wrong.** FYSETC's H36 V2 pin map gives **`PB13` =
+   `Heat`** and **`PA13` = `Driver_DIAG`**, and lists the V2 expansion header's seven exposed pins as `PA13, PA14, PA15,
+   PB7, PA1, PB10, PB11` (`h36v2.txt`, "Extra Pins"/pin table). Our live config uses `CS PA14` / `DRDY PA1` / `SCLK PB7` /
+   `MOSI PA13` / `MISO PA15` — five of those seven — and the board's own row order (`~CS`→`PA14`, `MOSI`→`PA13`,
+   `MISO`→`PA15`, `CLK`→`PB7`, `~DRDY`→`PA1`) is consistent with it. `PB13` cannot be MOSI on a V2 (it is the heater); it
+   is not right for a V1 either (`PB5` is MOSI there). Most likely a V1→V2 carry-over.
+2. **The README's V2 block omits the `toolhead:` prefixes** on its three `spi_software_*` pins, so as written Klipper would
+   resolve them against the **main** MCU and fail. Not a pin problem — one more reason to treat that block as illustrative
+   rather than literal.
+
+Both are upstream documentation defects, not board defects; our live `[load_cell plimsoll]` (operator-confirmed wiring) is
+correct. One inconsistency in our own file: its comment says "spi_speed is left to Klipper" while the section sets
+`spi_speed: 256000` — cosmetic, fix opportunistically.
+
+### §0.24.7 Item 5 — revised ranking
+
+1. **ADS1220 soft SPI on the EBB36 Gen2 toolhead** (this board) — **option 1**, conditional only on one of R1/R2/R3. Zero
+   Klipper code changes, every tuning value carries over, and the analog path stays on the toolhead. If R2 checks out it is
+   a **4-wire + power** build.
+2. **CS1237 on the EBB36** — promoted from §0.23.4 rank 3: it needs only **two** GPIOs (`SCLK` + bidirectional `DIO`), a
+   native driver (`cs1237.py`), and it therefore *dissolves* the pin shortage. Cost: a different board, a new tare and a new
+   `counts_per_gram`. Choose this if R1/R2/R3 all fail and the X endstop must stay on the toolboard.
+3. **ADS1220 soft SPI on the main H743** — still possible (was §0.23.4 rank 1, voided by `D-20261208g`): it removes every
+   pin worry but turns the cell's microvolt leads into a long run through the cable chain, and needs a free 5-pin header on
+   the mainboard (**UNKNOWN**). Keep as the fallback if the toolboard truly cannot spare the pins.
+4. **HX717 on the EBB36** — two wires like the CS1237 and shares the `hx71x` driver, but **320 SPS is below today's 330**
+   and it needs the same harness and board work.
+5. **ADS122C04 (I²C)** — electrically the nicest fit (2 wires, 3.3 V, no SPI), but `[load_cell]` has **no I²C sensor type**,
+   so it means a new ~150-line driver. Only if I²C simplicity beats "no code change".
+6. **ADS1120-on-I²C** — **DEAD**: the chip has no I²C interface at all. Retained as history (§0.23.4 (a)).
+
+### §0.24.8 Item 6 — open questions, refreshed
+
+**Resolved** (were Q1/Q2 of §0.23.6; now `D-20261208g`): the load cell is **toolhead-mounted** and the board is
+**`mini_ads1220`**. `D-20261208h` also settles Q3–Q6 (PA4 tach kept, USB transport locked, 24 V fans, PC7 LED).
+
+**Still open — and these gate the loadcell window:**
+
+1. **Which fifth pin** (§0.24.4): **R1** move the X endstop to the mainboard, **R2** strap `~{CS}` low + phantom `cs_pin`
+   (needs the ADS1220 datasheet check), or **R3** measure `PB8`. **The only blocking decision.**
+2. **`JP2`** — what the solder jumper on the `~{CS}` net actually does (**UNKNOWN** from the schematic text).
+3. **Mechanical mount** on the EBB36 Gen2: bracket or pouch, plus strain relief for the load-cell harness.
+4. **Header power-pin positions** on `J1` — read off the silkscreen (`mini.jpg` or the board in hand) before crimping; the
+   five signals are settled, the power/GND positions are not.
+5. **Soft-SPI bench gate**: 60 s `LOAD_CELL_READ` stability + MCU load + a tare/`CALIBRATE_LOAD_CELL` re-run at
+   `spi_speed: 256000`, and again at `128000` if noisy.
+6. Nothing else about the load cell needs answering. The **migration** window remains gated by the USB-hub mitigation of
+   `D-20261208d` (physical nozzle/gantry check; V4 to another port if the hub drops again).
+
+**Requested next step:** none from me beyond this section. If the lead wants **R2** unblocked, the next read is the ADS1220
+datasheet (SBAS501) on `CS`-low framing — one page, no box access.

@@ -1823,3 +1823,39 @@ Cartographer, which must be re-probed (already the "fresh mesh" item on the owed
   `Live Printer/config` snapshot (`printer.cfg` `7feaabab…`/18192 B) rather than the live `6263e5de…`. Pins are unaffected
   by the model-block save, but it must be re-verified before any window.
 * Deliverable: six subsections (§0.23.1 A … §0.23.6 F) with tables, verdicts and six open questions.
+
+## 2026-12-08 — Loadcell re-verify with the CORRECTED board (`mulcmu/Plimsoll` `mini_ads1220`): ADS1220 soft SPI on the EBB36 Gen2
+
+* Scope: task `01a25935`, handoff 030 **§0.24**. Read-only research + one repo edit (this block and the handoff section).
+  No box access needed or attempted: no config changes, nothing flashed, nothing pushed.
+* Sources: `github.com/mulcmu/Plimsoll` `README.md` (2 726 B, quoted verbatim), `mini_ads1220/` listing via GitHub API,
+  `mini_ads1220-schematic.pdf` (1 sheet, text-extracted), `plimsoll.kicad_sch` (724 011 B, parsed); FYSETC
+  `wiki.fysetc.com/docs/H36-Combo-V2`; `global.bttwiki.com/EBB36_GEN2.html` + BTT `sample-bigtreetech-ebb36-gen2-v1.0.cfg`;
+  Klipper `v0.14.0-7-ge6c3e65f` `ads1220.py` / `load_cell.py` as deployed on the CB1.
+* **Correction that drives the section:** the board is an **ADS1220**, not an ADS1120 — i.e. the exact chip the native
+  `[load_cell] sensor_type: ads1220` driver already runs on the H36. §0.23.4's chip-level verdicts are amended one by one;
+  the ADS1120-on-I²C finding stands as history and is now irrelevant. The loadcell question is reopened and reduces to
+  pins + mechanics.
+* **Driver verdict: yes, zero Klipper code changes.** `ads1220.py:76` uses `bus.MCU_SPI_from_config(config, 1, …)` ⇒
+  arbitrary soft-SPI GPIOs + any `cs_pin`; `data_ready_pin` is required and forced onto the same MCU (`:80-87`);
+  `spi_speed` derives to 256 000 (512 000 turbo) but is overridable (floor 100 000); `gain`/`sample_rate`/`input_mux`/`vref`
+  defaults (`128`/330/`AIN0_AIN1`/`internal`) equal our live values ⇒ the port is a pin rename, not a re-tune, and
+  `counts_per_gram: 127.5427` carries across.
+* **Pin verdict: four free vs five needed.** A faithful H36→EBB36 migration leaves `PA6`, `PA7`, `PB5`, `PD0` wireable and
+  free (`PD0` is free because the runout sensor lives on the mainboard, `switch_pin: PB2`); `PB8` is input-only behind an
+  opto with a jumper-selected 5 V/24 V rail. Role assignment: SCLK `PA7`, MOSI `PA6`, MISO `PB5` (the only unprotected
+  direct MCU pin), DRDY `PD0`, 5 V + GND from the I²C header; the fifth signal is bought by **R1** (move the X endstop to
+  the mainboard, freeing `PA15`), **R2** (strap `~{CS}` low + phantom `cs_pin: EBB:PA2`, needs the SBAS501 check), or
+  **R3** (measure `PB8`).
+* **Corrections to earlier sections:** §0.23.1's "extra output PA2 / Output connector" is wrong — `PA2` is the onboard
+  `rled` and is not brought out (BTT sample cfg + wiki interface list). The upstream H36-V2 example is wrong on
+  `spi_software_mosi_pin` (`PB13` is `Heat` on a V2; `PA13` is the correct MOSI, matching our live config) and omits the
+  `toolhead:` prefixes.
+* **Evidence method (the "test" for a research deliverable):** the J1 pinout was not guessed — `plimsoll.kicad_sch` was
+  parsed and J1's five signal wires resolved to signal+position label pairs (`~CS`/`B6`, `MOSI`/`B5`, `MISO`/`B4`,
+  `CLK`/`B3`, `~DRDY`/`C13`), which is consistent with the README's V1 config block, with `PB3/PB4/PB5 = SPI1_SCK/MISO/MOSI`,
+  and with the V1 HX717 block (`sclk PB3`, `dout PB4`). The README, FYSETC's V2 pin table and BTT's Gen2 sample config were
+  cross-checked against each other and against our live `printer.cfg`.
+* Deliverable: §0.24.1–§0.24.8 (items 1–6), with the free-pin ledger, the four wire headers/risks, the revised ranking
+  (ADS1220-soft-SPI-on-EBB36 now option 1, CS1237 promoted to 2, mainboard ADS1220 demoted to 3, HX717 4, ADS122C04 5,
+  ADS1120 dead) and the refreshed open questions (Q1/Q2 resolved; six new gates, the blocking one being the fifth pin).
