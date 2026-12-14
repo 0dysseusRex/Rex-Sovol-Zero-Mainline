@@ -2248,8 +2248,10 @@ threshold; the driver size is the **corrected** ≈400–500 lines (§0.27.4), n
 are **available** on `JP1` (so the ratiometric option is not an unknown); and the 6432's dimensions are **known**
 (25.5 × 17.7 × 4.7 mm, 1.6 g, four holes) — only the hole **pitch** is unmeasured.
 
-**Tests Run:** `py .ai/runbooks/ebb36-can-config/tools/verify_proposed.py` → pass (see command output in the handoff);
-`git status --porcelain` → only the four intended paths modified/added.
+**Tests Run:** `py .ai/runbooks/ebb36-can-config/tools/verify_proposed.py` → exit 0, `live sections: 60 proposed: 59`,
+`only live: ['load_cell plimsoll']`, `option-level changes: 13`; `printer.cfg.proposed` sha256
+`4E3EC67D…C7C1B67F` **unchanged**; `git status --porcelain --untracked-files=no` → exactly the five intended paths.
+**Commit:** `f6a3991` (local, **not pushed**).
 
 **Residual risk:** the whole C04 section is a plan — no module, no datasheet transcription, no compile. `D-20261209i`'s
 search may rewrite the file/option names in §0.31.3/§0.31.5 (two documents, not the decision).

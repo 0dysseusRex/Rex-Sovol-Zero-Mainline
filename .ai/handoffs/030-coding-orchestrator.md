@@ -3575,6 +3575,12 @@ Bench, module alone, toolhead MCU, printer idle. This is the executable form of 
 | `.ai/handoffs/030-coding-orchestrator.md` | this section |
 | `printer.cfg.proposed` / `cartographer.cfg.proposed` / `tools/` | **untouched** — re-verified, sha `4e3ec67d…` |
 
+**Commit:** `f6a3991` — `docs(loadcell): D-20261209h - Adafruit 6432 (ADS122C04, I2C) replaces the Plimsoll … pack
+4e3ec67d unchanged` (5 files, +751/−16). **Not pushed.** `.tmp/` and `Live Printer/` deliberately not staged.
+**`verify_proposed.py` re-run after every edit:** `live sections: 60 proposed: 59`, `only live: ['load_cell plimsoll']`,
+`option-level changes: 13` (the 12 anchored edits producing 13 values), exit `0`; `printer.cfg.proposed` sha256
+`4E3EC67DACDBCF50A8344C6553C8A22D3D1BA4B6C1E82CAEB077B14CC7C1B67F`.
+
 ### §0.31.11 Residual risk of this task
 
 * **Nothing is verified against a real C04** — no module on the bench, no datasheet transcription, no compile. The whole
