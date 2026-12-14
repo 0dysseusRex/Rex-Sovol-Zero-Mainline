@@ -3698,3 +3698,7 @@ load_cell_probe testing branch) are negative.
 * Search-index state is time-dependent (GitHub search lags; Sourcegraph indexes on its own schedule) ⇒ the
   "re-check before starting" rule above is not paranoia, it is the mitigation.
 
+**Commit:** `2e155ad` — `docs(loadcell): D-20261209i search-first gate - NOTHING-EXIST-CONFIRMED (030 §0.32); §0.31
+bannered conditional`. Local only, **not pushed**. Verified pack re-checked in the same pass: `verify_proposed.py`
+exit `0`, `printer.cfg.proposed` sha256 `4E3EC67D…C7C1B67F` **unchanged**.
+
