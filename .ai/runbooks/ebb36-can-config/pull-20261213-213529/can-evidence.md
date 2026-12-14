@@ -208,10 +208,15 @@ The useful part is what it proves: **`bus-errors 0`, `error-warn 0`, `error-pass
 node at the wrong bitrate would be flooding error frames and pushing the bus into error-passive — it is
 not, so the EBB42 is on the right speed and is not disturbing anything. Leave it alone.
 
-Termination is now worth a glance rather than an assumption, because three nodes sit on one wire: 120 Ω
-at the **two electrical ends** (mainboard + far board), **off on the middle board**, stubs short. The
-power-off meter check (~60 Ω H-to-L good, ~40 Ω = third terminator, ~120 Ω = only one) is in the map
-card §1.1.
+Termination is now worth a glance rather than an assumption, because three nodes sit on one wire. **Corrected
+2026-12-13 by operator measurement:** the **OBH432 mainboard has no termination jumper/switch/resistor at all**, so
+the two electrical ends are **`{mainboard + EBB42 corner}`** and **`{EBB36 toolhead}`** — EBB42 terminates the
+mainboard end from beside the terminals. Both EBB jumpers fitted = **~60 Ω at rest = correct as built** (operator's
+reading). A single-terminated **~120 Ω** state still enumerated both nodes on `can0`, which is the expected
+forgiveness of a short 1 Mbit/s run and is **tolerance, not a target**. One operator reading — *"only one board
+connected, its jumper in → ~60 Ω"* — **does not fit the model and is marked UNRECONCILED** in the map card §1.1.1
+with four candidate causes (probe point, the other harness still in the terminals, the "disconnected" board still
+powered, meter range) and a single re-measure instruction. Full text: map card §1.1/§1.1.1.
 
 ### 9.3 HE0 screw terminals and ferrules
 

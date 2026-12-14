@@ -3332,6 +3332,28 @@ Two follow-ups came back after the first report; both are folded into the existi
    after the first heat cycle. Map card **§1.2** (new), checklist item 5 updated, runbook §4 map row
    updated, UNKNOWN table extended.
 
+### §0.30.9 Termination model corrected to the operator's bench measurements (docs-only)
+
+The map card's first termination guidance assumed the **mainboard** could be one of the two end terminators. It
+cannot: **the OBH432 mainboard has no termination jumper, switch or resistor provision at all** (operator,
+2026-12-13). Corrected model in map card **§1.1 + new §1.1.1**: the two electrical ends are
+**`{mainboard + EBB42 corner}`** and **`{EBB36 toolhead}`** — EBB42 sits at the mainboard's CAN connector, so its
+120 Ω terminates that end **from beside the terminals**, which is exactly why the mainboard's lack of a terminator
+is harmless. **Both EBB jumpers fitted → ~60 Ω at rest = correct as built**; leave them fitted.
+
+* **Recorded as tolerance, explicitly not as a target:** with one EBB jumper removed (**~120 Ω**) both nodes still
+  enumerated on `can0`. Short 1 Mbit/s runs forgive a single-terminated bus; reflections are still the classic
+  "works cold, fails warm / fails on one message" fault. **The 60 Ω two-terminator target is not weakened.**
+* **One operator reading is UNRECONCILED and is marked as such**, not force-fitted: *"only one EBB board connected,
+  its jumper in → ~60 Ω again"*. One 120 Ω cannot read 60 Ω. Hypotheses listed in the §1.1.1 table, likeliest
+  first: **(a) where the probes were placed**, **(b) the other harness still plugged into the mainboard terminals**
+  carrying an inline/far-connector terminator with its board unplugged, **(c) the "disconnected" board still powered
+  on its own supply** (transceiver diodes clamp the lines), **(d) meter range/parallel path**. Re-measure with
+  **only one board wired anywhere** (other harness out of the terminals, both boards unpowered).
+  **One question asked via the lead:** *where exactly did you probe, and was the other board's harness still in the
+  mainboard CAN terminals when "one board connected" read 60 Ω?* — that settles (a) and (b).
+* Config pack **untouched** by this fix (no byte changed; `printer.cfg.proposed` still 12 edits / `4e3ec67d…`).
+
 ### §0.30.7 Residual risk
 
 * Nothing in this pack has been executed: **no boot, no `cfg_check`** — klippy is in `error` on the scanner, so the pack's

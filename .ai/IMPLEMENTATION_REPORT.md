@@ -2205,3 +2205,15 @@ screen at parse time. The pack **keeps the block** with an explanatory comment; 
 
 No config or proposed-file byte changed in the addendum — the pack's `printer.cfg.proposed` (12 edits, sha `4e3ec67d…`)
 and the verifier results stand exactly as recorded above.
+
+### Termination model corrected to the operator's meter readings (docs-only, card §1.1 + §1.1.1)
+
+The first guidance assumed the mainboard could be one of the two end terminators. **It cannot: the OBH432 mainboard
+has no termination jumper/switch/resistor at all** (operator, 2026-12-13). Corrected: the electrical ends are
+**`{mainboard + EBB42 corner}`** and **`{EBB36 toolhead}`**; EBB42 terminates the mainboard end from beside the
+terminals, so **both EBB jumpers fitted → ~60 Ω at rest = correct as built**. A **~120 Ω single-terminated** state
+that still enumerated both nodes is recorded as **tolerance, not a target** (the 60 Ω goal is not weakened). The one
+reading that the model cannot explain — *"only one board connected, its jumper in → ~60 Ω"* — is left
+**UNRECONCILED** with four candidate causes and a re-measure instruction, plus a single question routed to the
+operator through the lead. Checklist item 3, the UNKNOWN table and `can-evidence.md` §9.2 all updated; **config pack
+untouched**.
