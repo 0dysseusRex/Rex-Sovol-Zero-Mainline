@@ -3388,6 +3388,15 @@ terminator is exactly what that design needs.
 
 ## §0.31 — Load cell: Adafruit 6432 (`ADS122C04`, I²C) replaces the Plimsoll — **driver build plan** (spec only)
 
+> ### ⚠ CONDITIONAL ON §0.32 — this is the **BUILD** plan, not the adopted plan
+> Everything below stands **only if** the search verdict is **`NOTHING-EXIST-CONFIRMED`**. §0.32 runs that search and
+> its verdict is: **nothing exists** — so §0.31 stands, **as the plan for building the driver in a NEW fork of mainline
+> Klipper** (`D-20261209i`), upstreamable quality, with the **operator submitting any upstream PR himself**.
+> **If that verdict ever flips** (a driver turns up later, or someone publishes one before we start), §0.31 is
+> **replaced** — not amended — by an **ADOPT / ADAPT** plan: the file names, the option names in the draft config and the
+> §0.31.6 flash procedure all become *theirs*, and the only work left is integration + the §0.31.7 bench plan. That is a
+> rewrite of §0.31.3/§0.31.5 and of `loadcell-c04.cfg.draft`, **not** of the `D-20261209h` decision.
+
 **Order:** `01a2731c` (lead) · **Decision:** `D-20261209h` (board change) + `D-20261209i` (search first, separate fork)
 · **Docs-only task:** no machine access, no CB1, no flash, no push. Pack `printer.cfg.proposed` verified unchanged at
 sha `4e3ec67d…` after this work.
@@ -3401,7 +3410,7 @@ The chain that must complete before a C04 ever touches the toolhead:
 
 | # | Gate | State |
 |---|---|---|
-| G1 | **Exhaustive search** for an existing `ads122c04` klipper driver (`D-20261209i`) | **PENDING** — separate task; **not** my scope, result not assumed here |
+| G1 | **Exhaustive search** for an existing `ads122c04` klipper driver (`D-20261209i`) | **DONE, NEGATIVE** — `NOTHING-EXIST-CONFIRMED`, see **§0.32** (21 surfaces, ledger in that section) |
 | G2 | Driver implemented **in a separate fork** of mainline Klipper (`D-20261209i`) | blocked on G1 |
 | G3 | EBB36 firmware built + flashed with the new command set | blocked on G2 |
 | G4 | Bench acceptance §11.3 of the runbook | blocked on G3 |
@@ -3592,4 +3601,100 @@ Bench, module alone, toolhead MCU, printer idle. This is the executable form of 
 * The agent that builds the driver must re-read `src/sensor_lis2dw.c`, `src/sensor_ads1220.c`,
   `klippy/extras/ads1220.py`, `klippy/extras/bus.py` and `klippy/extras/load_cell.py` **in the fork's tree**: the line
   numbers quoted in §0.26.5/§0.27 were read on this repo's reference copies and drift with upstream.
+
+---
+
+## §0.32 — Search-first gate (`D-20261209i`): does an ADS122C04 Klipper `load_cell` driver already exist?
+
+**Order:** `01a27324` · **Method:** read-only GitHub REST (unauthenticated), Sourcegraph code search with `fork:yes`,
+raw upstream file fetches, and Klipper Discourse search. **Zero writes to repo files except this section.**
+**Verdict: `NOTHING-EXIST-CONFIRMED`.** No ADS122C04 (or any I²C ADC) sensor family exists in Klipper — not in mainline,
+not in any indexed fork — so **§0.31 stands as the BUILD plan**.
+
+### §0.32.1 Why this gate exists
+
+`D-20261209i` (operator): *"Operator will not fund writing a driver that already exists."* The cost of being wrong is
+asymmetric — an afternoon of searching versus the ≈400–500 lines + firmware rebuild booked in §0.27.4. A **false
+negative** here would restart the Plimsoll-grade bench cost; a **false positive** would hand us a driver we would then
+have to unlearn.
+
+### §0.32.2 The ledger — every surface, every query, honest negatives included
+
+| # | Surface | Query / URL | Result |
+|---|---|---|---|
+| 1 | Klipper issues **+ PRs** (search API is state-agnostic, so open **and** closed) | `repo:Klipper3d/klipper ads122c04` | **0** |
+| 2 | same | `repo:Klipper3d/klipper 122c04` | **0** |
+| 3 | Global issues + PRs, all repos | `ads122c04` | **34** hits, **none in any Klipper repo** — `sparkfun/OpenLog_Artemis #22` ("Added support for the ADS122C04 ADC (Qwiic PT100)"), `ctrmint/Caterham-Oil-Temperature-Gauge-ADS122C04`, `wmBaja/wolftrack-WAFT`, `KieND-18/PCB-Altium-…`, and the rest of the same non-3D-printing family |
+| 4 | Klipper issues, I²C load-cell intent | `repo:Klipper3d/klipper i2c load cell` | **10** — #7369 (gd32), #6813 (ldc1612), **#6555 "Bulk ADC Sensors"**, **#5618 `ads1x1x` I²C ADC**, #5399 "Weight_scale", #4768 "External ADC via I²C Module", #3496 "load cell based probe", #2977 (HX711). None mentions a C04 family |
+| 5 | Klipper issues, sibling chip + I²C | `repo:Klipper3d/klipper ads1220 i2c` | **3** — #6584 (`ads1x1x`), #6555, #3496. The ADS1220 work is the **SPI** driver |
+| 6 | Commits, our repo | `ads122c04 repo:Klipper3d/klipper` | **0** |
+| 7 | Commits, global | `ads122c04` | 116, none in a Klipper context (Arduino/CircuitPython/kernel work) |
+| 8 | Repositories | `ads122c04 klipper` | **0** |
+| 9 | Repositories | `ADS122C04` | **21**, all non-Klipper: `adafruit/Adafruit_CircuitPython_ADS122C04` (MIT), `adafruit/Adafruit_ADS122C04` (C++), `iKalyes/ADS122C04-Arduino` (RP2040), `alvictal/ads122c04-driver` (Linux), + hardware/PCB repos |
+| 10 | Mainline tree, host side | `GET /repos/Klipper3d/klipper/contents/klippy/extras` (master) | **no `ads122c04.py`**. `ads1x1x.py` (398 lines) exists but is an **`adc`-pin** driver |
+| 11 | Mainline tree, MCU side | `…/contents/src` (master) | **no `sensor_ads122c04.c`** |
+| 12 | Mainline `load_cell.py` **on master today** | `raw.githubusercontent.com/Klipper3d/klipper/master/klippy/extras/load_cell.py` (544 lines) | registry is **still exactly four families**: imports at `:7-10` (`hx71x`, `ads1220`, `cs1237`, `ads131m0x`) and `sensors.update(...)` at `:536-539`. **No I²C path at all** |
+| 13 | Mainline commit history for the registry | `GET /commits?path=klippy/extras/load_cell.py` | newest touch **2026-09-19 `8cdfdd98c0` "load_cell: add CS1237 support (#7370)"**; then 2026-05-24 ×2 (error accounting), 2026-05-23 ads131m0x (#7264), 2026-05-09 (float sample rates). **Nothing for a C04, and nothing newer than our `v0.14.0-7` snapshot adds any family we do not already have** |
+| 14 | Code search, MCU file name | Sourcegraph `sensor_ads122c04 fork:yes count:200` | **0 matches** across all indexed repos **including forks** |
+| 15 | Code search, host file name | Sourcegraph `ads122c04 file:\.py$` | **11** matches, **all** in `Averyy/pcbparts-mcp` (a component-database project) — no driver |
+| 16 | Code search, C file name | Sourcegraph `ads122c04 file:\.c$` / `ads122c04.c` | **0** in a Klipper context |
+| 17 | Code search, restricted to Klipper | Sourcegraph `ads122c04 repo:klipper count:100` | **0** |
+| 18 | **Plimsoll author's own fork** | `mulcmu/klipper` → `klippy/extras` + `src` | `ads1220.py`, `ads1x1x.py`, `sensor_ads1220.c` — **no C04**, even here |
+| 19 | **load_cell_probe community branch** | `garethky/klipper@load-cell-probe-community-testing` → `klippy/extras` + `src` | `ads1220.py`, `ads1x1x.py`, `load_cell.py`, `load_cell_probe.py` / `sensor_ads1220.c`, `i2c_software.c`, `i2ccmds.c` — **no C04** |
+| 20 | Forks named in the order | `Artillure/klipper`, `Roguard/klipper`, `Pedrozc1993/klicky_and_more`, `diacakra/*`, `mindclaws/*` | **none resolvable**: `Artillure`, `Pedrozc1993`, `diacakra`, `mindclaws` → **404** (no such user); `Roguard` exists with **0 public repos** |
+| 21 | Klipper community forum | `klipper.discourse.group/search.json?q=ads122c04` | **0 topics, 0 posts** |
+| 22 | *(adjacent, for completeness)* | `garethky/ADS1220-Klipper-Board` | a **hardware** board for 4 load cells on an **ADS1220 (SPI)** — no driver code, and the wrong chip |
+
+**Method limitation, stated honestly:** GitHub's code-search API requires authentication (`GET /search/code` →
+**401** unauthenticated), so code search was done **through Sourcegraph with `fork:yes`** plus **direct repo-level tree
+checks** on the forks that matter. Sourcegraph does not index every GitHub fork, and a **private or unindexed fork
+could still exist** — but every *named* fork was checked at the file level, and the highest-probability homes
+(`mulcmu/klipper`, the Plimsoll author's own fork; `garethky/klipper@load-cell-probe-community-testing`, the
+load_cell_probe testing branch) are negative.
+
+### §0.32.3 The adjacent-chip question (#3): can any existing driver apply **as-is**?
+
+**No — but one is close enough to be the template, and that distinction is the whole finding.**
+
+| Candidate | What it is | Why it is not drop-in | What it *does* give us |
+|---|---|---|---|
+| `klippy/extras/ads1220.py` (229 lines) + `src/sensor_ads1220.c` (179 lines) | the **SPI** sibling of the C04 — same analog core family, same `[load_cell]` contract | **transport**: binds `bus.MCU_SPI_from_config` (`ads1220.py:76`) and a `~CS` line; the C04 is I²C with an **address** and its own **command byte** set ⇒ the command/register layer cannot be reused, only the *data shape* | the **queue + sample + error-accounting semantics** that `load_cell.py` expects (§0.31.3 item 1) |
+| `klippy/extras/ads1x1x.py` (398 lines, ADS1015/1115) | the only **I²C** ADC in tree; binds `bus.MCU_I2C_from_config` (`:195`) | it is an **`adc`-pin** provider for thermistors/buttons, **not** a `BulkSensorAdc` streamer; 16-bit and far slower than 330 SPS | the exact **I²C host-side plumbing** to copy (§0.31.3 item 2) |
+| `src/i2c_software.c` / `i2ccmds.c` (in tree) | bit-banged I²C support | already present, needs no work | `i2c_software_scl_pin`/`sda_pin` work on any two GPIOs — which is exactly what `PA6`/`PA7` need |
+| Adafruit **MIT** CircuitPython driver | a working driver for this exact chip | CircuitPython, not Klipper | **register map + init sequence** (§0.31.2) |
+| `alvictal/ads122C04-driver` (Linux, C), `iKalyes/ADS122C04-Arduino`, `adafruit/Adafruit_ADS122C04` (C++) | working drivers for this exact chip | different platforms | cross-check for the command table |
+
+**Licensing:** all of the above are permissive (**MIT** for the Adafruit works) ⇒ transliterating register constants into a
+**GPLv3** Klipper fork is unproblematic **with attribution** (permissive → GPLv3 is the allowed direction).
+
+**Classification of the *building blocks*** (not of a driver): **ADAPT-CLOSE-RELATIVE** — the closest relative is
+`ads1220.py`+`sensor_ads1220.c`, and it is a *template*, not a substitute. That is consistent with the §0.27.4 estimate:
+≈400–500 lines of new code, not a port of an existing driver.
+
+### §0.32.4 Verdict and what it authorises
+
+**`NOTHING-EXIST-CONFIRMED`.**
+
+* **Nothing to adopt.** No `ads122c04` family in mainline (checked at the file and in the log, not just by keyword), no
+  I²C family of any kind in `load_cell.py`, nothing in any indexed fork, nothing in the Plimsoll author's fork, nothing in
+  the load_cell_probe community branch, no issue/PR/commit/repo, no forum thread.
+* **Therefore §0.31 stands as the BUILD plan** and the operator's approved shape applies unchanged (`D-20261209i`):
+  the driver lives in a **new fork of mainline Klipper**, written to **upstreamable quality**, with a **PR to mainline as
+  the goal** — and **the operator opens and submits that PR himself with his own account**. Our never-push rule binds
+  **this** team repo only; it is not a licence to touch his remotes.
+* **What would reopen this verdict:** a `load_cell.py` registry line for an I²C ADC, a `src/sensor_ads*` file with an
+  I²C transport, a Klipper PR mentioning `ads122c`, or a fork shipping `ads122c04.py`/`ads122c04.c`. Re-running §0.32.2
+  rows 1–2, 6, 13, 14 and 17 is enough to re-open or re-close it — that is a ~10-minute check, and it is worth doing
+  **immediately before** the driver work starts, not only now.
+* **Do not** treat this negative as a licence to skip §0.31.2: the register map still comes from **TI SBAS780 + the
+  Adafruit MIT driver**, never from memory.
+
+### §0.32.5 Residual risk of *this* section
+
+* The negative is **evidence-bounded**: 22 surfaces, one of them imperfect (Sourcegraph coverage). A private or
+  unindexed fork remains possible; nothing found suggests one is likely.
+* Three of the five forks named in the order **do not exist under those names** (404) — record them as unrunnable rows,
+  not as negatives about their (unknown) content. If the operator meant different owners, those need one more pass.
+* Search-index state is time-dependent (GitHub search lags; Sourcegraph indexes on its own schedule) ⇒ the
+  "re-check before starting" rule above is not paranoia, it is the mitigation.
 

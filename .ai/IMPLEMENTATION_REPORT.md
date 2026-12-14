@@ -2255,3 +2255,23 @@ are **available** on `JP1` (so the ratiometric option is not an unknown); and th
 
 **Residual risk:** the whole C04 section is a plan — no module, no datasheet transcription, no compile. `D-20261209i`'s
 search may rewrite the file/option names in §0.31.3/§0.31.5 (two documents, not the decision).
+
+### Search-first gate (`D-20261209i`, order `01a27324`) — verdict `NOTHING-EXIST-CONFIRMED`
+
+Read-only research; the only repo write is handoff **§0.32**. No driver exists to adopt, so §0.31 stands **as a build
+plan** and has been bannered conditional on that verdict.
+
+| Requirement | What was done | Where |
+|---|---|---|
+| `01a27324` (1) mainline | issues **and** PRs searched (`ads122c04`, `122c04`, `i2c load cell`, `ads1220 i2c`) — **0** C04 hits; master `klippy/extras` has **no `ads122c04.py`**, `src` has **no `sensor_ads122c04.c`**; master `load_cell.py` (**544 lines**) still registers exactly **four** families (imports `:7-10`, `sensors.update` `:536-539`); newest registry commit **2026-09-19 `8cdfdd98c0` = CS1237 (#7370)** ⇒ **nothing newer than our `v0.14.0-7` adds a family** | handoff §0.32.2 rows 1-2, 4-6, 10-13 |
+| `01a27324` (2) forks | `mulcmu/klipper` (Plimsoll author) and `garethky/klipper@load-cell-probe-community-testing` checked **at file level** → `ads1220`/`ads1x1x` only; Sourcegraph `fork:yes`: `sensor_ads122c04` **0**, `ads122c04 repo:klipper` **0**, `ads122c04 file:\.py$` 11 hits all in a parts-database repo; named forks `Artillure`/`Pedrozc1993`/`diacakra`/`mindclaws` **404**, `Roguard` 0 public repos | §0.32.2 rows 14-20 |
+| `01a27324` (3) adjacent chips | no as-is candidate: C04 is I²C, the in-tree ADS1220 is **SPI** (`ads1220.py:76`), and the only I²C ADC (`ads1x1x.py`, 398 lines, `:195`) is an `adc`-pin provider, not a `BulkSensorAdc` streamer. Register-map sources exist and are **MIT** (permissive → GPLv3 OK) | §0.32.3 |
+| `01a27324` (4) if-hit analysis | not applicable — no hit; the ADAPT-CLOSE-RELATIVE analysis is recorded against the *building blocks* instead, with the licensing check | §0.32.3 |
+| `01a27324` (5) negative + shape | verdict stated with the 22-surface ledger, the method limitation (GitHub code-search API 401 → Sourcegraph `fork:yes` + repo trees), and the approved shape: **new fork of mainline Klipper, upstreamable, operator submits any PR himself** | §0.32.2, §0.32.4 |
+
+**Tests Run:** no code changed; the commands were `Invoke-RestMethod` / `Invoke-WebRequest` against
+`api.github.com`, `raw.githubusercontent.com`, `sourcegraph.com`, `klipper.discourse.group` (all read-only), plus
+`Select-String` on the fetched upstream files. Raw upstream copies cached in `.tmp/` (never staged).
+
+**Residual risk:** Sourcegraph does not index every fork, so an unindexed/private fork could still hold a driver; §0.32.4
+carries the 10-minute re-check (rows 1-2, 6, 13, 14, 17) to run immediately before the driver work starts.
