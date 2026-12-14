@@ -1,0 +1,638 @@
+=== $ bash -s < F:\AionUi\projects\sovol-zero-mainline-klipper\.tmp\can_survey7.sh (655 bytes)
+===== every reference to extruder_mcu: in the whole config dir =====
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:67:cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:68:spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:69:spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:70:spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:115:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:205:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:206:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:207:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:220:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:222:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:238:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:243:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:299:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:379:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:450:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:451:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:481:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:514:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:515:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:516:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:517:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:518:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:64:cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:65:spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:66:spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:67:spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:111:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:201:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:202:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:203:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:216:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:218:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:233:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:238:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:293:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:376:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:447:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:448:tachometer_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:465:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:499:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:500:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:501:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:502:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:503:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:57:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:58:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:59:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:60:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:105:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:182:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:183:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:184:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:192:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:195:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:204:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:258:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260727_125014.cfg:557:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:51:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:52:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:53:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:54:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:138:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:213:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:214:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:215:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:223:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:226:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:235:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:288:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260724_225512.cfg:584:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pa0-work:75:#cs_pin: extruder_mcu:PA4            # BISECT stage 1: active
+  /home/rex/printer_data/config/printer.cfg.pa0-work:76:#spi_software_sclk_pin: extruder_mcu:PA5   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.pa0-work:77:#spi_software_mosi_pin: extruder_mcu:PA7   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.pa0-work:78:#spi_software_miso_pin: extruder_mcu:PA6   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.pa0-work:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.pa0-work:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.pa0-work:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pa0-work:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.pa0-work:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.pa0-work:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.pa0-work:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.pa0-work:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.pa0-work:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.pa0-work:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.pa0-work:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.pa0-work:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg.pa0-work:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.pa0-work:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.pa0-work:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.pa0-work:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.pa0-work:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.pa0-work:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:75:cs_pin: extruder_mcu:PA4            # BISECT stage 1: active
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:76:spi_software_sclk_pin: extruder_mcu:PA5   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:77:spi_software_mosi_pin: extruder_mcu:PA7   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:78:spi_software_miso_pin: extruder_mcu:PA6   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:75:#cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:76:#spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:77:#spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:78:#spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:64:cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:65:spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:66:spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:67:spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:111:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:201:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:202:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:203:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:216:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:218:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:233:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:238:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:293:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:377:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:448:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:449:tachometer_pin: extruder_mcu:PB14    # FAN0_TACH (PB14). ^ = STM32 internal pull-up: the fan tach is
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:468:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:502:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:503:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:504:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:505:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:506:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:58:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:59:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:60:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:61:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:110:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:199:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:200:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:201:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:209:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:212:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:225:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:283:pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer-20260822_204346.cfg:361:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:58:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:59:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:60:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:61:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:106:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:195:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:196:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:197:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:205:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:208:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:221:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:279:pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer-20260822_193450.cfg:357:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:51:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:52:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:53:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:54:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:138:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:213:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:214:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:215:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:223:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:226:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:235:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:288:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260724_225400.cfg:584:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:75:cs_pin: extruder_mcu:PA4            # BISECT stage 1: active
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:76:spi_software_sclk_pin: extruder_mcu:PA5   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:77:spi_software_mosi_pin: extruder_mcu:PA7   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:78:spi_software_miso_pin: extruder_mcu:PA6   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer.cfg:75:#cs_pin: extruder_mcu:PA4            # BISECT stage 1: active
+  /home/rex/printer_data/config/printer.cfg:76:#spi_software_sclk_pin: extruder_mcu:PA5   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg:77:#spi_software_mosi_pin: extruder_mcu:PA7   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg:78:#spi_software_miso_pin: extruder_mcu:PA6   # BISECT stage 1
+  /home/rex/printer_data/config/printer.cfg:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:75:#cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:76:#spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:77:#spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:78:#spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:57:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:58:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:59:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:60:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:109:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:198:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:199:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:200:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:208:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:211:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:224:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:282:pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer-20260904_010359.cfg:362:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:56:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:57:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:58:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:59:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:104:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:181:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:182:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:183:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:191:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:194:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:203:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:257:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260725_234052.cfg:556:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:56:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:57:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:58:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:59:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:104:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:181:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:182:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:183:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:191:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:194:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:203:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:257:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260725_204902.cfg:556:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:51:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:52:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:53:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:54:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:138:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:213:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:214:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:215:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:223:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:226:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:235:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:288:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260724_223249.cfg:584:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:57:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:58:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:59:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:60:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:109:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:198:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:199:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:200:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:208:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:211:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:224:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:282:pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer-20260904_005738.cfg:362:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:56:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:57:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:58:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:59:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:104:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:181:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:182:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:183:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:191:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:194:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:203:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:257:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260726_161405.cfg:556:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:56:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:57:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:58:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:59:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:104:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:181:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:182:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:183:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:191:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:194:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:203:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:257:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260725_161143.cfg:556:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:63:cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:64:spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:65:spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:66:spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:110:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:200:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:201:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:202:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:215:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:217:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:232:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:237:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:292:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:373:# Toolhead light pin (extruder_mcu:PC15) removed 2026-11-20: the toolhead
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:411:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:412:tachometer_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:421:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:438:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:467:#cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:468:#data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:469:#spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:470:#spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:471:#spi_software_mosi_pin: extruder_mcu:???   # see note above
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:64:cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:65:spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:66:spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:67:spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:111:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:201:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:202:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:203:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:216:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:218:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:233:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:238:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:293:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:376:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:447:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:448:tachometer_pin: ^extruder_mcu:PB14    # FAN0_TACH (PB14). ^ = STM32 internal pull-up: the fan tach is
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:467:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:501:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:502:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:503:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:504:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:505:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:75:#cs_pin: extruder_mcu:PA4            # BISECT stage 1: active
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:76:#spi_software_sclk_pin: extruder_mcu:PA5   # BISECT stage 1
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:77:#spi_software_mosi_pin: extruder_mcu:PA7   # BISECT stage 1
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:78:#spi_software_miso_pin: extruder_mcu:PA6   # BISECT stage 1
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:58:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:59:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:60:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:61:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:110:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:199:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:200:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:201:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:209:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:212:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:225:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:283:pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer-20260822_202710.cfg:361:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:51:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:52:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:53:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:54:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:138:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:213:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:214:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:215:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:223:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:226:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:235:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:288:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260724_224627.cfg:584:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:55:cs_pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:56:spi_software_sclk_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:57:spi_software_mosi_pin: extruder_mcu:PB15
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:58:spi_software_miso_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:103:endstop_pin: ^extruder_mcu:PA10
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:180:step_pin: extruder_mcu:PA8
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:181:dir_pin: extruder_mcu:PA9
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:182:enable_pin: !extruder_mcu:PA11
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:190:heater_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:193:sensor_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:202:uart_pin: extruder_mcu:PA12
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:256:pin: extruder_mcu:PB0
+  /home/rex/printer_data/config/printer-20260725_153703.cfg:555:pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:75:cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:76:spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:77:spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:78:spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:123:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:213:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:214:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:215:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:228:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:230:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:246:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:251:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:307:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:387:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:458:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:459:tachometer_pin: extruder_mcu:PB14        # FAN0_TACH (PB14). NO '^' on purpose: the STM32 internal
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:489:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:522:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:523:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:524:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:525:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:526:spi_software_miso_pin: extruder_mcu:PA15
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:64:cs_pin: extruder_mcu:PA4
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:65:spi_software_sclk_pin: extruder_mcu:PA5
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:66:spi_software_mosi_pin: extruder_mcu:PA7
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:67:spi_software_miso_pin: extruder_mcu:PA6
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:111:endstop_pin: ^extruder_mcu:PB3     # IO.0 (H36 V2), 2-wire NO switch to GND, pull-up, no invert
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:201:step_pin: extruder_mcu:PB9
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:202:dir_pin: extruder_mcu:PC15
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:203:enable_pin: !extruder_mcu:PC14
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:216:heater_pin: extruder_mcu:PB13
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:218:sensor_pin: extruder_mcu:PA3
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:233:uart_pin: extruder_mcu:PB6
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:238:#diag_pin: extruder_mcu:PA13   # Driver_DIAG; not used (no sensorless homing)
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:293:pins: extruder_mcu:PB2, extruder_mcu:PB0
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:376:pin: extruder_mcu:PB5
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:447:pin: extruder_mcu:PB12
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:448:tachometer_pin: extruder_mcu:PB14
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:465:sensor_pin: extruder_mcu:PA0
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:499:cs_pin: extruder_mcu:PA14
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:500:data_ready_pin: extruder_mcu:PA1
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:501:spi_software_sclk_pin: extruder_mcu:PB7
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:502:spi_software_mosi_pin: extruder_mcu:PA13
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:503:spi_software_miso_pin: extruder_mcu:PA15
+===== every reference to load_cell / LOAD_CELL / plimsoll =====
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:502:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:508:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f:512:[load_cell plimsoll]
+  /home/rex/printer_data/config/cartographer.cfg:10:#  Z-offset / nozzle-touch duty, and [load_cell plimsoll] stays active in
+  /home/rex/printer_data/config/probe_pressure.cfg:29:[gcode_macro PROBE_LOAD_CELL]
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:488:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:494:# Probes: [load_cell_probe] (exact name) is the next step and is exclusive with
+  /home/rex/printer_data/config/printer-20261202_231020.cfg:497:[load_cell plimsoll]
+  /home/rex/printer_data/config/cartographer.cfg.pre-01a24f0f:10:#  Z-offset / nozzle-touch duty, and [load_cell plimsoll] stays active in
+  /home/rex/printer_data/config/printer.cfg.pa0-work:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.pa0-work:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg.pa0-work:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:491:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:497:# Probes: [load_cell_probe] (exact name) is the next step and is exclusive with
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756:500:[load_cell plimsoll]
+  /home/rex/printer_data/config/cartographer.cfg.pre-meshbounds-20261207-232514:10:#  Z-offset / nozzle-touch duty, and [load_cell plimsoll] stays active in
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/cartographer.cfg.pre-v63-20261207-004116:10:#  Z-offset / nozzle-touch duty, and [load_cell plimsoll] stays active in
+  /home/rex/printer_data/config/printer.cfg:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:461:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940:465:#[load_cell plimsoll]
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:490:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:496:# Probes: [load_cell_probe] (exact name) is the next step and is exclusive with
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942:499:[load_cell plimsoll]
+  /home/rex/printer_data/config/display_macros.cfg:228:    PROBE_LOAD_CELL
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer-20261208_000651.cfg:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/probe_pressure.cfg.pre-atc-20261208:29:[gcode_macro PROBE_LOAD_CELL]
+
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:510:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:516:# Probes: [load_cell_probe] is NOT used. The Z probe is the Cartographer V4
+  /home/rex/printer_data/config/printer.cfg.pre-bisect:520:[load_cell plimsoll]
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:488:# Plimsoll Mini ADS1220 on the P2/P3 2x6 expansion header (software SPI).
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:494:# Probes: [load_cell_probe] (exact name) is the next step and is exclusive with
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229:497:[load_cell plimsoll]
+===== every reference to scanner / SCANNER / cartographer =====
+  /home/rex/printer_data/config/printer.cfg.pre-01a24f0f
+  /home/rex/printer_data/config/cartographer.cfg
+  /home/rex/printer_data/config/printer-20261202_231020.cfg
+  /home/rex/printer_data/config/cartographer.cfg.pre-01a24f0f
+  /home/rex/printer_data/config/.moonraker.conf.bkp
+  /home/rex/printer_data/config/printer.cfg.pa0-work
+  /home/rex/printer_data/config/printer.cfg.pre-pa0-20261207-2135
+  /home/rex/printer_data/config/Macro.cfg
+  /home/rex/printer_data/config/printer.cfg.pre-restore-adxl
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-181756
+  /home/rex/printer_data/config/cartographer.cfg.pre-meshbounds-20261207-232514
+  /home/rex/printer_data/config/printer.cfg.bisect-stage1-20261207-001004
+  /home/rex/printer_data/config/cartographer.cfg.pre-v63-20261207-004116
+  /home/rex/printer_data/config/printer.cfg
+  /home/rex/printer_data/config/printer.cfg.pre-bisect-20261206-233801
+  /home/rex/printer_data/config/printer.cfg.bak-20261129-214940
+  /home/rex/printer_data/config/moonraker.conf
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-140942
+  /home/rex/printer_data/config/printer-20261208_000651.cfg
+  /home/rex/printer_data/config/printer.cfg.pre-bisect
+  /home/rex/printer_data/config/printer.cfg.bak-20261204-134229
+===== files in config dir =====
+Buzzer.cfg
+camera_macros.cfg
+cartographer.cfg
+cartographer.cfg.pre-01a24f0f
+cartographer.cfg.pre-meshbounds-20261207-232514
+cartographer.cfg.pre-v63-20261207-004116
+chamber_hot.cfg
+chamber_macros.cfg
+crowsnest.conf
+display_macros.cfg
+GP3D_Macro.cfg
+line_purge.cfg
+Macro.cfg
+mainsail.cfg
+moonraker.conf
+moonraker.conf.bak-20261204-140942
+moonraker-webcam.cfg
+octoeverywhere.conf
+octoeverywhere-system.cfg
+pause_cancel_macros.cfg
+pid_macros.cfg
+printer-20260724_223249.cfg
+printer-20260724_224627.cfg
+printer-20260724_225400.cfg
+printer-20260724_225512.cfg
+printer-20260725_153703.cfg
+printer-20260725_161143.cfg
+printer-20260725_204902.cfg
+printer-20260725_234052.cfg
+printer-20260726_161405.cfg
+printer-20260727_125014.cfg
+printer-20260822_193450.cfg
+printer-20260822_202710.cfg
+printer-20260822_204346.cfg
+printer-20260904_005738.cfg
+printer-20260904_010359.cfg
+printer-20261202_231020.cfg
+printer-20261208_000651.cfg
+printer.cfg
+printer.cfg.bak-20261129-214940
+printer.cfg.bak-20261204-134229
+printer.cfg.bak-20261204-140942
+printer.cfg.bak-20261204-181756
+printer.cfg.bisect-stage1-20261207-001004
+printer.cfg.pa0-work
+printer.cfg.pre-01a24f0f
+printer.cfg.pre-bisect
+printer.cfg.pre-bisect-20261206-233801
+printer.cfg.pre-pa0-20261207-2135
+printer.cfg.pre-restore-adxl
+probe_pressure.cfg
+probe_pressure.cfg.pre-atc-20261208
+Rex_Macros.cfg
+saved_variables.cfg
+shaketune.cfg
+ShakeTune_results
+timelapse.cfg
+===== END =====
+--- rc=0

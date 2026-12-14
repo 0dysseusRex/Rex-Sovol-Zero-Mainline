@@ -2117,3 +2117,77 @@ bbox → wire y anchoring), plus two `Invoke-WebRequest` fetches of Klipper mast
   chassis-grounded surface**, or the ring-terminal wire fallback; a nylon standoff silently disables it.
 
 * **No code, no firmware, no config, no pin changed.** This block closes task `01a25993` as **documentation + citations only**.
+
+---
+
+## §0.30 — CAN-mode pivot: live pull, re-pin card, prepared config pack (task `01a272d5`)
+
+**Agent:** Coding (deepseek-v4.1-flash) · **Order:** `01a272d5-2a11-7c11-80c1-0c44aabd7d19` · **Date:** 2026-12-13
+(host clock read `2026-12-14T04:39Z`) · **Requirement ids:** none in `.ai/SOFTWARE_SPEC.md` (documentation/config-
+preparation task). Operator pivot **`D-20261208z`**. **Nothing pushed; nothing uploaded or applied to the CB1; the CB1
+was accessed read-only. The EBB42 (chamber, `7e6b0e05d61f`) is untouched and its code stays local.**
+
+### Summary
+
+The EBB36 Gen2 is live on CAN as `cd2e6e579199`, so the migration runbook's USB-mode Phase 1 premise is dead. I pulled
+the live state read-only, settled what `can0` actually *is*, wrote the operator's wiring card, generated the config pack
+mechanically from the byte-exact live file, and amended the runbook with a dated supersession section plus the future
+V4-to-CAN flash card. **All four files are documentation/config drafts; no boot, no flash, no restart happened.**
+
+### Requirement coverage
+
+| Deliverable (order text) | What was produced | Path | Verification |
+|---|---|---|---|
+| (1) read-only live pull + record, raw pulls under `pull-<ts>/` | 7 survey pulls, one full capture, the four configs as sha256-verified byte-exact copies, and `can-evidence.md` as the index | `.ai/runbooks/ebb36-can-config/pull-20261213-213529/` | `sha256sum` on the box vs locally recomputed: `6263e5de…`/18456 B, `22b052eb…`/4282 B, `fa8e0c47…`/3719 B, `d6f70567…`/8616 B — **all match**, no drift |
+| (2) re-pin map card, CAN-flavoured, operator-runnable | six pre-power checks, per-function table (H36 → EBB36 pin + the exact config line), connector map, jumper hazards, load-cell R2 (transport-independent), `P7` unused, `PB8` reservation, "what got better" | `.ai/runbooks/ebb36-can-repin-map.md` | every pin cross-checked against the live `printer.cfg` key lines and §0.23/0.24/0.28/0.29 |
+| (3) prepared config pack + diff + apply instructions | `printer.cfg.proposed` (12 anchored replacements, each asserted once), `.diff`, `cartographer.cfg.proposed` + `.diff` (single commented sanctioned edit), `APPLY.md` with two upload sequences, rollback, `cfg_check` story | `.ai/runbooks/ebb36-can-config/` | `.tmp/make_proposed.py` refuses on any non-unique anchor; `.tmp/verify_proposed.py` (configparser) shows **60→59 sections** and **exactly the 13 intended option values** changed; `SAVE_CONFIG` block verified **identical** to live; active-line scan for surviving H36 pins = **none** |
+| (4) runbook amendment + V4-to-CAN flash card | dated "Phase 1 SUPERSEDED" banner, §10.1 supersession table, §10.2 three inline errata, §10.3 flash card, §10.4 gate changes, §10.5 artifact index | `.ai/runbooks/ebb36-gen2-migration-window.md` | inline errata placed at the three disputed claims (§5.1 transport, §5.2 `board_pins` row, §9 CAN lock) |
+
+### The two findings that change how the lead should read the order
+
+*(Neither contradicts `D-20261209a` — "both EBB boards on the mainboard CAN terminals" is exactly what the evidence
+shows; the only correction is that there is no separate USB-CAN adapter box to retire, the mainboard itself is the
+bridge. Ferrule sizing is folded into the map card's §1.1 as an honest **UNKNOWN**.)*
+
+1. **`can0` is provided by the printer's own STM32H743 mainboard** (`1d50:606f`, `Product: stm32h743xx`,
+   `Manufacturer: Klipper`), on a **12 Mbit/s USB 1.1** link — **not** a CB1 built-in CAN controller and **not** an
+   external dongle. And the same H743 is **also** a live CAN node (`[mcu]`, `canbus_uuid 570424c137dd`, unchanged since
+   2026-07-24): `CANBUS_BRIDGE=1` is declared by the bridge firmware (`src/generic/usb_canbus.c:21`) and read by
+   `klippy/mcu.py:724` only to decide *how to restart it*. **Never power-cycle or re-flash the mainboard to "fix CAN".**
+2. **klippy is in `error` today for a reason that has nothing to do with CAN:** `mcu 'scanner': Unable to connect` on the
+   dead USB by-id path `…4F0028001850303655333520-if00` (18 open failures). `[mcu]` loads fine over CAN;
+   `extruder_mcu` is never attempted because its section follows `scanner`. **So the pack cannot be validated by a boot
+   until the V4's transport is settled** — which is why `APPLY.md` gives two legal sequences (keep the V4 on USB ⇒ no
+   V4 CAN flash needed; or flash the V4 first, then upload both files together).
+
+### One correction to the order (implemented, flagged)
+
+The order said to **delete the `[board_pins]` H36 block**. That instruction came from my own 2026-12-08 runbook and it is
+**wrong**: `[board_pins]` has no `mcu:` key, so it binds to the **mainboard**, and `[display]` +
+`[neopixel Screen_Colour]` bind its `EXP1_3/EXP1_4/EXP1_5/EXP1_6/EXP2_1/EXP2_3/EXP2_5` aliases. Deleting it kills the
+screen at parse time. The pack **keeps the block** with an explanatory comment; the errata is recorded in the runbook
+§5.2 row, in `APPLY.md` §5 and in handoff §0.30.4.
+
+### Tests run (there is no test suite for docs; these are the executable checks)
+
+| Command | Result |
+|---|---|
+| `py .tmp/make_proposed.py` | 12/12 anchored edits applied exactly once; proposed file **21 277 B**, sha256 `4e3ec67d…`; active-line scan for the 12 retired H36 pins = **none** |
+| `py .tmp/verify_proposed.py` | independent `configparser` check: 60 live sections → 59 (only `[load_cell plimsoll]` gone); **exactly 13 option values changed**, every one of them intended; nothing else differs |
+| `py .tmp/split_cfg.py` | four configs extracted from the raw capture and sha256-compared to the live values → all **MATCH** |
+| `py .tmp/make_carto_proposed.py` | 1/1 edit; `SAVE_CONFIG` lines live=…, proposed=…, **identical = True**; `model_fw_version` preserved = True |
+| `py tools/scripts/printer_ssh.py --script …` ×7 | read-only pulls, all returned |
+| `git diff --stat` + commit | local commit only, no push |
+
+### Residual risk
+
+* **Nothing was executed on hardware.** The pack's parse state is unproven: klippy is in `error` on the scanner, and
+  `cfg_check` is parse-by-restart on this host. The window must snapshot before applying.
+* `sense_resistor: 0.110` and driver-NTC `sensor_type: Generic 3950` are **carried over as UNKNOWN placeholders** and
+  flagged in-file; both need a physical check before the first move.
+* `canbus_stats mcu` (the historical no-ACK-partner storm) is **unmeasured** — it needs a live klippy. Host counters are
+  zero; no improvement claim is made.
+* Sequence A depends on the V4's USB by-id path still existing; if the operator has already unplugged it, only
+  Sequence B applies.
+* Two pre-existing warts (duplicate `[filament_switch_sensor]` section, stale `[adxl345]` bisect comments) are named and
+  deliberately **not** fixed — no requirement id covers them.

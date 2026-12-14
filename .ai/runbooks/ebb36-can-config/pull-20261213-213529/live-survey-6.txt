@@ -1,0 +1,65 @@
+=== $ bash -s < F:\AionUi\projects\sovol-zero-mainline-klipper\.tmp\can_survey6.sh (646 bytes)
+===== klippy/mcu.py CANBUS_BRIDGE context =====
+718-        self._config_reset_cmd = self._mcu.try_lookup_command("config_reset")
+719-        ext_only = self._reset_cmd is None and self._config_reset_cmd is None
+720-        msgparser = self._serial.get_msgparser()
+721-        mbaud = msgparser.get_constant('SERIAL_BAUD', None)
+722-        if self._restart_method is None and mbaud is None and not ext_only:
+723-            self._restart_method = 'command'
+724:        if msgparser.get_constant('CANBUS_BRIDGE', 0):
+725-            self._is_mcu_bridge = True
+726-            self._printer.register_event_handler("klippy:firmware_restart",
+727-                                                 self._firmware_restart_bridge)
+728-    def _disconnect(self):
+729-        self._serial.disconnect()
+730-    def _restart_arduino(self):
+731-        logging.info("Attempting MCU '%s' reset", self._name)
+732-        self._disconnect()
+733-        serialport, baud = self._conn_helper.get_serialport()
+734-        serialhdl.arduino_reset(serialport, self._reactor)
+===== src/generic/usb_canbus.c CANBUS_BRIDGE context =====
+15-#include "byteorder.h" // cpu_to_le16
+16-#include "command.h" // DECL_CONSTANT
+17-#include "generic/usbstd.h" // struct usb_device_descriptor
+18-#include "sched.h" // sched_wake_task
+19-#include "usb_cdc.h" // usb_notify_ep0
+20-
+21:DECL_CONSTANT("CANBUS_BRIDGE", 1);
+22-
+23-
+24-/****************************************************************
+25- * Linux "gs_usb" definitions
+26- ****************************************************************/
+27-
+28-#define USB_GSUSB_1_VENDOR_ID      0x1d50
+29-#define USB_GSUSB_1_PRODUCT_ID     0x606f
+30-
+31-enum gs_usb_breq {
+32-    GS_USB_BREQ_HOST_FORMAT = 0,
+33-    GS_USB_BREQ_BITTIMING,
+34-    GS_USB_BREQ_MODE,
+35-    GS_USB_BREQ_BERR,
+===== does the H743 firmware build dir exist? =====
+/home/rex/h743-build
+/home/rex/h743-build.log
+(none)
+--- katapult out ---
+total 1428
+drwxrwxr-x 5 rex rex   4096 2026-12-13 19:07:30.629051620 -0700 .
+drwxrwxr-x 9 rex rex   4096 2026-12-13 19:07:08.357112848 -0700 ..
+-rw-rw-r-- 1 rex rex   7001 2026-12-13 19:07:08.905917769 -0700 autoconf.h
+lrwxrwxrwx 1 rex rex     28 2026-12-13 19:07:08.481112397 -0700 board -> /home/rex/katapult/src/stm32
+drwxrwxr-x 2 rex rex   4096 2026-12-13 19:07:08.489112368 -0700 board-generic
+-rw-rw-r-- 1 rex rex     27 2026-12-13 19:07:08.361112833 -0700 board-link
+-rw-rw-r-- 1 rex rex   4568 2026-12-13 19:07:26.906210971 -0700 canboot.bin
+===== can0 TX line =====
+	  gs_usb: tseg1 1..16 tseg2 1..8 sjw 1..4 brp 1..1024 brp_inc 1
+	  clock 48000000 
+	  re-started bus-errors arbit-lost error-warn error-pass bus-off
+	  0          0          0          0          0          0         numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 parentbus usb parentdev 8-1:1.0 
+    RX:  bytes packets errors dropped  missed   mcast           
+         39568    5510      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+          9096    1565      0       0       0       0 
+===== END =====
+--- rc=0

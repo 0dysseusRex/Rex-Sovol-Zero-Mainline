@@ -1,0 +1,146 @@
+=== $ bash -s < F:\AionUi\projects\sovol-zero-mainline-klipper\.tmp\can_survey4.sh (1562 bytes)
+===== USB KLIPPER DEVICES =====
+Bus 008 Device 002: ID 1d50:606f OpenMoko, Inc. Geschwister Schneider CAN adapter
+--- full lsusb for context ---
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 002 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 003 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 003 Device 002: ID 1a40:0101 Terminus Technology Inc. Hub
+Bus 003 Device 003: ID 364d:6366 HHW microelectronics Co., Ltd. MGS1
+Bus 004 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 005 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 006 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 007 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 008 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 008 Device 002: ID 1d50:606f OpenMoko, Inc. Geschwister Schneider CAN adapter
+===== can0 NOW =====
+3: can0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 128
+    link/can  promiscuity 0 allmulti 0 minmtu 16 maxmtu 16 
+    can state ERROR-ACTIVE restart-ms 0 
+	  bitrate 1000000 sample-point 0.750
+	  tq 62 prop-seg 5 phase-seg1 6 phase-seg2 4 sjw 2 brp 3
+	  gs_usb: tseg1 1..16 tseg2 1..8 sjw 1..4 brp 1..1024 brp_inc 1
+	  clock 48000000 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 parentbus usb parentdev 8-1:1.0 
+--- counter sample ---
+3: can0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 128
+    link/can  promiscuity 0 allmulti 0 minmtu 16 maxmtu 16 
+    can state ERROR-ACTIVE restart-ms 0 
+	  bitrate 1000000 sample-point 0.750
+	  tq 62 prop-seg 5 phase-seg1 6 phase-seg2 4 sjw 2 brp 3
+	  gs_usb: tseg1 1..16 tseg2 1..8 sjw 1..4 brp 1..1024 brp_inc 1
+	  clock 48000000 
+	  re-started bus-errors arbit-lost error-warn error-pass bus-off
+	  0          0          0          0          0          0         numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 parentbus usb parentdev 8-1:1.0 
+    RX:  bytes packets errors dropped  missed   mcast           
+         37401    5209      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+===== CANBUS_QUERY =====
+Found canbus_uuid=7e6b0e05d61f, Application: Klipper
+Found canbus_uuid=cd2e6e579199, Application: Klipper
+Total 2 uuids found
+===== KLIPPY LOG: MCU LOADS (whole history) =====
+5684:Loaded MCU 'mcu' 140 commands (v0.13.0-579-g6416d3e2 / gcc: (15:14.2.rel1-1) 14.2.1 20241119 binutils: (2.44-3+23+b2) 2.44)
+8628:Loaded MCU 'mcu' 140 commands (v0.13.0-579-g6416d3e2 / gcc: (15:14.2.rel1-1) 14.2.1 20241119 binutils: (2.44-3+23+b2) 2.44)
+11574:Loaded MCU 'mcu' 140 commands (v0.13.0-579-g6416d3e2 / gcc: (15:14.2.rel1-1) 14.2.1 20241119 binutils: (2.44-3+23+b2) 2.44)
+14518:Loaded MCU 'mcu' 140 commands (v0.13.0-579-g6416d3e2 / gcc: (15:14.2.rel1-1) 14.2.1 20241119 binutils: (2.44-3+23+b2) 2.44)
+--- Start printer at / config sha markers ---
+1:===== Config file =====
+2942:Start printer at Sun Dec 13 18:01:52 2026 (1797210112.1 14.9)
+2943:===== Config file =====
+5886:Start printer at Sun Dec 13 18:17:42 2026 (1797211062.1 14.3)
+5887:===== Config file =====
+8831:Start printer at Sun Dec 13 19:12:42 2026 (1797214362.0 14.8)
+8832:===== Config file =====
+11776:Start printer at Sun Dec 13 19:48:07 2026 (1797216487.9 13.8)
+11777:===== Config file =====
+===== KLIPPY LOG: THIS SESSION FAILURE CHAIN =====
+14516:mcu 'mcu': Starting CAN connect
+14521:mcu 'scanner': Starting serial connect
+14522:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14523:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14524:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14525:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14526:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14527:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14528:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14529:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14530:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14531:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14532:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14533:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14534:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14535:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14536:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14537:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14538:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14539:mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+14546:    self._error("Unable to connect")
+14550:serialhdl.error: mcu 'scanner': Unable to connect
+14566:mcu.error: mcu 'scanner': Unable to connect
+14567:mcu 'scanner': Unable to connect
+14571:Error configuring printer
+===== KLIPPY LOG: CANBUS / BRIDGE WORDS =====
+11710:# CONFIG_STM32_MMENU_CANBUS_PC2_PC3 is not set
+11711:# CONFIG_STM32_USBCANBUS_PA11_PA12 is not set
+11712:CONFIG_STM32_CANBUS_PB12_PB13=y
+11744:CONFIG_CANBUS=y
+11745:CONFIG_CANBUS_FREQUENCY=1000000
+11746:CONFIG_CANBUS_FILTER=y
+11763:Last MCU build config: ADC_MAX=4095 BUS_PINS_i2c1_PA9_PA10=PA9,PA10 BUS_PINS_i2c1_PB6_PB7=PB6,PB7 BUS_PINS_i2c1_PB8_PB9=PB8,PB9 BUS_PINS_i2c2_PA7_PA6=PA7,PA6 BUS_PINS_i2c2_PB10_PB11=PB10,PB11 BUS_PINS_i2c2_PB13_PB14=PB13,PB14 BUS_PINS_i2c3_PA7_PA6=PA7,PA6 BUS_PINS_i2c3_PB3_PB4=PB3,PB4 BUS_PINS_i2c3_PC0_PC1=PC0,PC1 BUS_PINS_spi1=PA6,PA7,PA5 BUS_PINS_spi1_PA6_PA7_PA5=PA6,PA7,PA5 BUS_PINS_spi1_PB4_PB5_PB3=PB4,PB5,PB3 BUS_PINS_spi1a=PB4,PB5,PB3 BUS_PINS_spi2=PB14,PB15,PB13 BUS_PINS_spi2_PB14_PB15_PB13=PB14,PB15,PB13 BUS_PINS_spi2_PB2_PB11_PB10=PB2,PB11,PB10 BUS_PINS_spi2_PB6_PB7_PB8=PB6,PB7,PB8 BUS_PINS_spi2_PC2_PC3_PB10=PC2,PC3,PB10 BUS_PINS_spi2a=PC2,PC3,PB10 BUS_PINS_spi3=PB4,PB5,PB3 BUS_PINS_spi3_PB4_PB5_PB3=PB4,PB5,PB3 BUS_PINS_spi3_PC11_PC12_PC10=PC11,PC12,PC10 CANBUS_FREQUENCY=1000000 CLOCK_FREQ=64000000 MCU=stm32g0b1xx PWM_MAX=32768 RECEIVE_WINDOW=192 RESERVE_PINS_CAN=PB12,PB13 RESERVE_PINS_crystal=PF0,PF1 STATS_SUMSQ_BASE=256 STEPPER_OPTIMIZED_EDGE=8 STEPPER_STEP_BOTH_EDGE=1
+14111:canbus_uuid = 570424c137dd
+14519:MCU 'mcu' config: ADC_MAX=4095 BUS_PINS_i2c1_PB6_PB7=PB6,PB7 BUS_PINS_i2c1_PB8_PB9=PB8,PB9 BUS_PINS_i2c2_PB10_PB11=PB10,PB11 BUS_PINS_i2c3_PA8_PC9=PA8,PC9 BUS_PINS_spi1=PA6,PA7,PA5 BUS_PINS_spi1a=PB4,PB5,PB3 BUS_PINS_spi2=PB14,PB15,PB13 BUS_PINS_spi2a=PC2,PC3,PB10 BUS_PINS_spi2b=PI2,PI3,PI1 BUS_PINS_spi3a=PC11,PC12,PC10 BUS_PINS_spi4=PE13,PE14,PE12 BUS_PINS_spi5=PF8,PF9,PF7 BUS_PINS_spi5a=PH7,PF11,PH6 BUS_PINS_spi6=PG12,PG14,PG13 CANBUS_BRIDGE=1 CLOCK_FREQ=400000000 INITIAL_PINS=!PE11,!PB0 MCU=stm32h743xx PWM_MAX=32768 RECEIVE_WINDOW=192 RESERVE_PINS_CAN=PB8,PB9 RESERVE_PINS_USB=PA11,PA12 RESERVE_PINS_crystal=PH0,PH1 STATS_SUMSQ_BASE=256 STEPPER_STEP_BOTH_EDGE=1
+14625:CONFIG_HAVE_STM32_FDCANBUS=y
+14626:CONFIG_HAVE_STM32_USBCANBUS=y
+14647:# CONFIG_STM32_CANBUS_PA11_PA12 is not set
+14648:# CONFIG_STM32_CANBUS_PA11_PB9 is not set
+14649:# CONFIG_STM32_MMENU_CANBUS_PB8_PB9 is not set
+14650:CONFIG_STM32_MMENU_CANBUS_PB12_PB13=y
+14651:# CONFIG_STM32_MMENU_CANBUS_PD0_PD1 is not set
+14652:# CONFIG_STM32_MMENU_CANBUS_PB0_PB1 is not set
+14653:# CONFIG_STM32_MMENU_CANBUS_PD12_PD13 is not set
+14654:# CONFIG_STM32_MMENU_CANBUS_PC2_PC3 is not set
+14655:# CONFIG_STM32_USBCANBUS_PA11_PA12 is not set
+14656:CONFIG_STM32_CANBUS_PB12_PB13=y
+14688:CONFIG_CANBUS=y
+14689:CONFIG_CANBUS_FREQUENCY=1000000
+14690:CONFIG_CANBUS_FILTER=y
+14707:Last MCU build config: ADC_MAX=4095 BUS_PINS_i2c1_PA9_PA10=PA9,PA10 BUS_PINS_i2c1_PB6_PB7=PB6,PB7 BUS_PINS_i2c1_PB8_PB9=PB8,PB9 BUS_PINS_i2c2_PA7_PA6=PA7,PA6 BUS_PINS_i2c2_PB10_PB11=PB10,PB11 BUS_PINS_i2c2_PB13_PB14=PB13,PB14 BUS_PINS_i2c3_PA7_PA6=PA7,PA6 BUS_PINS_i2c3_PB3_PB4=PB3,PB4 BUS_PINS_i2c3_PC0_PC1=PC0,PC1 BUS_PINS_spi1=PA6,PA7,PA5 BUS_PINS_spi1_PA6_PA7_PA5=PA6,PA7,PA5 BUS_PINS_spi1_PB4_PB5_PB3=PB4,PB5,PB3 BUS_PINS_spi1a=PB4,PB5,PB3 BUS_PINS_spi2=PB14,PB15,PB13 BUS_PINS_spi2_PB14_PB15_PB13=PB14,PB15,PB13 BUS_PINS_spi2_PB2_PB11_PB10=PB2,PB11,PB10 BUS_PINS_spi2_PB6_PB7_PB8=PB6,PB7,PB8 BUS_PINS_spi2_PC2_PC3_PB10=PC2,PC3,PB10 BUS_PINS_spi2a=PC2,PC3,PB10 BUS_PINS_spi3=PB4,PB5,PB3 BUS_PINS_spi3_PB4_PB5_PB3=PB4,PB5,PB3 BUS_PINS_spi3_PC11_PC12_PC10=PC11,PC12,PC10 CANBUS_FREQUENCY=1000000 CLOCK_FREQ=64000000 MCU=stm32g0b1xx PWM_MAX=32768 RECEIVE_WINDOW=192 RESERVE_PINS_CAN=PB12,PB13 RESERVE_PINS_crystal=PF0,PF1 STATS_SUMSQ_BASE=256 STEPPER_OPTIMIZED_EDGE=8 STEPPER_STEP_BOTH_EDGE=1
+===== KLIPPER OUT DIR =====
+total 1536
+drwxrwxr-x  5 rex rex    4096 2026-12-13 19:09:16.413033213 -0700 .
+drwxr-xr-x 12 rex rex    4096 2026-12-13 19:08:17.592991464 -0700 ..
+-rw-rw-r--  1 rex rex   13089 2026-12-13 19:08:18.207125255 -0700 autoconf.h
+lrwxrwxrwx  1 rex rex      27 2026-12-13 19:08:17.716991363 -0700 board -> /home/rex/klipper/src/stm32
+drwxrwxr-x  2 rex rex    4096 2026-12-13 19:08:17.724991356 -0700 board-generic
+-rw-rw-r--  1 rex rex      27 2026-12-13 19:08:17.596991461 -0700 board-link
+-rw-rw-r--  1 rex rex   83241 2026-12-13 19:09:00.944321675 -0700 compile_time_request.c
+-rw-rw-r--  1 rex rex     356 2026-12-13 19:09:01.753575061 -0700 compile_time_request.d
+-rw-rw-r--  1 rex rex  187496 2026-12-13 19:09:01.848962509 -0700 compile_time_request.o
+-rw-rw-r--  1 rex rex   22873 2026-12-13 19:09:00.034372263 -0700 compile_time_request.txt
+-rw-rw-r--  1 rex rex     109 2026-12-13 19:09:00.309741444 -0700 defconfig
+-rwxrwxr-x  1 rex rex   47160 2026-12-13 19:09:16.421033319 -0700 klipper.bin
+-rw-rw-r--  1 rex rex   11927 2026-12-13 19:09:00.931567682 -0700 klipper.dict
+-rwxrwxr-x  1 rex rex 1172944 2026-12-13 19:09:16.369032628 -0700 klipper.elf
+drwxrwxr-x  4 rex rex    4096 2026-12-13 19:08:17.700991376 -0700 lib
+drwxrwxr-x  4 rex rex    4096 2026-12-13 19:08:59.864963608 -0700 src
+--- any .config anywhere in klipper tree (top level only) ---
+-rw-rw-r-- 1 rex rex 3995 Dec 13 19:08 /home/rex/klipper/.config
+--- katapult dirs ---
+/home/rex/katapult
+/home/rex/katapult/out
+/home/rex/klipper/out/autoconf.h
+/home/rex/klipper/out/board
+/home/rex/klipper/out/board-generic
+/home/rex/klipper/out/board-link
+/home/rex/klipper/out/compile_time_request.c
+/home/rex/klipper/out/compile_time_request.d
+/home/rex/klipper/out/compile_time_request.o
+/home/rex/klipper/out/compile_time_request.txt
+/home/rex/klipper/out/defconfig
+/home/rex/klipper/out/klipper.bin
+/home/rex/klipper/out/klipper.dict
+/home/rex/klipper/out/klipper.elf
+/home/rex/klipper/out/lib
+/home/rex/klipper/out/src
+===== END =====
+--- rc=0

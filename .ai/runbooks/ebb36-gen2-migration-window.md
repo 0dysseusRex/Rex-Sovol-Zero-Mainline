@@ -3,11 +3,26 @@
 **Status: DRAFT. Nothing in this document has been executed. It is a plan, and every step below is written to be
 runnable by one person at the machine.**
 
+> ## ⚠ Phase 1 is SUPERSEDED — read §10 first
+>
+> **2026-12-13, operator decision `D-20261208z`: the EBB36 Gen2 is on CAN, not USB.** It answers on `can0` as
+> `canbus_uuid cd2e6e579199` while its USB-C is unplugged, so **Phase 1 (DFU → Katapult → USB by-id) is no longer the
+> path** — Katapult is already on the board and the application already speaks CAN. The USB recipe is **archived, not
+> deleted**, because it is the recovery path if the board ever has to be re-flashed.
+>
+> **§10 (appended) carries the CAN reality**: what is superseded, what replaces it, the config-pack pointer, and the
+> Cartographer-V4-to-CAN flash card for the later window. The wiring sheet for the bench is now
+> `ebb36-can-repin-map.md`, and the config changes are `ebb36-can-config/APPLY.md`.
+>
+> Two claims in the body below are **wrong** and are marked inline where they appear: §5.2's "delete the `[board_pins]`
+> block" row (that block is the **mainboard** alias set — deleting it kills the display) and §9's "No CAN: USB is
+> locked for this window".
+
 | | |
 |---|---|
-| Target | replace the retired FYSETC **H36 Combo V2** toolhead with a **BTT EBB36 Gen2 in USB mode** |
+| Target | replace the retired FYSETC **H36 Combo V2** toolhead with a **BTT EBB36 Gen2** (original plan: USB mode; **now CAN, `D-20261208z`**) |
 | Host | BTT CB1 / Armbian, `192.168.1.250`, user `rex`, password `trex` (Mainsail on the same address) |
-| Board on the toolhead after the swap | **STM32G0B1CBT6**, USB transport, Cartographer V4 on the board's own USB passthrough |
+| Board on the toolhead after the swap | **STM32G0B1CBT6**, **CAN transport** (`canbus_uuid cd2e6e579199`, `D-20261208z`), Cartographer V4 on its own transport until it joins CAN |
 | Load cell | `mulcmu/Plimsoll` **`mini_ads1220`** (ADS1220, no MCU) wired by soft-SPI, `~CS` strapped low, **R2** build |
 | Decision basis | `D-20261208e … D-20261208x` (`.ai/DECISIONS.md`), research record `.ai/handoffs/030-coding-orchestrator.md` **§0.23 – §0.29** |
 | Why the swap | the H36 was **retired by decision, not repaired** — shutdowns persisted through a new loom, hub power from
@@ -483,6 +498,10 @@ serial: /dev/serial/by-id/usb-Klipper_stm32g0b1_<serial>-if00
 # canbus_uuid:  ... keep commented, as today
 ```
 
+> **⚠ SUPERSEDED ON THE TRANSPORT LINE ONLY (2026-12-13, `D-20261208z`).** The board is on CAN: the active line is
+> `canbus_uuid: cd2e6e579199` and the old USB path is kept **commented** as a fallback. Everything else in §5.1 — keep
+> the section name `extruder_mcu` — still holds. See §10.2 and `ebb36-can-config/APPLY.md` edit #1.
+
 Use the serial captured in Phase 1.4. Do not keep the old `stm32g431` path in any active line.
 
 ### 5.2 Pin-by-pin diff (toolhead block only)
@@ -498,9 +517,9 @@ Use the serial captured in Phase 1.4. Do not keep the old `stm32g431` path in an
 | `[heater_fan hotend_fan]` | `pin: PB12`, `tachometer_pin: PB14` | `pin: extruder_mcu:PD2` (FAN2), `tachometer_pin: extruder_mcu:PA4` — **no `^` on PA4** `[§0.24.9 Q3]` |
 | `[multi_pin part_cooling_pins]` | `PB2`, `PB0` | `extruder_mcu:PD3`, `extruder_mcu:PA5` |
 | `[neopixel toolhead_leds]` | `pin: PB5`, `chain_count: 3` | `pin: extruder_mcu:PC7`, `chain_count: 3` unchanged |
-| `[board_pins]` EXP1/EXP2 aliases | present (H36 only) | **delete the block** `[§0.23.5]` |
+| `[board_pins]` EXP1/EXP2 aliases | present (**MAINBOARD** alias set, not H36) | **KEEP the block.** ⚠ **ERRATA 2026-12-13:** the earlier "delete the block" instruction was wrong — `[board_pins]` has no `mcu:` key so it binds to `mcu`, and `[display]`/`[neopixel Screen_Colour]` bind `EXP1_3/EXP1_4/EXP1_5/EXP1_6/EXP2_1/EXP2_3/EXP2_5`; deleting it stops the config at parse time. See §10.2 |
 | parked `[adxl345]` H36 accel block | `cs_pin: extruder_mcu:PA4` (bisect stage 1) | **delete/keep commented** — the live accel is `scanner:PA0` |
-| `[load_cell plimsoll]` | H36 pins `PA14/PA1/PB7/PA13/PA15` | **replace the pin lines only** — see §5.3 |
+| `[load_cell plimsoll]` | H36 pins `PA14/PA1/PB7/PA13/PA15` | **comment the whole object out** (`D-20261208z`, operator: the load cell is **not counted in this window**) — leaving it active fails the boot on a pin of a MCU that no longer exists, and nothing in the live config consumes it. The R2 harness itself is **transport-independent**; pin values and the "later window" text are in `ebb36-can-config/APPLY.md` edit #11 |
 
 > **Tach rule, learned the hard way:** `PA4` is configured **without `^`**, exactly as BTT's own sample does and exactly
 > as `PB14` should have been. If rpm reads 0 with the fan spinning, that is a **signal-level question** — never "add a
@@ -747,10 +766,15 @@ The return path is deliberately boring:
 
 - No MMU work: no toolhead filament sensor is fitted, and `PB8` is **reserved, not used** `[D-20261208w, §0.29.6]`.
 - No `ADS122C04`/Adafruit-6432 migration — demoted to an optional future upgrade `[§0.29.6.4]`.
-- No CAN: USB is locked for this window `[D-20261208h]`.
+- ~~No CAN: USB is locked for this window `[D-20261208h]`.~~ **REVERSED 2026-12-13 by `D-20261208z`: the board IS
+  on CAN** (`canbus_uuid cd2e6e579199`, observed live). See §10.1. The `D-20261208h` USB lock is history.
 - No `[axis_twist_compensation]` re-enable `[D-20261208c]`.
-- No changes to `cartographer.cfg` or `probe_pressure.cfg`.
-- No flashing of anything except the EBB36, and never of `1d50:606f`.
+- No changes to `probe_pressure.cfg` (still true), and **`cartographer.cfg` gets exactly one sanctioned edit** — the
+  `[mcu scanner]` transport line, and only when the V4 actually has a CAN uuid (§10.3). The old "no changes to
+  `cartographer.cfg` at all" rule was written before the V4-to-CAN decision: amended, not dropped.
+- No flashing of anything except the EBB36, and never of `1d50:606f`. **Amended:** under CAN the EBB36 needs **no**
+  flashing in this window (the operator flashed it; it answers on the bus). The only flash left in the plan is the
+  V4's, in a later window (§10.3).
 
 ---
 
@@ -769,3 +793,107 @@ The return path is deliberately boring:
 
 **Phase 0** = paper checks + snapshots; **Phase 1** = flash + by-id identity; **Phase 2** = `JP2`/MOD-1 + module
 power-up; **Phase 3** = harness + hazard checks; **Phase 4** = the swap; **Phase 5** = config; **Phase 6** = gates 1–8.
+
+---
+
+# 10. AMENDMENT — 2026-12-13: Phase 1 SUPERSEDED, the operator ran CAN instead
+
+**Decision:** `D-20261208z` (operator). **Observed on the machine the same day** (read-only pull,
+`ebb36-can-config/pull-20261213-213529/`): the EBB36 Gen2 answers on `can0` as
+`canbus_uuid cd2e6e579199, Application: Klipper`, **with its USB-C unplugged**, on a bus that is
+`ERROR-ACTIVE` at 1 Mbit/s / sample-point 0.750 with all six error counters at **0**. A second node,
+`7e6b0e05d61f` (an EBB42), shares the bus and is **reserved — do not touch, do not configure**.
+
+## 10.1 What is superseded, line by line
+
+| Phase 1 step (as written above) | Status under CAN |
+|---|---|
+| "Enter DFU `0483:df11`, flash Katapult, flash the app at `0x08002000`" | **NOT NEEDED.** Katapult is already on the board **and** the application is already the CAN build: the node answers with `Application: Klipper`. The operator's own build backs this up — `/home/rex/klipper/.config` (2026-12-13 19:08) is **G0B1, `CANBUS=y`, `CANBUS_FREQUENCY=1000000`, `FLASH_APPLICATION_ADDRESS=0x8002000`** (the 8 KiB Katapult offset, preserved). |
+| "take the new `/dev/serial/by-id/…` path and put it in `[mcu extruder_mcu] serial:`" | **REPLACED.** The line is `canbus_uuid: cd2e6e579199`. The old USB path stays **commented** in the file as a fallback. |
+| "Cartographer rides the board's `P7` USB passthrough" | **SUPERSEDED.** `P7` is **unused**. In the final topology the V4 joins **CAN** (later window, §10.3); until then it stays on its own CB1 USB cable. No USB hub anywhere on the toolhead path. |
+| "USB-C is the only transport; never USB and CAN together" | **Still true, inverted:** it is CAN now, and the **USB-C stays physically unplugged**. One transport, always. |
+| Gates 1–8 | Still the shape of the acceptance; gate 3 is void and two CAN gates are added — §10.4. |
+
+**The USB recipe above (DFU → Katapult → app → by-id) is ARCHIVED, not deleted.** It is the recovery path if the
+board ever has to be re-flashed, and it is still the correct recipe for a *USB-mode* rollback.
+
+## 10.2 Three errata in the body of this document
+
+1. **§5.2, `[board_pins]` row — the "delete the block" instruction was WRONG.** `[board_pins]` carries **no `mcu:`
+   key**, so it binds to the default MCU = the **mainboard**, not `extruder_mcu`. `[display]` (UC1701) binds
+   `cs_pin: EXP1_3`, `dc_pin: EXP1_4`, `reset_pin: EXP1_5`, `encoder_pins: ^EXP2_5, ^EXP2_3`,
+   `click_pin: ^!EXP2_1`, and `[neopixel Screen_Colour]` binds `pin: EXP1_6`. **Deleting the block kills the screen
+   at parse time.** The block is kept, and `ebb36-can-config/printer.cfg.proposed` now carries a comment saying what
+   it is. (The misleading part was the H36 comment that sat directly above it in the live file.)
+2. **§5.1 transport snippet** — now `canbus_uuid: cd2e6e579199` with the USB line commented (marked inline above).
+3. **§9, "No CAN: USB is locked"** — reversed by `D-20261208z` (marked inline above). `probe_pressure.cfg` is still
+   untouched, and `cartographer.cfg` now has **exactly one** sanctioned edit (§10.3) instead of "no edits at all".
+
+## 10.3 Flash card — Cartographer V4 to CAN (a LATER, separate window)
+
+The V4 is **not** part of the toolhead window. The printer runs fine with the EBB36 on CAN and the V4 on USB
+(`ebb36-can-config/APPLY.md` → Sequence A), and the V4 currently has **no CAN uuid at all**. When you decide to move
+it, this is the card — every line below has been proven on this exact board before.
+
+**Before you start**
+
+* klipper must be **stopped/disabled** for the bootloader to be reachable — the updater needs to own the USB device.
+* **Do not rely on the vendor's `fw_update.sh` detection.** It is broken for this probe: it looks for a registry entry
+  and never matches our `[mcu scanner]` reality. It also **pip-installs `cartographer3d-plugin` unattended**, and our
+  plugin is a git checkout — **decline/undo that**, or it replaces a working install.
+* Snapshot first: `cp cartographer.cfg cartographer.cfg.pre-v4can-$(date +%Y%m%d-%H%M%S)` (the SAVE_CONFIG drift rule
+  applies — snapshot **after** any save).
+
+**The proven manual path (this board, 2026-12-07)**
+
+1. Put the V4 in its bootloader with the vendor tool (`flash_usb.py` / the documented `enter_bootloader` path).
+2. It re-enumerates as **`1d50:6177`** (Katapult bootloader).
+3. Flash the **CAN** image over Katapult, then reboot the board.
+4. Read the uuid: `~/klippy-env/bin/python ~/klipper/scripts/canbus_query.py can0`
+   (expect it next to `cd2e6e579199` and `7e6b0e05d61f`).
+5. Edit `cartographer.cfg` — **one line swap only**: comment `serial:`, set
+   `canbus_uuid: <that uuid>` (the prepared file is `ebb36-can-config/cartographer.cfg.proposed`).
+6. **Full klipper service restart** (not `FIRMWARE_RESTART`).
+7. Version proof: the log line `Loaded MCU 'scanner' 103 commands` — **103 = 6.3.0, 102 = 6.2.0**. Then
+   `CARTOGRAPHER_QUERY` (there is **no** `SCANNER_QUERY`; the command prefix is the `sensor:` name).
+
+**Traps that have already bitten us**
+
+* **Manufacturer-name rename:** the 6.3.0 full image changed the USB descriptor's Manufacturer from `Cartographer` to
+  `Klipper`, so the by-id path became `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00`. **Key by the unchanged
+  serial `4F0028001850303655333520`, never by manufacturer name.** After the CAN move the by-id path is gone
+  altogether — this matters only if you roll back to USB.
+* **NEVER leave the V4's USB plugged while it runs CAN.** One transport.
+* **Do not "tidy" the scanner's `[adxl345]`** (`cs_pin: scanner:PA0`, `spi_bus: spi1`). `PA0` was the entire cause of
+  a three-day detach hunt (the board is a V4.0/V4.1; `PA3` is the *V3* pin that the plugin's `setup.py` still
+  hard-codes). The pin namespace stays `scanner:`.
+* **The calibration model is not affected by the transport.** `[scanner model default]` lives in **`printer.cfg`'s
+  `#*# SAVE_CONFIG` block** and `printer.cfg.proposed` keeps it **byte-identical** — do **not** re-calibrate just
+  because the transport changed.
+* If the bus goes quiet and the scanner "was there a second ago", the recovery is a **full klipper restart**; a
+  `FIRMWARE_RESTART` after a CAN/bridge loss holds dead file descriptors (2026-12-08 lesson).
+
+## 10.4 Gate changes under CAN
+
+| Gate | Change |
+|---|---|
+| **NEW 0** | `canbus_query.py can0` lists `cd2e6e579199` — **and you leave `7e6b0e05d61f` (EBB42) alone** |
+| **NEW 0b** | `ip -d link show can0` → `ERROR-ACTIVE`, `re-started/bus-errors/arbit-lost/error-warn/error-pass/bus-off` all `0` |
+| 1 | still "3 MCUs Loaded **and** Configured" (`mcu`, `extruder_mcu`, `scanner`) — but a missing `extruder_mcu` now means **the CAN pair / wiring**, and recovery is a **full klipper restart** |
+| 2 | unchanged: `QUERY_ENDSTOPS`, `PA15` flips by hand |
+| 3 | **VOID this window** — the load cell is parked (operator: not counted). It returns with R2. |
+| 4–8 | unchanged |
+
+## 10.5 Artifacts produced by this pivot (all local, nothing pushed)
+
+| Path | Contents |
+|---|---|
+| `ebb36-can-repin-map.md` | operator wiring card, CAN-flavoured |
+| `ebb36-can-config/APPLY.md` | apply instructions, two legal upload sequences, rollback, errata |
+| `ebb36-can-config/printer.cfg.proposed` + `.diff` | the config pack, built mechanically from the byte-exact live file |
+| `ebb36-can-config/cartographer.cfg.proposed` + `.diff` | the one-line scanner transport edit, marked *DO-ENABLE-AFTER-V4-CAN-FLASH* |
+| `ebb36-can-config/pull-20261213-213529/` | raw read-only pulls, the four live configs (sha-verified), `can-evidence.md` |
+
+**Standing rule, restated here as in every artifact of this pivot: nothing is pushed to any remote. Local commits
+only. The EBB42 chamber code (chamber heater + recirculating HEPA) never leaves this machine.**
+

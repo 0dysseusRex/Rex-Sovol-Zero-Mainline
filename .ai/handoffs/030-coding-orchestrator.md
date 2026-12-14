@@ -3148,3 +3148,163 @@ Reading our circuit for **"sensor sinks `P4.1` to GND when filament is present"*
 ---
 **Runbook (DRAFT, `D-20261208x`):** [`.ai/runbooks/ebb36-gen2-migration-window.md`](runbooks/ebb36-gen2-migration-window.md) — phases 0-6 (pre-flight/snapshots → DFU+by-id → `JP2`/MOD-1 → harness → swap → config → gates 0-8) consolidating §0.23-§0.29 + `D-20261208e..w`, with abort criteria per phase, the H36-refit rollback and the 9 residual UNKNOWNs each paired with a bench action.
 **Nothing in it has been executed**; it is docs-only, and its Phase 5 cites §0.28.5's `[load_cell plimsoll]` block verbatim rather than retyping it.
+
+---
+
+## §0.30 — CAN-mode pivot: read-only live pull + re-pin card + prepared config pack (order `01a272d5`)
+
+**Scope:** operator pivot **`D-20261208z`** — the EBB36 Gen2 is live **on CAN** (`cd2e6e579199`), so the runbook's
+USB-mode Phase 1 premise is superseded. Everything here is **local, doc-only, nothing uploaded or applied to the CB1,
+nothing pushed**. The CB1 was touched **read-only** only. Standing rule restated in every artifact: **the EBB42
+(`7e6b0e05d61f`, chamber heater + recirculating HEPA, reserved) is never configured, and its chamber code never leaves
+this machine.**
+
+### §0.30.1 The live pull — what the machine actually is (and two surprises)
+
+Raw evidence: `runbooks/ebb36-can-config/pull-20261213-213529/` (`can-evidence.md` is the index; the four configs are
+sha256-verified byte-exact copies). Host clock `2026-12-14T04:39Z` = operator local **2026-12-13**.
+
+| Claim | Observed |
+|---|---|
+| `printer.cfg` / `cartographer.cfg` / `probe_pressure.cfg` shas | `6263e5de…` (18456 B) / `22b052eb…` (4282 B) / `fa8e0c47…` (3719 B) — **all three match the expectation, no drift**. `Macro.cfg` `d6f70567…` (8616 B), unchanged since 12-04. No `SAVE_CONFIG` since 2026-12-08, so nothing was silently rewritten. |
+| `can0` driver | **`gs_usb`**, USB 12 Mbit/s (ohci), `parentdev 8-1:1.0`; **NOT** a CB1 built-in CAN and **NOT** an external dongle. |
+| who provides it | **the printer's own STM32H743 mainboard in Klipper's USB-CAN-bridge build** (`1d50:606f`, `Product: stm32h743xx`, `Manufacturer: Klipper`, `SerialNumber 33003C001851333232373631`). `lsusb -d 1d50:` lists exactly one device. |
+| bus params | 1 Mbit/s, sample-point **0.750**, `ERROR-ACTIVE`, `re-started/bus-errors/arbit-lost/error-warn/error-pass/bus-off` = **0/0/0/0/0/0**; rx/tx advancing quietly. |
+| nodes | `canbus_query.py can0` → **`cd2e6e579199`** (EBB36) **and** **`7e6b0e05d61f`** (EBB42) — same bus, both `Application: Klipper`. |
+| serial MCUs | `/dev/serial/by-id/`, `/dev/ttyACM*`, `/dev/ttyUSB*` **do not exist**. |
+
+**Surprise 1 — the H743 is both the bridge *and* a live CAN node.** `[mcu]` carries `canbus_uuid: 570424c137dd`
+(unchanged since 2026-07-24) and klippy logs `mcu 'mcu': Starting CAN connect` → **success**, with the config dict
+`CANBUS_BRIDGE=1 … MCU=stm32h743xx … RESERVE_PINS_CAN=PB8,PB9 RESERVE_PINS_USB=PA11,PA12`. Resolved by source:
+`CANBUS_BRIDGE` is declared by the bridge firmware (`src/generic/usb_canbus.c:21`,
+`DECL_CONSTANT("CANBUS_BRIDGE", 1)`) and consumed in `klippy/mcu.py:724` (`_is_mcu_bridge` — it only changes *how
+klippy restarts that MCU*). So one board = host's `can0` **plus** `[mcu]`. **Operational rule: never power-cycle or
+re-flash the mainboard to "fix CAN" — it is the transport for everything else.** It also explains why the node scan
+shows only two nodes: klippy owns `mcu`, and a claimed Klipper node stops answering `CMD_QUERY_UNASSIGNED`.
+
+**Surprise 2 — klippy is in `error` today, and CAN is not the reason.** `state_message` = `mcu 'scanner': Unable to
+connect` on the dead USB path `usb-Klipper_stm32g431xx_4F0028001850303655333520-if00` (18 × `Unable to open serial
+port`, `process_id 510`, `klippy_connected true`). `[mcu]` had already loaded fine over CAN; `extruder_mcu` was never
+attempted because its section comes after `scanner`. **So the machine cannot start today regardless of the toolhead** —
+and that is what forces the two upload sequences in §0.30.3.
+
+Version skew (recorded, not alarming): MCU `v0.13.0-579-g6416d3e2` vs host `v0.14.0-7-ge6c3e65f-dirty`; the handshake
+succeeded (140 commands). `candump` is not installed (only `ip`); the node scan + klippy log stand in for the quiet-bus
+sample. `canbus_stats mcu` (the historical no-ACK-partner storm) **could not be re-read**: it needs a live klippy, and
+klippy is in `error`. Host counters are clean; **no claim of improvement on that counter is made.**
+
+### §0.30.2 Re-pin card — `runbooks/ebb36-can-repin-map.md`
+
+Operator-runnable, CAN-flavoured: six physical pre-power checks, the per-function table (old H36 pin → **new EBB36
+pin**) with the exact config line each produces, the board's connector map (`P8` XT30 24 V mandatory / "CAN" 2-pin
+JST-XH `PB12/PB13` / HE0 / TH0 / Endstop `PA15` / FAN0 `PD3` / FAN1 `PA5` / FAN2 `PD2`+tach `PA4` / RGB `PC7` / `P4`+`P5`
+probe port / `P6` I²C / `P7` **now unused**), and the two rules that eat toolheads: **no `^` on the tach**, and the
+**reversed FAN0-vs-FAN2 jumper order** (boxed). `P7` is explicitly unused now — the V4 goes to CAN later, so there is
+**no USB hub anywhere on the toolhead path**. `PB8` stays the reserved MMU-sensor home (`P5` 1–2 = 5 V, no `!`).
+The load cell is **not counted** (operator), and the card says the R2 harness is **transport-independent**: same
+`PA6/PA7/PB5/PD0` + phantom `PA2` + `JP2` + MOD-1, namespace prefix `extruder_mcu:` unchanged by CAN.
+**§1.1 lands the physical side of `D-20261209a`** (relayed via `PROJECT_STATUS.md` after the order was written): both
+EBB boards go into the **mainboard's own CAN screw terminals** — there is no separate USB-CAN adapter box, the mainboard
+*is* the bridge — so the chain is mainboard-terminal → EBB42 → EBB36; ferrules, H→H/L→L on both boards, and the
+power-off **~60 Ω** H-to-L meter check for termination (**~40 Ω = a third terminator, ~120 Ω = only one**). **Ferrule
+size is UNKNOWN**: the mainboard terminal's rated conductor range appears in no source fetched for this order, so the
+card says measure the opening and use the smallest ferrule that seats without force (0.5 mm² / AWG-20 is the common
+fit for 5 mm-class pluggable terminals) rather than quoting a spec we do not have.
+Last section: "what just got better" — the USB-detach / shared-hub double-drop / identify-retry families and the
+5 V rail-backfeed contest are **structurally gone**; the V4-on-USB risk, the 12 Mbit bridge port, the 2-wire X endstop
+and the single-M3-metal-standoff mounting decision **are not**.
+
+### §0.30.3 Prepared config pack — `runbooks/ebb36-can-config/`
+
+`printer.cfg.proposed` is generated **mechanically** from the byte-exact live file by `.tmp/make_proposed.py`:
+**12 anchored replacements, each asserted to match exactly once** (it refuses rather than guesses if the base drifts)
+→ `21 277 B`, sha256 `4e3ec67d…`. `printer.cfg.proposed.diff` is the whole review surface. Summary:
+
+1. `[mcu extruder_mcu]` → `canbus_uuid: cd2e6e579199`, old `serial:` kept **commented** as the USB fallback; H36 comment
+   replaced with EBB36 facts incl. `0x08002000` = the 8 KiB Katapult offset (matches the operator's own build:
+   `/home/rex/klipper/.config` 2026-12-13 19:08 = G0B1, `CANBUS=y`, `CANBUS_FREQUENCY=1000000`,
+   `FLASH_APPLICATION_ADDRESS=0x8002000`).
+2. `[board_pins]` **kept** (+ explanatory comment) — see §0.30.4.
+3. `[stepper_x]` endstop `PB3` → **`PA15`**.
+4. `[extruder]` step `PB9`→**PB14**, dir `PC15`→**PA8**, enable `!PC14`→**`!PB6`**.
+5. heater `PB13`→**PB4**.
+6. `[tmc2209 extruder]` uart `PB6`→**PB3**; **`sense_resistor: 0.110` left UNCHANGED with a ⚠ UNKNOWN comment —
+   verify against the board before the first move.**
+7. driver NTC `pullup_resistor: 4700`→**`2200`** (`sensor_type` flagged UNKNOWN).
+8. hotend fan `PB12`→**PD2**, tach `PB14`→**PA4** (still **no `^`**).
+9. blowers `PB2,PB0`→**`PD3,PA5`** (+ the reversed-FAN-jumper hazard boxed in a comment).
+10. RGB `PB5`→**PC7**.
+11. `[load_cell plimsoll]` **entirely commented out** — "attaches in a later window", with the transport-independent R2
+    wiring documented inside the comment. Nothing in the live config consumes it (`probe_pressure.cfg` runs on the
+    **mainboard's** own `PD9/PD10`, so nozzle-touch/Z-offset duty is unaffected), and left active it fails the boot on
+    a pin of an MCU that no longer exists.
+12. section header `H36 Combo V2` → `EBB36 Gen2`.
+
+**Untouched on purpose:** `[mcu]` (mainboard, already CAN), every `#*# SAVE_CONFIG` line (the `[scanner model default]`
+calibration travels there and stays **byte-identical**), `[adxl345]` (`scanner:PA0`), `[bed_mesh]`, display, `[printer]`,
+`Macro.cfg`, `probe_pressure.cfg`, and **no reference to the EBB42 anywhere**.
+
+`cartographer.cfg.proposed` carries the **single sanctioned edit** to that file: the `[mcu scanner]` transport line,
+delivered **commented** with a `#canbus_uuid: <V4-UUID-UNKNOWN>   # DO-ENABLE-AFTER-V4-CAN-FLASH` placeholder plus the
+exact 4-step enable procedure. This **amends** the old "no changes to `cartographer.cfg` at all" abort rule: one line,
+and only once the V4 actually has a uuid.
+
+**Upload order (`APPLY.md`)** — the V4 has no uuid yet, so there are two legal sequences and only one leaves the machine
+usable today:
+
+* **Sequence A (recommended):** toolhead on CAN, V4 stays on USB → upload `printer.cfg.proposed` only, leave
+  `cartographer.cfg` untouched. Requires the V4's USB cable back in. **No V4 CAN flash needed for this window.**
+* **Sequence B (later, separate window):** V4 flashed to CAN **first**, uuid read, then `printer.cfg.proposed` **and**
+  the edited `cartographer.cfg` uploaded **together**. Uploading the cfg pack alone while `[mcu scanner]` still points
+  at a removed USB path reproduces today's `Unable to connect`.
+
+`cfg_check` story stated plainly: **there is no trustworthy checker on this host — klippy is the parser, it parses by
+starting.** Parse-by-restart only, at window time, with a pre-apply snapshot (`printer.cfg.H36-fallback-<ts>`) as the
+rollback; and the `SAVE_CONFIG` self-rewrite rule (snapshot **after** a save, never read a changed sha as drift).
+
+### §0.30.4 ERRATUM — `[board_pins]` must **not** be deleted (the order said to delete it)
+
+The order (and my own 2026-12-08 runbook §5.2) said "delete the H36 `board_pins` block". **That is wrong and the pack
+does not do it.** `[board_pins]` carries **no `mcu:` key**, so it binds to the default MCU = the **mainboard**; its
+aliases are the mainboard's `EXP1_*`/`EXP2_*` headers; `[display]` binds `EXP1_3/EXP1_4/EXP1_5/EXP2_1/EXP2_3/EXP2_5`
+and `[neopixel Screen_Colour]` binds `EXP1_6`. Deleting it kills the screen at **parse** time. The misleading part was
+an H36 comment that sat directly above the block in the live file. Fixed by a 5-line comment in the proposed file, an
+inline errata in the runbook §5.2, and §10.2 of the amendment.
+
+### §0.30.5 Runbook amendment — `runbooks/ebb36-gen2-migration-window.md` §10
+
+A dated **"Phase 1 SUPERSEDED: operator ran CAN instead"** banner at the top of the document plus a full §10 at the end:
+
+* **§10.1** what is superseded line by line (DFU/Katapult **not needed** — the node already answers as
+  `Application: Klipper`; `serial:`→`canbus_uuid:`; `P7` passthrough **unused**; "one transport" still true, inverted).
+  The USB recipe is **archived, not deleted** — it is the recovery path.
+* **§10.2** the three inline errata (`[board_pins]`, the §5.1 transport line, §9's "No CAN" lock — all marked inline).
+* **§10.3** the **V4-to-CAN flash card** for the later window: klipper disabled first; the vendor `fw_update.sh`
+  detection is **broken for this probe** and it unattended-pip-installs `cartographer3d-plugin` over our git checkout
+  (**decline**); the manual path is proven on this board (`1d50:6177` Katapult → CAN image → `canbus_query` → one-line
+  swap → full klipper restart → `Loaded MCU 'scanner' 103 commands` = 6.3.0 / 102 = 6.2.0 → `CARTOGRAPHER_QUERY`);
+  the **manufacturer-name rename trap** (6.3.0 renamed `Cartographer`→`Klipper` — **key by serial
+  `4F0028001850303655333520`, never by manufacturer**); **never leave the V4's USB plugged while it runs CAN**; do not
+  "tidy" `[adxl345] cs_pin: scanner:PA0` (that was the whole 3-day detach fault); the model is transport-independent;
+  recovery after a CAN/bridge loss is a **full klipper restart**, not `FIRMWARE_RESTART`.
+* **§10.4** gate changes: two new CAN gates (node present, and `ERROR-ACTIVE` with zero counters), gate 3
+  (`LOAD_CELL_READ`) **void this window**, gate 1's failure meaning changed.
+* **§10.5** artifact index + the standing rule.
+
+### §0.30.6 Two pre-existing warts left alone (out of scope, named not fixed)
+
+1. `[filament_switch_sensor filament_sensor]` is **defined twice** in `printer.cfg` (~line 259 and ~line 448). Klipper's
+   parser merges duplicate sections, both `switch_pin: PB2` values are identical (and that `PB2` is the **mainboard**,
+   not the old toolhead blower pin), so it is benign — but it is a trap for the next reader. Needs its own id.
+2. Stale bisect comments around `[adxl345]` still mention `extruder_mcu:PA4/PA5/PA6/PA7`; commented out, harmless, but
+   `PA4` is now the fan tach and `PA5` a blower. Left verbatim to keep the `printer.cfg.proposed` diff honest.
+
+### §0.30.7 Residual risk
+
+* Nothing in this pack has been executed: **no boot, no `cfg_check`** — klippy is in `error` on the scanner, so the pack's
+  parse state is unproven until the operator's window.
+* `sense_resistor` and driver-NTC `sensor_type` are carried over as **UNKNOWN** placeholders (§0.30.3 items 6–7).
+* `canbus_stats mcu` unmeasured (see §0.30.1).
+* The Cartographer's USB by-id path must still exist for Sequence A; if the operator has already unplugged it, only
+  Sequence B applies.
+

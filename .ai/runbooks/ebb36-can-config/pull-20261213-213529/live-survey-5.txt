@@ -1,0 +1,86 @@
+=== $ bash -s < F:\AionUi\projects\sovol-zero-mainline-klipper\.tmp\can_survey5.sh (1510 bytes)
+===== SESSION 4 CONNECT BLOCK (log lines 11776-11800) =====
+Start printer at Sun Dec 13 19:48:07 2026 (1797216487.9 13.8)
+===== Config file =====
+[virtual_sdcard]
+path = /home/rex/printer_data/gcodes/
+on_error_gcode = CANCEL_PRINT
+
+[pause_resume]
+
+[display_status]
+
+[respond]
+
+[gcode_macro CANCEL_PRINT]
+description = Cancel  -  heaters off first, safe park, aux fan cooldown
+rename_existing = CANCEL_PRINT_BASE
+gcode = 
+	{% set e_retract = printer['gcode_macro _global_var'].cancel_park.e|default(1)|float %}
+	{% set e_mintemp = printer.configfile.settings['extruder'].min_extrude_temp %}
+	
+	
+	
+	TURN_OFF_HEATERS
+	M104 S0
+	M140 S0
+	M141 S0
+===== SESSION 4 AROUND THE mcu CONNECT (14510-14522) =====
+Declaration of '__main __filament __unloadf' hides previous menuitem declaration
+Declaration of '__main __filament __unloads' hides previous menuitem declaration
+Using thermistor beta 4233.287 in heater heater_bed
+webhooks client 281473011787696: New connection
+webhooks client 281473011787696: Client info {'program': 'Moonraker', 'version': 'v0.11.0-4-gb559b9a'}
+Extruder max_extrude_ratio=24.945101
+mcu 'mcu': Starting CAN connect
+Created a socket
+Loaded MCU 'mcu' 140 commands (v0.13.0-579-g6416d3e2 / gcc: (15:14.2.rel1-1) 14.2.1 20241119 binutils: (2.44-3+23+b2) 2.44)
+MCU 'mcu' config: ADC_MAX=4095 BUS_PINS_i2c1_PB6_PB7=PB6,PB7 BUS_PINS_i2c1_PB8_PB9=PB8,PB9 BUS_PINS_i2c2_PB10_PB11=PB10,PB11 BUS_PINS_i2c3_PA8_PC9=PA8,PC9 BUS_PINS_spi1=PA6,PA7,PA5 BUS_PINS_spi1a=PB4,PB5,PB3 BUS_PINS_spi2=PB14,PB15,PB13 BUS_PINS_spi2a=PC2,PC3,PB10 BUS_PINS_spi2b=PI2,PI3,PI1 BUS_PINS_spi3a=PC11,PC12,PC10 BUS_PINS_spi4=PE13,PE14,PE12 BUS_PINS_spi5=PF8,PF9,PF7 BUS_PINS_spi5a=PH7,PF11,PH6 BUS_PINS_spi6=PG12,PG14,PG13 CANBUS_BRIDGE=1 CLOCK_FREQ=400000000 INITIAL_PINS=!PE11,!PB0 MCU=stm32h743xx PWM_MAX=32768 RECEIVE_WINDOW=192 RESERVE_PINS_CAN=PB8,PB9 RESERVE_PINS_USB=PA11,PA12 RESERVE_PINS_crystal=PH0,PH1 STATS_SUMSQ_BASE=256 STEPPER_STEP_BOTH_EDGE=1
+MCU 'mcu' kconfig: None
+mcu 'scanner': Starting serial connect
+mcu 'scanner': Unable to open serial port: [Errno 2] could not open port /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00: [Errno 2] No such file or directory: '/dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00'
+===== ALL 'Starting CAN connect' LINES =====
+5682:mcu 'mcu': Starting CAN connect
+5687:mcu 'scanner': Starting serial connect
+8626:mcu 'mcu': Starting CAN connect
+8631:mcu 'scanner': Starting serial connect
+11571:mcu 'mcu': Starting CAN connect
+11577:mcu 'scanner': Starting serial connect
+14516:mcu 'mcu': Starting CAN connect
+14521:mcu 'scanner': Starting serial connect
+===== KLIPPER SOURCE: CANBUS_BRIDGE =====
+--- where else ---
+/home/rex/klipper/src/generic/usb_canbus.c
+/home/rex/klipper/klippy/mcu.py
+/home/rex/klipper/klippy/__pycache__/mcu.cpython-313.pyc
+--- help text for the symbol ---
+===== USB-CAN BRIDGE SOURCE NOTES =====
+===== ACTIVE BUILD CONFIG (klipper/.config) =====
+CONFIG_MACH_STM32=y
+CONFIG_MCU="stm32g0b1xx"
+CONFIG_FLASH_SIZE=0x20000
+CONFIG_FLASH_BOOT_ADDRESS=0x8000000
+CONFIG_FLASH_APPLICATION_ADDRESS=0x8002000
+CONFIG_MACH_STM32G0B1=y
+CONFIG_MACH_STM32G0=y
+CONFIG_MACH_STM32G0Bx=y
+CONFIG_CLOCK_REF_FREQ=8000000
+CONFIG_USB_VENDOR_ID=0x1d50
+CONFIG_USB_DEVICE_ID=0x614e
+CONFIG_USB_SERIAL_NUMBER="12345"
+CONFIG_CANBUS=y
+CONFIG_CANBUS_FREQUENCY=1000000
+CONFIG_CANBUS_FILTER=y
+CONFIG_INITIAL_PINS=""
+===== DMESG =====
+[    1.536109] usb 8-1: new full-speed USB device number 2 using ohci-platform
+[    1.768858] usb 8-1: New USB device found, idVendor=1d50, idProduct=606f, bcdDevice= 0.00
+[    1.768885] usb 8-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[    1.768893] usb 8-1: Product: stm32h743xx
+[    1.768899] usb 8-1: Manufacturer: Klipper
+[    1.768905] usb 8-1: SerialNumber: 33003C001851333232373631
+[    7.201854] gs_usb 8-1:1.0: Configuring for 1 interfaces
+[    7.203838] usbcore: registered new interface driver gs_usb
+===== can0 TX COUNTERS =====
+===== END =====
+--- rc=0

@@ -1,0 +1,30 @@
+--- cartographer.cfg (live, sha256 22b052eb..., 4282 B)
++++ cartographer.cfg.proposed
+@@ -41,8 +41,24 @@
+ 
+ [mcu scanner]
+-# Cartographer V4 on the CB1 internal USB2 header: it is its own USB MCU.
+-# Fit the board, then take the path from:  ls /dev/serial/by-id/
++# Cartographer V4. ONE TRANSPORT ONLY -- never both lines active at once.
++#
++# 2026-12-13: the V4 is STILL USB and that is fine in this window (the toolhead
++# went CAN, the probe did not). CAN is a LATER, SEPARATE window: the V4 has no
++# canbus_uuid yet, so the placeholder below MUST stay commented.
++#
++# DO-ENABLE-AFTER-V4-CAN-FLASH -- exactly, in this order:
++#   1. flash the V4 to CAN (its USB-C stays unplugged afterwards)
++#   2. read its uuid:
++#        ~/klippy-env/bin/python ~/klipper/scripts/canbus_query.py can0
++#   3. replace <V4-UUID-UNKNOWN> with that uuid, then comment the serial line
++#      and uncomment the canbus_uuid line -- i.e. two lines swapped, nothing else
++#   4. restart klipper (full service restart, not FIRMWARE_RESTART)
++# Klippy WILL FAIL TO START if canbus_uuid is set to a uuid that is not on the
++# bus, and ALSO if both serial: and canbus_uuid: are active. That is the only
++# legal edit to this file: every other byte stays as it is, including the
++# [bed_mesh] geometry and the SAVE_CONFIG [scanner model default] block that
++# lives in printer.cfg (it is transport-independent).
+ serial: /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00
+-#canbus_uuid:
++#canbus_uuid: <V4-UUID-UNKNOWN>   # DO-ENABLE-AFTER-V4-CAN-FLASH
+ 
+ [scanner]

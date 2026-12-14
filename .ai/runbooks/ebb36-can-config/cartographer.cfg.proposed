@@ -1,0 +1,102 @@
+# ============================================================
+#  cartographer.cfg  -  Cartographer V4 (USB) = the Z probe
+#
+#  Written 2026-12-04 (order 01a243e0) when the LDC1612 eddy probe was
+#  retired for good. Operator instruction, verbatim:
+#    "replace eddy completely and have the cartographer handle Z homing;
+#     use the existing probe_pressure.cfg implementation for Z-offset
+#     probing."
+#  So: this file owns Z homing + meshing. probe_pressure.cfg keeps the
+#  Z-offset / nozzle-touch duty, and [load_cell plimsoll] stays active in
+#  printer.cfg for the bed load cell.
+#
+#  The retired sovol_eddy.cfg is archived in
+#  printer_data/config-backup-20261204-185355/sovol_eddy.cfg.retired
+#  (not {include}d, not live). [bed_mesh] below is a VERBATIM copy of
+#  sovol_eddy.cfg lines 26-42 so meshing survives the retirement;
+#  [bed_mesh] must keep resolving lookup_object("probe") -> the cartographer.
+#
+#  DRIVER SHAPE = the v1.2.5 canonical one, i.e. exactly what
+#  ~/cartographer-klipper/scripts/setup.py writes:
+#      [mcu scanner]  serial|canbus_uuid
+#      [scanner]      mcu: scanner / sensor: cartographer / offsets
+#  [scanner] registers the "probe" chip (so [stepper_z] endstop_pin:
+#  probe:z_virtual_endstop keeps working) AND adds the "probe" object that
+#  [bed_mesh] looks up. Two traps, both measured on this CB1 on 2026-12-04:
+#    * a bare [scanner] with no "mcu:" option makes the driver instantiate
+#      the [scanner] section ITSELF as an MCU, so it then wants a serial:
+#      there ("Option 'serial' in section 'scanner' must be specified").
+#    * the generic "[probe] pin: cartographer:PA3" placeholder is the LEGACY
+#      [cartographer] driver shape; with [scanner] there is no plain
+#      'cartographer' pin chip and a second [probe] object would collide.
+#
+#  STATUS 2026-12-06: the V4 is FITTED and LIVE. The operator added the by-id
+#  path himself and klippy halted with
+#      Unknown config object 'mcu cartographer'
+#  because [scanner] said "mcu: cartographer" - the LEGACY [cartographer]
+#  driver's section name. There is no [mcu cartographer] and there must not be:
+#  the transport section is [mcu scanner]. Fixed here; offsets are now the
+#  operator's measured V4 mount, not the eddy's.
+# ============================================================
+
+[mcu scanner]
+# Cartographer V4. ONE TRANSPORT ONLY -- never both lines active at once.
+#
+# 2026-12-13: the V4 is STILL USB and that is fine in this window (the toolhead
+# went CAN, the probe did not). CAN is a LATER, SEPARATE window: the V4 has no
+# canbus_uuid yet, so the placeholder below MUST stay commented.
+#
+# DO-ENABLE-AFTER-V4-CAN-FLASH -- exactly, in this order:
+#   1. flash the V4 to CAN (its USB-C stays unplugged afterwards)
+#   2. read its uuid:
+#        ~/klippy-env/bin/python ~/klipper/scripts/canbus_query.py can0
+#   3. replace <V4-UUID-UNKNOWN> with that uuid, then comment the serial line
+#      and uncomment the canbus_uuid line -- i.e. two lines swapped, nothing else
+#   4. restart klipper (full service restart, not FIRMWARE_RESTART)
+# Klippy WILL FAIL TO START if canbus_uuid is set to a uuid that is not on the
+# bus, and ALSO if both serial: and canbus_uuid: are active. That is the only
+# legal edit to this file: every other byte stays as it is, including the
+# [bed_mesh] geometry and the SAVE_CONFIG [scanner model default] block that
+# lives in printer.cfg (it is transport-independent).
+serial: /dev/serial/by-id/usb-Klipper_stm32g431xx_4F0028001850303655333520-if00
+#canbus_uuid: <V4-UUID-UNKNOWN>   # DO-ENABLE-AFTER-V4-CAN-FLASH
+
+[scanner]
+mcu: scanner
+sensor: cartographer
+# Offsets are the V4 mount, measured by the operator at bring-up (2026-12-06),
+# replacing the eddy values (-19.8 / -0.75) that were carried over only to keep
+# the mesh frame from moving silently. Units: mm.
+x_offset: 0.0
+y_offset: 19.22
+
+# ---------------------------------------------------------------------------
+# [bed_mesh] preserved VERBATIM from sovol_eddy.cfg:26-42 (order 01a243e0
+# step 1: "PRESERVE [bed_mesh] ... VERBATIM"). The comment line below is the
+# original one. Bring-up note: with [scanner] installed the driver REPLACES
+# BED_MESH_CALIBRATE with its own scanning routine, so the eddy-era
+# "[gcode_macro BED_MESH_CALIBRATE] ... METHOD=rapid_scan" wrapper was
+# retired with the eddy (rapid_scan is eddy-only in this Klipper tree).
+# scan_overshoot / adaptive_margin are left untouched: Klipper ignores
+# unknown options, and they are the operator's recorded tuning intent.
+# ---------------------------------------------------------------------------
+[bed_mesh]
+# rapid_scan with reduced grid/speed; hotend off + camera pause in PRINT_START
+speed: 150
+horizontal_move_z: 2.0
+algorithm: bicubic
+bicubic_tension: 0.5
+split_delta_z: 0.0125 # see: https://www.klipper3d.org/Bed_Mesh.html#move-splitting
+mesh_pps: 3,3
+# Mesh Y floor is probe-frame, not nozzle-frame: the V4 sits 19.22 mm behind the nozzle,
+# so mesh_y 12 would command nozzle y=-7.22 against position_min -2 and abort the scan on
+# the first path row.  Reachable floor is 17.22; 20 leaves 2.78 mm.  Do not lower it.
+mesh_min: 12, 20
+mesh_max: 132,140
+probe_count: 15,15
+fade_start: 1
+fade_end: 10
+fade_target: 0
+scan_overshoot: 2
+adaptive_margin: 3
+zero_reference_position: 77.50, 76.25
