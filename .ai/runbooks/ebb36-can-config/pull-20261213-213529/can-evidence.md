@@ -208,15 +208,18 @@ The useful part is what it proves: **`bus-errors 0`, `error-warn 0`, `error-pass
 node at the wrong bitrate would be flooding error frames and pushing the bus into error-passive — it is
 not, so the EBB42 is on the right speed and is not disturbing anything. Leave it alone.
 
-Termination is now worth a glance rather than an assumption, because three nodes sit on one wire. **Corrected
-2026-12-13 by operator measurement:** the **OBH432 mainboard has no termination jumper/switch/resistor at all**, so
-the two electrical ends are **`{mainboard + EBB42 corner}`** and **`{EBB36 toolhead}`** — EBB42 terminates the
-mainboard end from beside the terminals. Both EBB jumpers fitted = **~60 Ω at rest = correct as built** (operator's
-reading). A single-terminated **~120 Ω** state still enumerated both nodes on `can0`, which is the expected
-forgiveness of a short 1 Mbit/s run and is **tolerance, not a target**. One operator reading — *"only one board
-connected, its jumper in → ~60 Ω"* — **does not fit the model and is marked UNRECONCILED** in the map card §1.1.1
-with four candidate causes (probe point, the other harness still in the terminals, the "disconnected" board still
-powered, meter range) and a single re-measure instruction. Full text: map card §1.1/§1.1.1.
+Termination is now worth a glance rather than an assumption, because three nodes sit on one wire. **Settled by
+operator measurement + model H-A (2026-12-13, `D-20261209f`):** the **OBH432 mainboard exposes no user-facing
+termination jumper/switch/resistor**, and the operator's readings are explained by a **mainboard-internal 120 Ω that
+is switched IN while the heater plug is EMPTY and OUT while it is OCCUPIED** (insertion-switched). All four readings
+pass: (1) both EBBs, both jumpers, plug occupied ⇒ 120‖120 = **60 Ω**; (2) one jumper out, plug occupied ⇒
+**120 Ω** (both nodes still enumerated); (3)/(4) only EBB36 wired, plug empty ⇒ internal ON, 120‖120 = **60 Ω**.
+**No model other than a hidden, plug-toggled third 120 Ω explains {60, 120, 60}**; the earlier "unreconciled / probe
+artefact" guesses are withdrawn. As-built state (**both EBB jumper-120s fitted → ~60 Ω**) is correct **under either
+model**, so nothing changes on the machine. The card carries a falsifiable two-test matrix (~10 s each, power off)
+and flags one residual UNKNOWN: whether the internal circuit lives **only on the heater jack** — if so, our
+EBB36-in-the-toolhead-jack case relies on **EBB42 terminating end-1 from beside the terminals**, which is what the
+card already says. Full text: map card §1.1/§1.1.1.
 
 ### 9.3 HE0 screw terminals and ferrules
 

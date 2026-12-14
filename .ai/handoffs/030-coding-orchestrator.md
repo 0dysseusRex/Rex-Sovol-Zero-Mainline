@@ -3332,27 +3332,45 @@ Two follow-ups came back after the first report; both are folded into the existi
    after the first heat cycle. Map card **§1.2** (new), checklist item 5 updated, runbook §4 map row
    updated, UNKNOWN table extended.
 
-### §0.30.9 Termination model corrected to the operator's bench measurements (docs-only)
+### §0.30.9 Termination model — H-A, a mainboard-internal insertion-switched terminator (`D-20261209f`)
 
-The map card's first termination guidance assumed the **mainboard** could be one of the two end terminators. It
-cannot: **the OBH432 mainboard has no termination jumper, switch or resistor provision at all** (operator,
-2026-12-13). Corrected model in map card **§1.1 + new §1.1.1**: the two electrical ends are
-**`{mainboard + EBB42 corner}`** and **`{EBB36 toolhead}`** — EBB42 sits at the mainboard's CAN connector, so its
-120 Ω terminates that end **from beside the terminals**, which is exactly why the mainboard's lack of a terminator
-is harmless. **Both EBB jumpers fitted → ~60 Ω at rest = correct as built**; leave them fitted.
+*(Supersedes the earlier "UNRECONCILED fourth reading" note in this section's prior revision, and refines the earlier
+too-strong "the mainboard is unterminable" wording. Docs-only; config pack untouched.)*
 
-* **Recorded as tolerance, explicitly not as a target:** with one EBB jumper removed (**~120 Ω**) both nodes still
-  enumerated on `can0`. Short 1 Mbit/s runs forgive a single-terminated bus; reflections are still the classic
-  "works cold, fails warm / fails on one message" fault. **The 60 Ω two-terminator target is not weakened.**
-* **One operator reading is UNRECONCILED and is marked as such**, not force-fitted: *"only one EBB board connected,
-  its jumper in → ~60 Ω again"*. One 120 Ω cannot read 60 Ω. Hypotheses listed in the §1.1.1 table, likeliest
-  first: **(a) where the probes were placed**, **(b) the other harness still plugged into the mainboard terminals**
-  carrying an inline/far-connector terminator with its board unplugged, **(c) the "disconnected" board still powered
-  on its own supply** (transceiver diodes clamp the lines), **(d) meter range/parallel path**. Re-measure with
-  **only one board wired anywhere** (other harness out of the terminals, both boards unpowered).
-  **One question asked via the lead:** *where exactly did you probe, and was the other board's harness still in the
-  mainboard CAN terminals when "one board connected" read 60 Ω?* — that settles (a) and (b).
-* Config pack **untouched** by this fix (no byte changed; `printer.cfg.proposed` still 12 edits / `4e3ec67d…`).
+The OBH432 exposes **no user-facing** termination jumper/switch/resistor, but the operator's model — **H-A: the
+mainboard presents 120 Ω across the CAN net while the HEATER PLUG IS EMPTY, and removes it when the plug is
+OCCUPIED** — passes **all four** of his readings, including the one that previously looked impossible:
+
+| # | Configuration | Plug | Predicted | Measured |
+|---|---|---|---|---|
+| 1 | both EBBs, both jumper-120s fitted | occupied | internal OFF ⇒ 120‖120 = 60 | **60 Ω** ✓ |
+| 2 | both EBBs, one jumper out | occupied | internal OFF ⇒ 120 | **120 Ω** ✓ (both nodes still enumerated ✓) |
+| 3/4 | **only EBB36** wired, its jumper in | **empty** | internal ON ⇒ 120‖120 = 60 | **60 Ω** ✓ |
+
+**No model other than a hidden third 120 Ω that toggles with plug state explains {60, 120, 60}**; the four older
+"probe artefact" guesses (probe point, other harness still in the terminals, "disconnected" board still powered,
+meter range) are **withdrawn as explanations**. Rationale from the operator: Sovol shipped OEM toolboard-on-CAN with
+resistors at both ends *plus* a second CAN plug for the chamber-heater kit that "just worked" — a plug-state-aware
+terminator is exactly what that design needs.
+
+* **Falsifiable bench matrix kept in the card** (~10 s each, power off, no risk): **T1** both boards on the bus,
+  **both** EBB jumpers **OUT**, heater plug **OCCUPIED** → meter the mainboard terminals: **∞ CONFIRMS H-A**
+  (switched out by the occupied plug), **~120 FALSIFIES** it (then probe the heater plug jaws themselves — the
+  resistor may live in the plug/harness). **T2** EBB42 cable **unplugged** (port empty), EBB36 jumper still OUT →
+  **~120 CONFIRMS** the circuit engages, **∞ keeps it UNKNOWN**. T1 is run with both jumpers out on purpose: that is
+  the only configuration where nothing else can contribute 120 Ω.
+* **Practical consequences.** **As-built stays correct under either model** — the resting ~60 Ω is the target under
+  H-A, under plain two-EBB termination, and any mixture, so **nothing changes on the machine**. The new, durable
+  part is **future port usage**: the heater plug's termination behaviour is **load-bearing for the chamber-heater /
+  MMU era** (`D-20261208z` put the EBB42 on exactly that role) — occupying that plug may remove the mainboard's
+  terminator, harmless while EBB42 keeps its own 120 Ω fitted at that corner and **not** harmless if someone later
+  pulls EBB42's jumper believing the mainboard carries it. **Rule: never treat the mainboard as a terminator; keep
+  120 Ω fitted on every EBB at a bus end and re-meter after any plug-state change.** Corollary: **OEM-style
+  single-board CAN gets correct termination for free** under H-A.
+* **Residual UNKNOWN added to the card:** whether the internal circuit is **only on the heater jack** or on both
+  jacks — **Sovol publishes no mainboard schematic**. If it is only the heater jack, our EBB36-in-the-toolhead-jack
+  case relies on **EBB42 doing end-1 duty from beside the terminals**, which is what the card already states and
+  what the resting 60 Ω shows. Either way the wiring does not change, only the explanation.
 
 ### §0.30.7 Residual risk
 

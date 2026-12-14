@@ -2206,14 +2206,21 @@ screen at parse time. The pack **keeps the block** with an explanatory comment; 
 No config or proposed-file byte changed in the addendum — the pack's `printer.cfg.proposed` (12 edits, sha `4e3ec67d…`)
 and the verifier results stand exactly as recorded above.
 
-### Termination model corrected to the operator's meter readings (docs-only, card §1.1 + §1.1.1)
+### Termination — H-A: mainboard-internal, insertion-switched terminator (`D-20261209f`, docs-only)
 
-The first guidance assumed the mainboard could be one of the two end terminators. **It cannot: the OBH432 mainboard
-has no termination jumper/switch/resistor at all** (operator, 2026-12-13). Corrected: the electrical ends are
-**`{mainboard + EBB42 corner}`** and **`{EBB36 toolhead}`**; EBB42 terminates the mainboard end from beside the
-terminals, so **both EBB jumpers fitted → ~60 Ω at rest = correct as built**. A **~120 Ω single-terminated** state
-that still enumerated both nodes is recorded as **tolerance, not a target** (the 60 Ω goal is not weakened). The one
-reading that the model cannot explain — *"only one board connected, its jumper in → ~60 Ω"* — is left
-**UNRECONCILED** with four candidate causes and a re-measure instruction, plus a single question routed to the
-operator through the lead. Checklist item 3, the UNKNOWN table and `can-evidence.md` §9.2 all updated; **config pack
-untouched**.
+The one reading the earlier model could not explain is now explained, and the card no longer calls it unreconciled.
+**H-A (operator's model, lead-endorsed):** the OBH432 exposes **no user-facing** terminator, but presents **120 Ω
+across the CAN net while the heater plug is EMPTY** and removes it when the plug is **OCCUPIED**. All four readings
+pass — (1) both EBBs + both jumpers + plug occupied ⇒ 120‖120 = **60 Ω**; (2) one jumper out ⇒ **120 Ω** with both
+nodes still enumerated; (3)/(4) only EBB36 wired + jumper, plug empty ⇒ internal ON ⇒ **60 Ω**. **No model other than
+a hidden plug-toggled third 120 Ω explains {60, 120, 60}**; the four earlier "probe artefact" guesses are withdrawn.
+
+Kept in the card: a **falsifiable two-test matrix** (~10 s each, power off) — T1 both boards on the bus with **both**
+EBB jumpers **out** and the heater plug **occupied** → **∞ confirms**, **~120 falsifies** (then probe the plug jaws);
+T2 EBB42 unplugged with EBB36's jumper out → **~120 confirms**, **∞ keeps it unknown**. **As-built stays correct under
+either model**, so nothing changes on the machine; the durable consequence is **future port usage** — the heater
+plug's termination behaviour is load-bearing for the chamber-heater/MMU era (occupying it may drop the mainboard's
+terminator: harmless with EBB42's own 120 Ω fitted, not harmless if someone later removes it believing the mainboard
+carries it). New UNKNOWN row: whether the internal circuit is on **only the heater jack** or both (no Sovol mainboard
+schematic) — if only the heater jack, our case relies on EBB42 doing end-1 duty, as the card already says.
+**Config pack untouched** (still 12 edits / sha `4e3ec67d…`).
