@@ -4,6 +4,11 @@
 **D-20261208z** (EBB36 Gen2 is live on CAN, uuid `cd2e6e579199`, second node EBB42
 `7e6b0e05d61f` present and **not to be touched**).
 
+**Revision 2026-12-13 (`01a2731c`, `D-20261209h`):** the **load cell is now an Adafruit 6432
+(`ADS122C04`, I²C)** — the Plimsoll/`mini_ads1220` and its **R2** harness are **retired**. §4 is
+rewritten; **`PB5`, `PD0` and `PA2` return to FREE** (§2, §3, §5). Everything else on this card is
+unchanged.
+
 **This card is a wiring sheet, not a config.** The matching config changes are in
 `ebb36-can-config/printer.cfg.proposed` (+ `APPLY.md`); the observed CAN topology is in
 `ebb36-can-config/pull-20261213-213529/can-evidence.md`.
@@ -217,8 +222,8 @@ EBB36 Gen2 pin, and the exact line `printer.cfg.proposed` now carries.
 | Hotend fan (3-wire, tach) | `PB12` + tach `PB14` | **`PD2` + tach `PA4`** | **FAN2** (the only 3-pin / tach-capable output) | `pin: extruder_mcu:PD2`, `tachometer_pin: extruder_mcu:PA4` | [0.24.9 Q3] |
 | Part-cooling blowers ×2 | `PB2` + `PB0` | **`PD3` + `PA5`** | **FAN0** and **FAN1** (2-pin each) | `pins: extruder_mcu:PD3, extruder_mcu:PA5` | [0.23.1] |
 | Toolhead RGB | `PB5` | **`PC7`** | 3-pin RGB, buffered to full 5 V swing, ESD + Schottky clamp | `pin: extruder_mcu:PC7` | [0.23.1] |
-| Load cell | `PA14/PA1/PB7/PA13/PA15` | **not wired this window** | — (see §4) | `[load_cell plimsoll]` commented out | [0.28.5, 0.29] |
-| MMU filament sensor | — | **`PB8` reserved, not wired** | probe port `P4` pin 1 | (later) `switch_pin: extruder_mcu:PB8`, no `!` | [0.29.6] |
+| Load cell | `PA14/PA1/PB7/PA13/PA15` | **not wired this window** | — (see §4) | `[load_cell plimsoll]` commented out; the C04 block is the separate draft `loadcell-c04.cfg.draft` (**DO NOT APPLY**) | [0.28.5, 0.29, 0.31] |
+| MMU filament sensor | — | **`PB8` reserved, not wired** | probe port `P4` pin 1 — **`P4` is now sensor-reserved-only**, its pin 3 (`PB5`) is no longer a load-cell MISO | (later) `switch_pin: extruder_mcu:PB8`, no `!` | [0.29.6, D-20261209h] |
 
 ### Two rules that are easy to get wrong
 
@@ -247,10 +252,10 @@ EBB36 Gen2 pin, and the exact line `printer.cfg.proposed` now carries.
 | **RGB** 3-pin | 5 V, data, GND | 3× WS2812B daisy chain (one LED each) |
 | Motor 4-pin | A1 A2 B1 B2 | extruder motor (CNC Sherpa V3, Moons CSE14HRA1L410A-02) |
 | **`P7`** 4-pin USB passthrough | 5V / GND / OUT_DM / OUT_DP | **leave empty — unused now** |
-| **`P4`** 5-pin probe port | 1 PROBE (`PB8`), 2 GND, 3 SERVOS (`PB5`), 4 VPROBE, 5 GND | empty this window; `PB8` is the reserved MMU sensor home |
+| **`P4`** 5-pin probe port | 1 PROBE (`PB8`), 2 GND, 3 SERVOS (`PB5` → **now FREE**), 4 VPROBE, 5 GND | **empty, and reserved for the filament sensor only.** `PB8` is its signal; `PB5` used to be shared as the Plimsoll MISO — **that sharing is retired** (`D-20261209h`), so the whole 5-pin plug belongs to the MMU sensor |
 | **`P5`** 3-pin probe-voltage jumper | 1 = 5 V, 2 = VPROBE, 3 = 24 V | irrelevant while `P4` is empty. **Never** select 24 V for a 5 V sensor |
-| **`P6`** I²C | 5 V, GND, SCL (`PA7`), SDA (`PA6`) | empty this window; these two pins are borrowed by the load cell later |
-| `PA2` "Output" | single pin | empty — becomes the load cell's phantom `cs_pin` later |
+| **`P6`** I²C | 5 V, GND, SCL (`PA7`), SDA (`PA6`) | **empty this window; this is the load cell's connector** — 4-wire STEMMA QT, soft I²C (`i2c_software_scl_pin: PA7`, `i2c_software_sda_pin: PA6`), **5 V only**, 10 kΩ pull-ups to 3.3 V and `470 Ω` + `RB521S-30` clamps. See §4 |
+| `PA2` "Output" | single pin | **empty and FREE** — it was the Plimsoll phantom `cs_pin`; the C04 has an I²C address, not a chip select |
 
 The Cartographer V4 is **not** on this board any more in the final topology (it moves to CAN
 in a later window), so `P7` stays empty and there is no USB hub anywhere on the toolhead
@@ -258,7 +263,57 @@ path.
 
 ---
 
-## 4. Load cell — not counted yet (operator's words)
+## 4. Load cell — Adafruit 6432 (ADS122C04, I²C) — **not wired this window, and blocked on a driver**
+
+**2026-12-13, `D-20261209h`: the Plimsoll `mini_ads1220` is replaced by an Adafruit 6432
+(`ADS122C04`, I²C, STEMMA QT breakout).** Reasons the pin story changes completely: the C04 is an
+**I²C** part with a **real address** (`0x40` on this module), so there is **no chip select, no
+phantom `cs_pin`, no strap, and no `JP2` rework**; and the module is a **finished breakout** with
+its own pull-ups, so there is no MOD-1 3.3 V strap either.
+
+> **STATUS: DO NOT WIRE YET.** Klipper has **no `ads122c04` sensor family** (`load_cell.py` knows
+> only `hx71x` / `ads1220` / `cs1237` / `ads131m0x`, none of them I²C). The plan is written
+> (`ebb36-gen2-migration-window.md` §11, handoff `§0.31`) and the draft config exists
+> (`loadcell-c04.cfg.draft`), but **nothing is buildable until the driver exists**. `D-20261209i`
+> adds the condition that an exhaustive search for an existing implementation comes first.
+
+### 4.1 The C04 connection (4 wires, one keyed cable)
+
+| C04 signal | EBB36 pin/connector | Config / note |
+|---|---|---|
+| `V+` | `P6` pin 1 = **5 V** | `P6` is **5 V-only** (BTT schematic). `VIN` = 3.3 V is better — the module's pull-ups go to `VIN` — but **no exposed 3.3 V is documented: UNKNOWN** (§7, §4.4) |
+| `GND` | `P6` GND | keep it short; it is the bus reference |
+| `SCL` | `P6` SCL → **`PA7`** | `i2c_software_scl_pin: PA7` — **soft I²C**, `PA6/PA7` are not an I²C alternate function on the G0B1 |
+| `SDA` | `P6` SDA → **`PA6`** | `i2c_software_sda_pin: PA6` |
+| *(optional)* `DRDY`/alert | `PD0` — **free again** | `JP2` breaks `!DRDY` and `!RESET` out (10 kΩ pull-ups each), so both are optional; only if the driver chooses edge-driven sampling (the 3-pin variant, §0.31). Not planned |
+| 3.3 V to the module | — | not needed for function, but **preferred**: `VIN` sets the pull-up level (§4.4) |
+
+The **STEMMA QT / JST-SH connector is keyed and cannot be reversed** — that alone retires the
+5-case mis-pin map the Plimsoll harness needed `[§0.27.2]`.
+**Pins freed by this change: `PB5`, `PD0`, `PA2`.** `P4` pin 3 (`PB5`) is no longer a shared MISO,
+so the probe port is **filament-sensor-reserved-only**.
+
+### 4.2 What is still ours to build
+
+* **Excitation + input filter:** the 6432 is a bare breakout — no bridge excitation, no filtering.
+  Build TI **SBAS780 Fig 79** (`RF1`/`RF2`, `CDIF1`/`CDIF2`, `CCM1`/`CCM2`) at the module end.
+  **Values are UNKNOWN** and must be transcribed from the datasheet's table, never guessed.
+* **Ratiometric reference (preferred):** `JP1` carries only `AIN0`–`AIN3` + **`REF_P`/`REF_N`** (no
+  excitation, no filters), so the ratiometric wiring *is* available: put `REF_P`/`REF_N` across the
+  excitation and the reading scales with it, drift cancels, and it needs **2 fewer wires** than a
+  separate reference `[§0.27.1, §0.27.7]`. The excitation itself is still ours to provide.
+* **Mount:** the 6432 has **four** mounting holes on a **25.5 × 17.7 × 4.7 mm, 1.6 g** board, so the
+  Plimsoll "single standoff / no bracket" argument (`D-20261208u`) is moot. The
+  **metal/conductive standoff rule does not change**: every mounting hole ties to ground through
+  100 kΩ and BTT requires conductive mounting for the motor-ESD bleed. **Hole pitch is not
+  recorded — measure it.**
+* **Firmware:** one EBB36 rebuild + Katapult CAN flash (`flash_can.py -u cd2e6e579199`), with the
+  command-count delta as the proof of a correct image (`ebb36-gen2-migration-window.md` §11.2.6).
+
+### 4.3 The retired Plimsoll/R2 story — history, do not wire
+
+> **⚠ RETIRED BY `D-20261209h`.** Kept verbatim below: it is the analysis of a module we still own,
+> and the reason `PB5`/`PD0`/`PA2` were ever spoken for. **None of it applies to the C04 build.**
 
 The Plimsoll Mini ADS1220 needs **five** signals and the board leaves **four** wireable
 GPIOs, which is why §0.28 produced the "R2" harness (a permanently-low `~CS` + a phantom
@@ -281,7 +336,22 @@ When it does attach:
 | 5 V + GND | `P6` I²C header | `P6` is **5 V only** (10 k → 3.3 V, 470 Ω + RB521S-30 clamps) |
 
 Because `PD0` is borrowed, the *filament* sensor does not use it — the MMU sensor belongs on
-`PB8` (§5).
+`PB8` (§5). *(Under the C04 plan `PD0` is free again; `PB8` remains the MMU sensor home.)*
+
+### 4.4 Power decision: 5 V from `P6`, or hunt for 3.3 V?
+
+The module has **no regulator**: the STEMMA power pin is `VIN` (2.5–5 V) and the board's own **10 kΩ pull-ups go to
+`VIN`** — so the supply choice *is* the bus-level choice `[§0.27.1]`.
+
+| Option | Consequence | Verdict |
+|---|---|---|
+| **5 V from `P6` pin 1** | pull-ups idle the bus near 5 V, clamped by the EBB's `RB521S-30` (`D13`/`D15`) through `470 Ω` (`R40`/`R41`) to ~3.6 V. The ADC's own `V_IH` = `0.7 × DVDD` = **3.5 V** at `DVDD` = 5 V ⇒ **~0.1 V margin**, and ~**140 µA** sinks through the clamps while a line is low `[§0.27.4]` | **works, worst margin** — metre it before committing |
+| **`VIN` = 3.3 V** (any tap) | pull-ups idle at 3.3 V, the clamp never conducts, the ADC's `V_IH` falls to ~2.31 V | **preferred** — but the EBB36 exposes **no 3.3 V connector pin**; the tap is a bench hunt, **UNKNOWN** |
+| 5 V + level shifter | a fifth part inside the toolhead | rejected |
+
+**Meter checks (module unplugged first):** `P6` pin 1 → `GND` = **5.0 V ±5 %**; `P6` signal pins idle = **3.3 V**
+(proves the board's `R34/R35` pull to 3.3 V); with the module on 5 V and the bus idle, the signal high level is
+**~3.6 V** — if it measures **below 3.5 V**, option A is marginal and a 3.3 V tap becomes mandatory.
 
 ---
 
@@ -291,7 +361,9 @@ Because `PD0` is borrowed, the *filament* sensor does not use it — the MMU sen
 |---|---|
 | **EBB42, uuid `7e6b0e05d61f`** | second node on this bus. **Reserved** for chamber heater + recirculating HEPA filter. **Do not touch, do not configure.** It will show up in every `canbus_query`; that is not an invitation. Its chamber code stays **local only**. |
 | **`PB8`** | probe port `P4` pin 1. Opto-isolated (`EL357N`), `R8` 4.7 kΩ → `R10` 1 kΩ → opto, collector pulled to 3.3 V by `R9` 10 kΩ, `R11` 100 Ω + `C57` 22 nF into `PB8`. Jumper `P5` **1-2 = 5 V**. Sink-to-GND = present ⇒ `switch_pin: extruder_mcu:PB8` with **no `!`**; never copy BLTouch's `^!`. Jumper OUT reads "always present"; `P5` 2-3 (24 V) destroys a 5 V sensor. That is the MMU-era filament switch home. [0.29.6] |
-| **`PA2`** | "Output" connector — the load cell's phantom CS later. |
+| **`PA2`** | "Output" connector — **FREE** since `D-20261209h`. It was the Plimsoll phantom `cs_pin`; the C04 is addressed over I²C and needs no chip select. |
+| **`PB5`** (`P4` pin 3, "SERVOS") | **FREE** since `D-20261209h` — it was the Plimsoll MISO. Leave `P4` empty until the MMU filament sensor arrives. |
+| **`PD0`** (filament-switch input) | **FREE** since `D-20261209h` — it was the Plimsoll `DRDY`. Available if a future driver wants edge-driven sampling; otherwise it goes back to the filament sensor. |
 | **`PD9` / `PD10`** | **mainboard** probe_pressure pins. Untouched by this migration; `probe_pressure.cfg` needs no edit at all. |
 
 ---
@@ -322,6 +394,10 @@ Because `PD0` is borrowed, the *filament* sensor does not use it — the MMU sen
   because every mounting hole ties to ground through 100 kΩ and BTT requires conductive
   mounting for the motor-ESD bleed.
 
+**Freed by the load-cell change (`D-20261209h`):** **`PB5`, `PD0` and `PA2` are back in the pin
+budget**, and the "one `P4` plug carries the filament sensor *and* the load-cell MISO" rule is
+**gone** — `P4` is a clean 5-pin port for the MMU filament sensor alone.
+
 ---
 
 ## 7. Still UNKNOWN (do not guess these)
@@ -338,6 +414,12 @@ Because `PD0` is borrowed, the *filament* sensor does not use it — the MMU sen
 | `canbus_stats mcu` (the old tx_error storm) | **unmeasured** this session: klippy is in `error` on the scanner, so no commands run. Host counters are clean |
 | **HE0 screw-terminal pitch / part marking / rated conductor range** | **UNKNOWN** — not in the wiki (no spec table) and not in the schematic's text layer (it names the XT30 `AMASS__2+2PIN_5R0`, the JST-XH steppers and the jumpers, but not the heater terminal). Measure the pitch with calipers; pick the ferrule by **conductor** (§1.2). **Do not invent a part number** |
 | **Board-side CAN connector's exact designator** | only "2-pin JST-XH, `PB12/PB13`, jumper-selected" is documented (§0.23.1). Exact pin-1 marking is UNKNOWN; the board is already wired and working, so leave it |
+| **Is there a 3.3 V tap on the EBB36 for the C04?** | **UNKNOWN — no documented exposed 3.3 V.** `P6` is 5 V-only, and because the module's pull-ups go to `VIN`, running it at 5 V leaves ~**0.1 V** of ADC `V_IH` margin plus ~**140 µA** of clamp current `[§0.27.4]`. Meter `P6` and hunt for a pad **before** the power decision is finalised (§4.4) |
+| **TI SBAS780 Fig 79 component values** (`RF1`, `RF2`, `CDIF1`, `CDIF2`, `CCM1`, `CCM2`) | **UNKNOWN in our notes.** The topology is documented, the values are in the figure/table we have not transcribed. Copy them at build time; **do not substitute plausible values** (§4.2) |
+| **C04 noise floor at 330 SPS** (our cell, our cluster, our layout) | **UNVERIFIED.** Needs the 60 s bench read; the acceptance limit for repeatability cannot be set before this number exists (§11.3 of the runbook) |
+| **I²C clock headroom** — 400 kHz (Fast mode), and is Fast-Plus 1 MHz worth attempting? | **UNKNOWN.** Start at `100000`; 400 k is a bench measurement; **1 MHz is not planned**. Soft I²C is bit-banged on a 64 MHz G0B1 that is also streaming steps |
+| **Adafruit 6432 mounting-hole pitch** | **UNKNOWN** — the board is **25.5 × 17.7 × 4.7 mm, 1.6 g** with **four** holes `[§0.27.1]`, but the pitch was never recorded. Measure before drawing a mount |
+| **What provides the bridge excitation** (the module has none) | **UNKNOWN** — it is ours to choose and wire, together with the Fig 79 filter. Ratiometric reference is *available* (`REF_P`/`REF_N` on `JP1`) but the excitation source is not yet chosen (§4.2) |
 
 ---
 

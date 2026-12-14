@@ -2224,3 +2224,32 @@ terminator: harmless with EBB42's own 120 Ω fitted, not harmless if someone lat
 carries it). New UNKNOWN row: whether the internal circuit is on **only the heater jack** or both (no Sovol mainboard
 schematic) — if only the heater jack, our case relies on EBB42 doing end-1 duty, as the card already says.
 **Config pack untouched** (still 12 edits / sha `4e3ec67d…`).
+
+### Load cell: Adafruit 6432 (ADS122C04, I²C) replaces the Plimsoll (`D-20261209h`, `D-20261209i`, order `01a2731c`, docs-only)
+
+The board decision changed the *shape* of the load-cell work, not its status: still parked, still blocked, but now
+blocked on a **driver that does not exist** rather than on a strap and a fifth pin.
+
+| Requirement | What changed | Where |
+|---|---|---|
+| `01a2731c` (1) runbook revision | Phases 2 and 3, the §4.1 wiring row, the §5.2 `[load_cell plimsoll]` row, §5.3, **Gate 3**, §7.1/§7.2, §8 rows 1–2 and new rows 10–13, the §9 "no C04 migration" bullet (**reversed**), Appendix A row 3 + legend, §10.4 and §10.5 — every Plimsoll-specific block now carries a **⚠ RETIRED BY `D-20261209h`** banner and stays **verbatim as history**; **new §11** carries the C04 plan (11.1 retired/survives table, 11.2.0 driver gate, 11.2.1 power card, 11.2.2 the four wires, 11.2.3 Fig 79 cluster, 11.2.4 cell/excitation + ratiometric, 11.2.5 mount, 11.2.6 rebuild + `flash_can.py -u cd2e6e579199` + command-count discipline, 11.2.7 config, 11.3 the C04 gate, 11.4 risks, 11.5 non-claims) | `.ai/runbooks/ebb36-gen2-migration-window.md` |
+| `01a2731c` (2) pin card | revision banner; §2 load-cell and MMU rows; §3 `P4`/`P6`/`PA2`/`PB5`/`PD0`; **§4 rewritten** — 4.1 C04 wiring, 4.2 what is still ours, 4.3 the retired R2 table verbatim, 4.4 the 5 V-vs-3.3 V power card; §5 three explicit **FREE** rows; §6 freed-pin note; §7 six new UNKNOWN rows | `.ai/runbooks/ebb36-can-repin-map.md` |
+| `01a2731c` (3) draft config | new `loadcell-c04.cfg.draft` (170 lines): DO-NOT-APPLY banner, `[load_cell c04]` with `sensor_type: ads122c04`, `i2c_mcu: extruder_mcu`, `i2c_software_scl_pin: PA7`, `i2c_software_sda_pin: PA6`, `i2c_address: 64`, `i2c_speed: 100000`, `gain: 128`, `sample_rate: 330`, `vref: internal` (+ ratiometric variant), placeholder calibration, optional `data_ready_pin: PD0`; plus the driver contract, the plimsoll→C04 mapping table (incl. "`spi_speed` has no analog"), the live-path procedure and the wiring assumptions | `.ai/runbooks/ebb36-can-config/loadcell-c04.cfg.draft` |
+| `01a2731c` (4) driver build plan | **§0.31**: gate chain G1–G5, why it is not a config edit, the two register-map sources (TI **SBAS780** + Adafruit's MIT driver) with a "no memory-transcribed constants" rule, file-by-file (`src/sensor_ads122c04.c` ← `sensor_lis2dw.c` I²C plumbing + `sensor_ads1220.c` queue; `klippy/extras/ads122c04.py` ← `bus.MCU_I2C_from_config`; one `load_cell.py:534-541` dict line; Kconfig/Makefile/protocol glue marked **verify, don't assume**), poll-only vs DRDY, the config contract, build/flash/verify on the G0B1-in-CAN target, the 8-step pre-gantry test plan, a 10-row risk table and an explicit non-decision list | `.ai/handoffs/030-coding-orchestrator.md` |
+| `01a2731c` (5) memory | both load-cell memories carry a **SUPERSEDED / UPGRADED** banner (Plimsoll + ranked ladder = history) and `MEMORY.md`'s two index lines lead with the new board + freed pins | agent memory dir |
+
+**Frozen pack proven untouched:** `verify_proposed.py` re-run after all edits — same 60→59 sections, same 13 intended
+option values; `printer.cfg.proposed` sha256 **`4e3ec67d…`** unchanged; `cartographer.cfg.proposed` and `tools/` show
+**no git modification**.
+
+**Corrections made during the pass** (each one an over-claim I caught before committing): the ~0.1 V `V_IH` margin is
+the **ADC's** (`0.7 × DVDD` at `DVDD` = 5 V) because the 6432's own 10 kΩ pull-ups go to `VIN`, **not** a G0B1
+threshold; the driver size is the **corrected** ≈400–500 lines (§0.27.4), not 200–300 C plus 150–200 Py; `REF_P`/`REF_N`
+are **available** on `JP1` (so the ratiometric option is not an unknown); and the 6432's dimensions are **known**
+(25.5 × 17.7 × 4.7 mm, 1.6 g, four holes) — only the hole **pitch** is unmeasured.
+
+**Tests Run:** `py .ai/runbooks/ebb36-can-config/tools/verify_proposed.py` → pass (see command output in the handoff);
+`git status --porcelain` → only the four intended paths modified/added.
+
+**Residual risk:** the whole C04 section is a plan — no module, no datasheet transcription, no compile. `D-20261209i`'s
+search may rewrite the file/option names in §0.31.3/§0.31.5 (two documents, not the decision).

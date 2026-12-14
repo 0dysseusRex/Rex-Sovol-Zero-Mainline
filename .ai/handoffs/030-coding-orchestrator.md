@@ -3384,3 +3384,206 @@ terminator is exactly what that design needs.
   conductor size and in BTT's "no soldered ends" note, **not** in a terminal datasheet, because none exists in the
   fetched sources. The operator must measure the pitch; the sleeve-diameter fit is his call at the bench.
 
+---
+
+## §0.31 — Load cell: Adafruit 6432 (`ADS122C04`, I²C) replaces the Plimsoll — **driver build plan** (spec only)
+
+**Order:** `01a2731c` (lead) · **Decision:** `D-20261209h` (board change) + `D-20261209i` (search first, separate fork)
+· **Docs-only task:** no machine access, no CB1, no flash, no push. Pack `printer.cfg.proposed` verified unchanged at
+sha `4e3ec67d…` after this work.
+
+### §0.31.0 What this section is, and the gate chain
+
+This is a **build plan for code that does not exist**, written so the next coding agent does not have to rediscover the
+shape from four different upstream files. It is **not** the driver, and nothing in it has been compiled.
+
+The chain that must complete before a C04 ever touches the toolhead:
+
+| # | Gate | State |
+|---|---|---|
+| G1 | **Exhaustive search** for an existing `ads122c04` klipper driver (`D-20261209i`) | **PENDING** — separate task; **not** my scope, result not assumed here |
+| G2 | Driver implemented **in a separate fork** of mainline Klipper (`D-20261209i`) | blocked on G1 |
+| G3 | EBB36 firmware built + flashed with the new command set | blocked on G2 |
+| G4 | Bench acceptance §11.3 of the runbook | blocked on G3 |
+| G5 | Board mounted, re-verified on the machine | blocked on G4 |
+
+**If G1 finds a driver, this section degrades from "write it" to "adopt it"** — the file names and the option names
+become theirs, and the draft config (`loadcell-c04.cfg.draft`) must be rewritten to match. That is the *expected good
+outcome*, not a failure.
+
+### §0.31.1 Why the migration is not just a config edit
+
+`klippy/extras/load_cell.py` accepts exactly four sensor families — `hx71x`, `ads1220`, `cs1237`, `ads131m0x`
+(`load_cell.py:534-541`, recorded §0.26.5) — and **not one of them speaks I²C**. `ads1x1x.py` covers the ADS1115 but
+only as an **`adc` pin** for consumers like thermistors and analog buttons (`ads1x1x.py:206-212`), which is a different
+contract entirely. So a C04 is not "a load cell that needs a pin renamed": it needs a **new family** on both sides of
+the MCU boundary.
+
+Cost already booked at §0.27.4 — **and this is the corrected number, revised UP from the early "150–220 lines"
+estimate**: ≈**400–500 lines total** spread over a new `src/sensor_ads122c04.c`, a new `klippy/extras/ads122c04.py`
+and the glue, **plus one firmware rebuild and flash** of a board that has already cost a week of bench time. That number
+is the reason `D-20261209i` demands the search first.
+
+### §0.31.2 Sources of truth for the register map — use them, do not improvise
+
+| Fact class | Source | How to use it |
+|---|---|---|
+| Command set, register layout, conversion timing, power-up state | **TI SBAS780** (ADS122C04 datasheet) | the datasheet is the spec; its command/register table is what the C file implements |
+| Init sequence and register defaults actually proven on *this module* | **Adafruit's MIT-licensed CircuitPython driver** for the ADS122C04 (the one shipped for the 6432 breakout) | MIT licence ⇒ transliteration into C is permitted **with attribution**; it is the fastest route to a known-good init |
+| Analog front end | **SBAS780 §9.2.3 Fig 79** | `RF1/ RF2`, `CDIF1/CDIF2`, `CCM1/CCM2` — **values UNKNOWN in our notes; transcribe the figure's table** |
+
+**Rule:** every register address, bit name and command byte in the new files must be traceable to one of those two
+sources in a comment. No memory-transcribed constants. (This is exactly the failure mode that cost us two days on the
+V4 `cs_pin`.)
+
+### §0.31.3 File-by-file build plan
+
+**1. `src/sensor_ads122c04.c` (MCU side, new)**
+
+Model it on two existing files, each for one half:
+
+* **I²C plumbing ← `src/sensor_lis2dw.c`.** That file is the in-tree template for an I²C sensor behind
+  `i2c_transfer()`/the command queue: how a transfer is queued, how the completion callback re-arms, how a failed
+  transfer is retried or reported. Reuse its structure rather than inventing a new concurrency pattern.
+* **Sample queue ← `src/sensor_ads1220.c`.** That file already owns the *semantics* we need: start a conversion batch for
+  `sample_rate`, `oversampling_count`, overflow accounting, and a `struct` that `load_cell.py` can drain through the
+  standard `load_cell` stream. Copy its data shape, not its SPI transport.
+
+What the new file must expose (names provisional until G1 resolves):
+
+* `DECL_ENUMERATION` for the sensor type name so the host can negotiate it;
+* `DECL_COMMAND(config_ads122c04, "config_ads122c04 oid=%c ...")`-style config that carries `gain`, `sample_rate`,
+  `input_mux` and the address/bus already resolved by the host;
+* a **start/stop** pair and a **query** command returning the same fields the other families return, so the host-side
+  object can be modelled 1:1 on `ads1220.py`;
+* the queue consumer registered exactly like the other load-cell sensors.
+
+**2. `klippy/extras/ads122c04.py` (host side, new)**
+
+* `bus.MCU_I2C_from_config(config, default_addr=0x40, default_speed=100000)` — this is why the draft config's keys are
+  `i2c_mcu`, `i2c_software_scl_pin`, `i2c_software_sda_pin`, `i2c_address`, `i2c_speed` and **not** `spi_speed`.
+* Mirror `ads1220.py`'s public surface: `sensor_type`, `gain`, `sample_rate`, `input_mux`, `vref`,
+  `counts_per_gram`, `reference_tare_counts`, plus the same query/status reporting so that `load_cell.py`,
+  `load_cell_probe` and any pressure macro keep working unchanged.
+* **`spi_speed` has no analog.** It is an I²C bus now; `i2c_speed` replaces it and the retired value `256000` is
+  meaningless here.
+
+**3. `klippy/extras/load_cell.py` (existing, one dict line)**
+
+Add `'ads122c04': ads122c04.ADS122C04` to the sensor-class table at `:534-541` and import it. This is the entire
+"integration" cost on the host side; everything else in the file is family-agnostic by design.
+
+**4. Glue — Kconfig / Makefile / protocol**
+
+* Klipper's build compiles **every** `src/*.c`; a new file is normally picked up with **no Makefile edit**. **Verify**
+  rather than assume: build once and confirm the symbol/command appears (the command count on the host is the proof —
+  §0.31.6). If this tree lists sources explicitly, add the one line.
+* **Kconfig:** no new option is expected — sensor streams are not menuconfig-gated. Verify with
+  `grep -n ads1220 src/Kconfig` returning nothing; if it returns something, add the analogous line.
+* **Protocol naming:** follow the vendored-klipper convention — the C file's `DECL_COMMAND`/`DECL_ENUMERATION` names
+  are the wire protocol, and the Python side must use the identical strings. A mismatch shows up as
+  `Unknown command`/`Not a valid command` at MCU config time, i.e. **before** any sample moves.
+
+### §0.31.4 Data path: poll-only (2-wire) vs DRDY (3-wire)
+
+| | **Poll-only — DEFAULT** | **DRDY — optional** |
+|---|---|---|
+| Pins | `SCL`/`SDA` only, `PB5`/`PD0`/`PA2` stay free | + one free pin (e.g. `PD0`) as MCU input |
+| How | the MCU polls the conversion-ready bit/register on a timer matched to `sample_rate` | the ADC asserts, the MCU reads on the edge |
+| Cost | fixed bus load ~`330 SPS × 3 bytes` ≈ **1 kB/s** plus overhead; jitter if the poll misses a ready window | one pin, one more interrupt path, and a **re-consumed** freed pin |
+| Risk | duplicated or dropped samples if the poll cadence and the conversion time disagree | the IRQ must be debounced/filtered; a floating or noisy DRDY stalls the stream silently |
+
+**Recommendation for G2: implement poll-only first.** It is the smaller code surface, it keeps three pins free, and the
+bus budget is modest. Add the DRDY variant only if §11.3 step 3/4 fails on bus errors or sample-rate shortfall.
+Either way the **option must be a compile-time/host-time choice**, not something the config can turn on against a
+firmware that never implemented it.
+
+### §0.31.5 Config contract
+
+The draft (`ebb36-can-config/loadcell-c04.cfg.draft`) is the target. If the driver's real option names differ, **the
+draft changes, the pack does not** — and `printer.cfg.proposed` stays frozen. `counts_per_gram` and
+`reference_tare_counts` are **bench outputs**: the Plimsoll values (`127.5427`, `-115000`) are recorded in the live
+config as history and must not be copied.
+
+### §0.31.6 Build / flash / verify — G0B1 in CAN mode
+
+1. **Baseline first.** Record, in the handoff, the current `Loaded MCU 'extruder_mcu' N commands` count and the sha256
+   of the live config. Without a baseline the post-flash delta proves nothing.
+2. **Build config = the operator's own:** `/home/rex/klipper/.config`, recorded 2026-12-13 19:08 — `G0B1`,
+   `CANBUS=y`, `CANBUS_FREQUENCY=1000000`, `FLASH_APPLICATION_ADDRESS=0x8002000`. Copy it; never let
+   `make menuconfig` regenerate over it.
+3. `make` on the CB1 → `out/klipper.bin`. **Record its sha256 before flashing.**
+4. Flash over CAN through Katapult, uuid **`cd2e6e579199`**:
+   `~/klippy-env/bin/python ~/katapult/scripts/flash_can.py -u cd2e6e579199 -f ~/klipper/out/klipper.bin`.
+5. **Restart klippy as a full service**, not `FIRMWARE_RESTART` (`D-20261208d`: post-transport-loss restarts hold dead
+   fds). Then **the command count must rise by exactly the number of commands the new C file declares** — that delta is
+   the only proof that the image actually carries the driver. An unchanged count = wrong binary or a file the build
+   never compiled.
+6. **Never** flash `1d50:606f` (H743 bridge) and never power-cycle the mainboard to "fix" the bus. One transport at a
+   time: no USB and CAN on the EBB36 together.
+
+### §0.31.7 Test plan — before the board ever rides the gantry
+
+Bench, module alone, toolhead MCU, printer idle. This is the executable form of runbook §11.3:
+
+1. Dictionary proof (command-count delta, §0.31.6 step 5).
+2. klippy parses `[load_cell c04]`; MCU reports `configured`.
+3. 60 s read with **zero** I²C errors (NAK/timeout/retry). This is the C04 replacement for Gate 3's
+   `data_ready`-timeout count.
+4. Measured sample rate ≈ **330 SPS** over 60 s. A large shortfall means the poll loop cannot keep up.
+5. Rest stdev over 10 s; then a **known weight** (100 g) applied/removed three times, counts monotonic and returning.
+6. Electrical noise: hotend heater on, both blowers 100 %, 24 V cycling — no count jumps.
+7. Ten identical placements of the same weight; record the spread. **The acceptance number is set from step 5's noise
+   floor, not chosen in advance.**
+8. Only then: mount with conductive standoffs, re-run 3–7 inside the machine, then the normal `G28`/mesh battery.
+
+### §0.31.8 Risk list
+
+| # | Risk | Mitigation |
+|---|---|---|
+| 1 | **The driver is the project** (~200–300 C + ~150–200 Py, §0.27.4) | G1 search first (`D-20261209i`); adopt rather than write if anything exists |
+| 2 | **Fork maintenance** — the driver lives in a separate fork, which we rebase forever | keep the patch minimal and file-scoped; upstream PR is the operator's call |
+| 3 | **5 V/clamp margin** on `P6` — module pull-ups go to `VIN`, so at 5 V the bus idles ~3.6 V against the ADC's `V_IH` of 3.5 V (~0.1 V) and ~140 µA sinks through the EBB's clamps (§0.27.4) | meter check before commit (§11.2.1); prefer `VIN` = 3.3 V only if a real tap is found |
+| 4 | **Soft-I²C timing** on a 64 MHz G0B1 that also streams steps | 100 kHz first; 400 kHz is a measurement; 1 MHz not planned |
+| 5 | **Poll-loop cadence vs conversion time** ⇒ duplicate/dropped samples | DRDY variant available; §11.3 step 4 catches it |
+| 6 | **Bare breakout**: excitation + filtering are ours; a bad layout mimics a driver bug | Fig 79 values from the datasheet; cluster at the module end; twisted pair |
+| 7 | **New mechanics + new cell wiring** ⇒ every calibration constant is new | treat `counts_per_gram`/tare as outputs of §0.31.7 step 5 |
+| 8 | **Config-shape drift**: the real driver may use different option names | the draft yields, the frozen pack does not |
+| 9 | **Silent protocol mismatch** (`DECL_COMMAND` string ≠ Python) | fails at config time, before samples; assert the command count |
+| 10 | **Multi-family regression**: touching `load_cell.py:534-541` can break `hx71x`/`ads1220`/`cs1237`/`ads131m0x` | additive dict line only; no refactor of the shared path |
+
+### §0.31.9 What this section does **not** decide
+
+* It does not assert the Fig 79 values, the 330 SPS noise floor, a 3.3 V tap, 400 kHz/1 MHz operation, the 6432's
+  **mounting-hole pitch**, or **which excitation source** we will use — the runbook §8 rows 10–13 and map card §7 carry
+  them. **UNKNOWN.**
+  *(What is now known and therefore not on that list: the 6432 is **25.5 × 17.7 × 4.7 mm / 1.6 g, four holes, no
+  regulator, `VIN` 2.5–5 V**, and `JP1` exposes `AIN0–AIN3` + `REF_P`/`REF_N` while `JP2` exposes `VCC`/`GND`/`SCL`/
+  `SDA`/`!DRDY`/`!RESET` — §0.27.1, operator's photos + Adafruit page.)*
+* It does not choose the object name beyond the draft's `c04` (rename with the docs if the driver's own examples
+  suggest otherwise).
+* It does not claim the C04 build is "cheaper": it is smaller *electrically* (4 wires, 3 pins freed) and **larger in
+  software** than the Plimsoll path. That trade is what `D-20261209h` bought.
+
+### §0.31.10 Artifacts (this task)
+
+| Path | State |
+|---|---|
+| `.ai/runbooks/ebb36-gen2-migration-window.md` | Phases 2/3, §4.1 row, §5.2/§5.3, Gate 3, §7.1/§7.2, §8 rows 1/2 + 10-13, §9 bullet, Appendix A, §10.4/§10.5 amended; **new §11** (C04 amendment, 11.1-11.5) |
+| `.ai/runbooks/ebb36-can-repin-map.md` | revision banner; §2 rows; §3 `P4`/`P6`/`PA2`/`PB5`/`PD0`; **§4 rewritten** (4.1 C04 wiring, 4.2 what is ours, 4.3 retired R2 verbatim, 4.4 power card); §5 three FREE rows; §6 freed-pin note; §7 six new UNKNOWNs |
+| `.ai/runbooks/ebb36-can-config/loadcell-c04.cfg.draft` | **new**, 170 lines, DO-NOT-APPLY banner + contract + plimsoll→C04 mapping |
+| `.ai/handoffs/030-coding-orchestrator.md` | this section |
+| `printer.cfg.proposed` / `cartographer.cfg.proposed` / `tools/` | **untouched** — re-verified, sha `4e3ec67d…` |
+
+### §0.31.11 Residual risk of this task
+
+* **Nothing is verified against a real C04** — no module on the bench, no datasheet transcription, no compile. The whole
+  section is a plan; the register-map and Fig-79 items are explicitly deferred to the build.
+* **The G1 search may invalidate the file names and option names** in §0.31.3/§0.31.5. That is a rewrite of two
+  documents, not of the decision.
+* The pin-freeing claims (`PB5`, `PD0`, `PA2`) are true **only if** nothing else claims them in the meantime; the map
+  card's §5 reserved list is the authority and it now says FREE.
+* The agent that builds the driver must re-read `src/sensor_lis2dw.c`, `src/sensor_ads1220.c`,
+  `klippy/extras/ads1220.py`, `klippy/extras/bus.py` and `klippy/extras/load_cell.py` **in the fork's tree**: the line
+  numbers quoted in §0.26.5/§0.27 were read on this repo's reference copies and drift with upstream.
+
