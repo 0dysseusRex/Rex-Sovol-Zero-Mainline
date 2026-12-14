@@ -1,0 +1,42 @@
+=== $ bash -s < F:\AionUi\projects\sovol-zero-mainline-klipper\.tmp\can_survey8.sh (1162 bytes)
+===== all CAN-type links =====
+can0             UP             <NOARP,UP,LOWER_UP,ECHO> 
+===== every netdev name containing can =====
+can0
+===== ip -d link show can* (full) =====
+--- can0 ---
+3: can0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 128
+    link/can  promiscuity 0 allmulti 0 minmtu 16 maxmtu 16 
+    can state ERROR-ACTIVE restart-ms 0 
+	  bitrate 1000000 sample-point 0.750
+	  tq 62 prop-seg 5 phase-seg1 6 phase-seg2 4 sjw 2 brp 3
+	  gs_usb: tseg1 1..16 tseg2 1..8 sjw 1..4 brp 1..1024 brp_inc 1
+	  clock 48000000 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536 parentbus usb parentdev 8-1:1.0 
+--- driver/sysfs ---
+/sys/bus/usb/drivers/gs_usb
+/sys/devices/platform/soc/5101400.usb/usb8/8-1/8-1:1.0
+===== kernel CAN messages =====
+[    0.824986] sun4i-drm display-engine: bound 1280000.mixer (ops 0xffff800081206370)
+[    0.825356] sun4i-drm display-engine: bound 12a0000.mixer (ops 0xffff800081206370)
+[    0.825605] sun4i-drm display-engine: bound 6510000.tcon-top (ops 0xffff80008120adb8)
+[    0.826170] sun4i-drm display-engine: bound 6515000.lcd-controller (ops 0xffff800081203138)
+[    0.827816] sun4i-drm display-engine: bound 6000000.hdmi (ops 0xffff800081205438)
+[    0.828571] [drm] Initialized sun4i-drm 1.0.0 for display-engine on minor 0
+[    0.828723] sun4i-drm display-engine: [drm] Cannot find any crtc or sizes
+[    0.828821] sun4i-drm display-engine: [drm] Cannot find any crtc or sizes
+[    7.201854] gs_usb 8-1:1.0: Configuring for 1 interfaces
+[    7.203838] usbcore: registered new interface driver gs_usb
+===== populated CAN counters, all ifaces =====
+3: can0: <NOARP,UP,LOWER_UP,ECHO> mtu 16 qdisc pfifo_fast state UP mode DEFAULT group default qlen 128
+    can state ERROR-ACTIVE restart-ms 0 
+	  bitrate 1000000 sample-point 0.750
+	  re-started bus-errors arbit-lost error-warn error-pass bus-off
+    RX:  bytes packets errors dropped  missed   mcast           
+    TX:  bytes packets errors dropped carrier collsns           
+===== modules =====
+can_raw                20480  1
+can                    20480  1 can_raw
+gs_usb                 20480  0
+can_dev                36864  1 gs_usb
+===== END =====
+--- rc=0

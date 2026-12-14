@@ -3299,6 +3299,39 @@ A dated **"Phase 1 SUPERSEDED: operator ran CAN instead"** banner at the top of 
 2. Stale bisect comments around `[adxl345]` still mention `extruder_mcu:PA4/PA5/PA6/PA7`; commented out, harmless, but
    `PA4` is now the fan tach and `PA5` a blower. Left verbatim to keep the `printer.cfg.proposed` diff honest.
 
+### §0.30.8 Addendum (operator follow-ups, same session) — topology wording + HE0 ferrules
+
+Two follow-ups came back after the first report; both are folded into the existing artifacts, not a new pack.
+
+1. **"the CB1 built-in adapter's `can0` bus" — reconciled, and there is no second interface.**
+   `live-survey-8-canifaces.txt`: `ip -br link show type can` → **`can0` only**; no other `can*` netdev;
+   the only CAN modules are `gs_usb`/`can_dev`/`can_raw`/`can` (no `sun4i_can`, no `m_can`); dmesg
+   `gs_usb 8-1:1.0: Configuring for 1 interfaces`; sysfs
+   `/sys/devices/platform/soc/5101400.usb/usb8/8-1/8-1:1.0`, `clock 48000000`, `bitrate 1 000 000`,
+   sp 0.750, `tq 62 prop-seg 5 phase-seg1 6 phase-seg2 4 sjw 2 brp 3`. So "the CB1's `can0`" and "the
+   bus the H743 lives on" are **the same single interface**, and the map card now says the **mainboard
+   CAN pair is the connection point**. Three nodes on it: mainboard (`570424c137dd`, owned by klippy),
+   EBB42 (`7e6b0e05d61f`), EBB36. **An unconfigured EBB42 is benign** — Klipper CAN is request/response,
+   it is polled by nobody, it consumes no bandwidth; and `bus-errors 0 / error-warn 0 / error-pass 0 /
+   bus-off 0` is positive evidence its bitrate matches (a wrong-speed node would be spraying error
+   frames into error-passive). Termination is now a **three-node** question: 120 Ω at the two electrical
+   ends (mainboard + far board), **OFF on the middle board**, stubs short, and the power-off ~60 Ω
+   H-to-L meter check.
+2. **HE0 screw terminals vs ferrules.** BTT's own note, `bttwiki.txt`: *"The heater output uses
+   drop-down, pressure plate type screw terminals. Please do not use wires with soldered ends … if the
+   solder creeps with time."* That is a **"no solder", not a "solid wire only"** statement ⇒ **crimped
+   insulated ferrules are exactly right**, and **pre-tinning the lead is the actual hazard** he should be
+   warned about. **Pitch, part marking and rated conductor range are UNKNOWN** — the wiki has no spec
+   table and the schematic's text layer names only the XT30 (`AMASS__2+2PIN_5R0`), the JST-XH steppers
+   and the jumpers — so the card tells him to **measure the pitch with calipers and never trust an
+   invented part number**. Recommendation is given **by conductor**: 18 AWG (≈0.82–1.0 mm²) → **AI 1.0-6**
+   (his expectation, and the right class; pin Ø ≈1.4 mm, sleeve OD ≈2.6 mm, approximate); 16 AWG
+   (≈1.31 mm²) → **AI 1.5-6** (or -8 only if the cage is deeper), with an explicit "check the 3.0 mm
+   sleeve still enters the cage before committing to 16 AWG". Plus the rules that beat the part number:
+   proper ferrule die, pin length vs cage depth, insulated only, one wire per pole, tug-test and re-check
+   after the first heat cycle. Map card **§1.2** (new), checklist item 5 updated, runbook §4 map row
+   updated, UNKNOWN table extended.
+
 ### §0.30.7 Residual risk
 
 * Nothing in this pack has been executed: **no boot, no `cfg_check`** — klippy is in `error` on the scanner, so the pack's
@@ -3307,4 +3340,7 @@ A dated **"Phase 1 SUPERSEDED: operator ran CAN instead"** banner at the top of 
 * `canbus_stats mcu` unmeasured (see §0.30.1).
 * The Cartographer's USB by-id path must still exist for Sequence A; if the operator has already unplugged it, only
   Sequence B applies.
+* The **HE0 terminal's pitch and wire range are UNKNOWN** (§0.30.8 item 2): the ferrule advice is grounded in the
+  conductor size and in BTT's "no soldered ends" note, **not** in a terminal datasheet, because none exists in the
+  fetched sources. The operator must measure the pitch; the sleeve-diameter fit is his call at the bench.
 

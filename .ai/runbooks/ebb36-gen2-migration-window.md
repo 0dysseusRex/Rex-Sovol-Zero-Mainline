@@ -437,7 +437,7 @@ Rebuild the plug — a harness is cheap, an ADC is not.
 | X endstop | `PB3` (IO.0) | **`PA15`** (Endstop port) | **re-terminate** the 2/3-pin plug |
 | Extruder step / dir / en | `PB9` / `PC15` / `!PC14` | **`PB14` / `PA8` / `!PB6`** | re-pin the 4-wire stepper lead |
 | Extruder TMC2209 UART | `PB6` | **`PB3`** | one wire |
-| Heater HE0 | `PB13` | **`PB4`** (HE0, screw terminals, fused on the adapter) | screw terminals, not a plug |
+| Heater HE0 | `PB13` | **`PB4`** (HE0, screw terminals, fused on the adapter) | screw terminals, not a plug. **Crimp an insulated ferrule; never a tinned/soldered end** — BTT's own note warns solder creeps under the pressure plate. Pitch/part/wire range are **UNKNOWN** (not published); see `ebb36-can-repin-map.md` §1.2 |
 | Hotend thermistor TH0 | `PA3`, 2 kΩ | **`PA3`, 2 kΩ** | **no electrical change** |
 | Driver NTC | `PA0`, **4.7 kΩ** pull-up | `PA0`, **2.2 kΩ** pull-up **+ an onboard NTC** | **config change only** (Phase 5) |
 | Hotend fan PWM **+ tach** | `PB12` + tach `PB14` | **`FAN2` = `PD2` + tach `PA4`** | **the hotend fan MUST go to FAN2** — it is the only tach-capable output `[§0.24.9 Q3]` |

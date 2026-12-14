@@ -12,6 +12,7 @@ restarted, or flashed.** Raw dumps live next to this file:
 | `live-survey-5.txt` | klipper source: where `CANBUS_BRIDGE` comes from; G0B1 build config |
 | `live-survey-6.txt` | `mcu.py` / `usb_canbus.c` context, `can0` TX counters |
 | `live-survey-7-crossrefs.txt` | cross-file impact check (`extruder_mcu:`, `load_cell`, `scanner`) |
+| `live-survey-8-canifaces.txt` | **addendum:** is `can0` the only CAN interface? all CAN netdevs, drivers, sysfs paths, timing, kernel messages, modules |
 | `live-capture-raw.txt` | the full ENV section + the four configs verbatim |
 | `printer.cfg`, `cartographer.cfg`, `probe_pressure.cfg`, `Macro.cfg` | byte-exact copies, sha256-verified against the live files |
 
@@ -176,3 +177,50 @@ link parameters are what the migration depends on, and those are pinned above.
    has a CAN uuid — which does not exist yet.
 4. Standing rule restated: **nothing in this pack is pushed anywhere, and the chamber
    (EBB42) code never leaves this machine.** Local commits only.
+
+---
+
+## 9. Addendum — operator follow-ups (same session, `live-survey-8-canifaces.txt`)
+
+Two operator points came back after the first report; both are now folded into
+`../../ebb36-can-repin-map.md` §1.1/§1.2. The evidence for the first one is this section.
+
+### 9.1 `can0` is the only CAN interface on the box
+
+`ip -br link show type can` → **`can0` alone**. `/sys/class/net` holds no other `can*` device, the only
+CAN-related modules are `gs_usb` / `can_dev` / `can_raw` / `can` (no `sun4i_can`, no `m_can`), and
+`dmesg` shows `gs_usb 8-1:1.0: Configuring for 1 interfaces` at boot. Its sysfs path is
+`/sys/devices/platform/soc/5101400.usb/usb8/8-1/8-1:1.0` — the CB1's USB2 host controller, port 1.
+
+So the wording "the CB1 built-in adapter's `can0` bus" and "the same bus the H743 main MCU lives on"
+describe **one and the same interface**: there is no second, built-in CAN controller to distinguish.
+The observed truth stands — the driver is `gs_usb`, and the device on the other end of that USB link is
+the H743 mainboard in bridge mode. `can0` clock 48 MHz, `bitrate 1 000 000`, sample-point 0.750,
+`tq 62 prop-seg 5 phase-seg1 6 phase-seg2 4 sjw 2 brp 3`.
+
+### 9.2 Three nodes, and the unconfigured one is harmless
+
+Mainboard (`570424c137dd`, owned by klippy) + EBB42 (`7e6b0e05d61f`, present, **no `[mcu]` entry**) +
+EBB36 (`cd2e6e579199`, the target). An unconfigured Klipper CAN node **idles**: the protocol is
+request/response, it has nobody polling it, so it consumes no bandwidth and answers only bus queries.
+
+The useful part is what it proves: **`bus-errors 0`, `error-warn 0`, `error-pass 0`, `bus-off 0`.** A
+node at the wrong bitrate would be flooding error frames and pushing the bus into error-passive — it is
+not, so the EBB42 is on the right speed and is not disturbing anything. Leave it alone.
+
+Termination is now worth a glance rather than an assumption, because three nodes sit on one wire: 120 Ω
+at the **two electrical ends** (mainboard + far board), **off on the middle board**, stubs short. The
+power-off meter check (~60 Ω H-to-L good, ~40 Ω = third terminator, ~120 Ω = only one) is in the map
+card §1.1.
+
+### 9.3 HE0 screw terminals and ferrules
+
+BTT's own note (`bttwiki.txt`, hotend section): *"The heater output uses drop-down, pressure plate type
+screw terminals. Please do not use wires with soldered ends for this connection as it could cause a
+poor connection if the solder creeps with time."* → **crimped ferrules are exactly right; tinned/soldered
+ends are explicitly wrong.** Pitch, part marking and rated conductor range are **not published** in the
+wiki (no spec table) and not in the schematic's text layer, so the map card gives the ferrule
+recommendation by **conductor size** (18 AWG ≈ 0.82–1.0 mm² → **AI 1.0-6**; 16 AWG ≈ 1.31 mm² →
+**AI 1.5-6**) and tells the operator to measure the pitch rather than trust a guessed part number.
+Full text: map card §1.2.
+

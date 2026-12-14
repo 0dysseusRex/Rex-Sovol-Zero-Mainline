@@ -26,7 +26,7 @@ works. Everything below is the *wiring of the toolhead*, not the firmware.
 | 2 | **The EBB36's USB-C port is left EMPTY.** Never USB + CAN together. | one transport only — a live USB link next to a live CAN node is the classic way to brick a session [0.23.4, 0.24] |
 | 3 | **CAN is the 2-pin JST-XH connector on the board, not the Type-C.** `PB12/PB13`, jumper-selected, optional 120 Ω termination jumper on the board. The other end goes into the **mainboard's CAN screw terminals** — ferrules, H→H / L→L, same way on both EBB boards. | wiki [0.23.1 row "CAN"], `D-20261209a`, §1.1 |
 | 4 | **All three fan outputs must be jumpered to 24 V** (FAN0, FAN1, FAN2). The FAN0 and FAN2 jumpers are in **REVERSED pin order** — read each silkscreen separately, do not copy one to the other. | boxed hazard, §0.23.1 / §0.24.9 Q5 |
-| 5 | Heater on **HE0** screw terminals, thermistor on **TH0**, X endstop on the **Endstop** input. No wire is left on an old H36 header. | this card, §2 |
+| 5 | Heater on **HE0** screw terminals, thermistor on **TH0**, X endstop on the **Endstop** input. **Heater lead gets a crimped insulated ferrule — never a tinned/soldered end, never bare stranded wire.** No wire is left on an old H36 header. | this card, §1.2 and §2 |
 | 6 | The old **H36 is physically out** and its USB cable is gone. The toolhead USB hub is gone from this path (`P7` passthrough left empty). | this card, §5 |
 
 A wrong 5 V jumper on a 24 V fan is a **silent** failure (fan does not spin → heat creep →
@@ -62,12 +62,80 @@ mainboard-terminal → EBB42 → EBB36, and the host reaches all of it through t
 link. That is why `canbus_query` shows exactly the two EBB nodes: the third node on the wire is
 the mainboard itself, which klippy already owns.
 
+**The connection point is the mainboard's CAN pair, and it is the same `can0` the H743 lives on.**
+Measured again for this addendum (`pull-20261213-213529/live-survey-8-canifaces.txt`):
+
+* `ip -br link show type can` → **`can0` only**. There is **no second, built-in CAN interface** on
+  the CB1: the only CAN-related modules are `gs_usb`, `can_dev`, `can_raw`, `can`; no
+  `sun4i_can`/`m_can`, and `dmesg` shows `gs_usb 8-1:1.0: Configuring for 1 interfaces` at boot.
+  So "the CB1's can0" and "the bus the H743 lives on" are the **same single interface**, whose
+  driver is `gs_usb` on the mainboard's USB link (`/sys/devices/platform/soc/5101400.usb/usb8/8-1/8-1:1.0`,
+  `clock 48000000`).
+* Three nodes on that one wire: **mainboard (`570424c137dd`, claimed by klippy)**, **EBB42**, **EBB36**.
+* **The EBB42 sitting on the bus unconfigured is benign.** It just idles: Klipper CAN nodes are
+  request/response, it has no `[mcu]` entry, so it answers nothing but the occasional bus query and
+  consumes no bandwidth. It **is** a real argument for one thing though — evidence that its bitrate
+  matches: the host counters show **`bus-errors 0`, `error-warn 0`, `error-pass 0`, `bus-off 0`**. A
+  node at the wrong speed would be spraying error frames and driving `error-passive`/`bus-off`.
+  Leave it alone.
+
 | Item | Value |
 |---|---|
 | Wire | twisted pair, CAN-H / CAN-L, 1 Mbit/s at this length |
 | **Ferrule size** | **UNKNOWN — not documented in anything fetched for this order.** The mainboard terminal's rated conductor range was never published in the sources in hand, and this household's rule is to say so rather than guess. Practical: measure the terminal opening, use the **smallest ferrule that seats without force** (a 0.5 mm² / AWG-20 ferrule is the common fit for 5 mm-class pluggable terminals), and **never ream a terminal to make a bigger one go in** |
-| Termination | the chain needs **120 Ω at each physical end**. With the mainboard as one end, that means **one** terminator at the far EBB and the mainboard's own. Meter check with power **off**: ~**60 Ω** H-to-L means exactly two terminators; ~**40 Ω** means you fitted a third; ~**120 Ω** means only one |
+| Termination (**now worth a glance**: can0 carries **three** nodes) | 120 Ω at the **two electrical ends** only. Put them on the **mainboard** and on the **far board**, and leave the **middle board's termination jumper OFF** — with EBB42 sitting between the mainboard terminal and EBB36 it is the middle. Keep the branch stubs short (at 1 Mbit/s a stub over ~0.3 m starts to matter). Meter check with power **off**: ~**60 Ω** H-to-L = exactly two terminators; ~**40 Ω** = a third is fitted; ~**120 Ω** = only one |
 | Polarity | H→H, L→L, **the same way on both EBB boards**. One swapped pair takes the whole bus down and it looks like a dead board |
+
+### 1.2 HE0 screw terminals — ferrules (operator: no bare stranded wire)
+
+**What BTT actually says** (`bttwiki.txt`, the "hotend" note):
+
+> "The heater output uses **drop-down, pressure plate type screw terminals**. **Please do not use
+> wires with soldered ends** for this connection as it could cause a poor connection if the solder
+> creeps with time."
+
+That sentence answers the tolerant-vs-not question directly, and it is **the opposite of a "solid wire
+only" note**:
+
+* **Crimped ferrules: fine.** A pressure-plate (clamp) terminal is exactly what a ferrule is designed
+  for, and the cage never sees the strands.
+* **Tinned / soldered wire ends: do NOT.** This is BTT's own warning; solder creeps under a
+  pressure plate, the joint loosens, and on a 5 A heater that is a hot-spot. **Never pre-tin the heater
+  lead** — that is the failure this note is about.
+* Bare stranded wire: electrically acceptable, mechanically mediocre — the operator's instinct to
+  refuse it is right, not over-cautious.
+
+**What BTT does *not* publish, and therefore is UNKNOWN here:** the terminal's **pitch**, its
+**part number/marking**, and its **rated conductor range (mm² / AWG)**. The wiki page has no spec
+table, and the schematic PDF's extracted text names only the XT30 (`AMASS__2+2PIN_5R0`), the
+JST-XH stepper connectors and the on-board jumpers — the heater terminal's manufacturer marking is not
+in the text layer. **Do not let anyone invent a part number for it.** Measure the pitch with calipers
+(centre-to-centre of the two poles) and match the ferrule **sleeve** to what the cage will actually
+swallow.
+
+**Recommended ferrule for the likely heater lead** — choose by **conductor**, not by pitch, because
+the conductor is the known quantity:
+
+| Lead | Cross-section | Ferrule class | Notes |
+|---|---|---|---|
+| 18 AWG silicone (expected, ~120 W @ 24 V ≈ 5 A) | ≈ **0.82–1.0 mm²** | **AI 1.0-6** (insulated pin, 1.0 mm² class, ~6 mm pin) — the operator's expectation, and it is the right class | typical pin tube Ø ≈ 1.4 mm, insulated sleeve OD ≈ 2.6 mm (approximate, brand-dependent) |
+| 16 AWG alternative | ≈ **1.31 mm²** | **AI 1.5-6** (or AI 1.5-8 if the cage is deeper than ~6 mm) | pin tube Ø ≈ 1.7 mm, sleeve OD ≈ 3.0 mm — **check it still enters the cage** before committing to 16 AWG |
+| Anything thinner than 18 AWG | < 0.75 mm² | AI 0.75-6 | not recommended for a 5 A heater |
+
+Rules that matter more than the part number:
+
+1. **Crimp with the right die** (ferrule/double-crimp, not a plier) — a bad crimp is worse than bare wire.
+2. **Check the pin length against the cage depth.** "‑6" (≈6 mm pin) is the safe default for these
+   drop-down terminals; if the pin bottoms out before the clamp bites, go shorter, not longer.
+3. **Insulated (sleeved) ferrules only**, so no bare tube can bridge to the neighbour pole.
+4. **One wire per pole**, no doubling-up.
+5. **Torque by feel on a pressure plate, then tug-test the wire** — and re-check after the first heat
+   cycle, because that is when a marginal joint shows itself.
+
+The **stepper motor port is not a screw terminal** — it is a right-angle JST-XH per BTT, so ferrules
+do not apply there. The fan outputs are 2-/3-pin pluggable connectors per the connector table in §3;
+same "no tinned ends" logic applies if they are screw-clamp type, and the **24 V jumper** rule (check 4
+in §0) still outranks any wire question.
 
 ---
 
@@ -205,6 +273,8 @@ Because `PD0` is borrowed, the *filament* sensor does not use it — the MMU sen
 | Exact USB/CAN jumper silk/orientation | **not needed** — the CAN link already works; leave the jumper alone |
 | Which manager applies `/etc/systemd/network/25-can.network` | UNKNOWN, harmless: the link is up at 1 Mbit/s / 0.750 and error-free |
 | `canbus_stats mcu` (the old tx_error storm) | **unmeasured** this session: klippy is in `error` on the scanner, so no commands run. Host counters are clean |
+| **HE0 screw-terminal pitch / part marking / rated conductor range** | **UNKNOWN** — not in the wiki (no spec table) and not in the schematic's text layer (it names the XT30 `AMASS__2+2PIN_5R0`, the JST-XH steppers and the jumpers, but not the heater terminal). Measure the pitch with calipers; pick the ferrule by **conductor** (§1.2). **Do not invent a part number** |
+| **Board-side CAN connector's exact designator** | only "2-pin JST-XH, `PB12/PB13`, jumper-selected" is documented (§0.23.1). Exact pin-1 marking is UNKNOWN; the board is already wired and working, so leave it |
 
 ---
 

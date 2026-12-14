@@ -2191,3 +2191,17 @@ screen at parse time. The pack **keeps the block** with an explanatory comment; 
   Sequence B applies.
 * Two pre-existing warts (duplicate `[filament_switch_sensor]` section, stale `[adxl345]` bisect comments) are named and
   deliberately **not** fixed — no requirement id covers them.
+
+### Addendum (operator follow-ups, folded in — no restart of the order)
+
+| Point | Action | Evidence / result |
+|---|---|---|
+| "the CB1 built-in adapter's `can0` bus" | reconciled in the map card §1.1 and `can-evidence.md` §9.1 | `live-survey-8-canifaces.txt`: **`can0` is the only CAN interface** (`ip -br link show type can`); no other `can*` netdev; only `gs_usb`/`can_dev`/`can_raw`/`can` modules; sysfs `/sys/devices/platform/soc/5101400.usb/usb8/8-1/8-1:1.0`, `clock 48000000`. So "the CB1's can0" **is** the bus the H743 lives on — one interface, mainboard bridge. Map card now names the **mainboard CAN pair as the connection point** |
+| EBB42 on the bus unconfigured | documented as **benign** (§1.1) | Klipper CAN is request/response; nobody polls it, it consumes no bandwidth; and `bus-errors/error-warn/error-pass/bus-off = 0/0/0/0` is positive proof its bitrate matches — a wrong-speed node would be spraying error frames |
+| termination now that `can0` carries **three** nodes | §1.1 rewritten around the 3-node case | 120 Ω at the two electrical ends (mainboard + far board), **OFF on the middle board**, stubs short; power-off meter check ~60 Ω good / ~40 Ω third terminator / ~120 Ω only one |
+| HE0 screw terminals, operator refuses bare stranded wire | new map-card **§1.2**, checklist item 5, runbook §4 row, UNKNOWN table | BTT `bttwiki.txt`: "drop-down, pressure plate type screw terminals. **Please do not use wires with soldered ends** … if the solder creeps with time." ⇒ **ferrules are correct, pre-tinning is the real hazard** — the opposite of a "solid wire only" note |
+| HE0 part number / pitch / wire range | **UNKNOWN, stated as such; no part number invented** | the wiki has no spec table and the schematic's text layer names only the XT30 (`AMASS__2+2PIN_5R0`), the JST-XH steppers and the jumpers ⇒ measure the pitch with calipers, match the sleeve to the cage |
+| recommended ferrule | given **by conductor**, since the conductor is the known quantity | 18 AWG ≈0.82–1.0 mm² → **AI 1.0-6**; 16 AWG ≈1.31 mm² → **AI 1.5-6** (‑8 only if the cage is deeper), with an explicit "check the ≈3.0 mm sleeve enters the cage" caveat; plus die/pin-length/insulated-only/one-wire-per-pole/tug-test-after-first-heat-cycle rules |
+
+No config or proposed-file byte changed in the addendum — the pack's `printer.cfg.proposed` (12 edits, sha `4e3ec67d…`)
+and the verifier results stand exactly as recorded above.
