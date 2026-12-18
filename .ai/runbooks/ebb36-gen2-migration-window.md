@@ -28,15 +28,18 @@ runnable by one person at the machine.**
 >
 > The replacement plan is **§11**: STEMMA QT soft-I²C wiring, the power decision, the TI Fig 79 analog cluster,
 > mount, rebuild/flash and config. Its config is `ebb36-can-config/loadcell-c04.cfg.draft` — **DO NOT APPLY**.
-> **Nothing in §11 is buildable until the C04 driver exists** (`[§0.31]`, `D-20261209i`). Pins **`PB5`, `PD0`, `PA2`
-> return to FREE**; the `P4` probe port becomes filament-sensor-reserved-only.
+> **The C04 driver EXISTS externally now** (`D-20261209l`: `0dysseusRex/klipper-ADS122C04`, branch
+> `feature/ads122c04-driver` @ `b277340`; adoption review `[§0.33]`) — §11.2.0 and §11.2.6 are rewritten to the
+> adoption steps. **Still DO NOT APPLY / DO NOT WIRE** until the fork's host files are installed, its two blocking
+> defects are fixed, the EBB36 is rebuilt+flashed, and §11.3 passes. Pins **`PB5`, `PA2` stay FREE**; **`PD0` is
+> RE-CONSUMED as the driver's REQUIRED `data_ready_pin`** (`DRDY`); the `P4` port stays filament-sensor-reserved-only.
 
 | | |
 |---|---|
 | Target | replace the retired FYSETC **H36 Combo V2** toolhead with a **BTT EBB36 Gen2** (original plan: USB mode; **now CAN, `D-20261208z`**) |
 | Host | BTT CB1 / Armbian, `192.168.1.250`, user `rex`, password `trex` (Mainsail on the same address) |
 | Board on the toolhead after the swap | **STM32G0B1CBT6**, **CAN transport** (`canbus_uuid cd2e6e579199`, `D-20261208z`), Cartographer V4 on its own transport until it joins CAN |
-| Load cell | **Adafruit 6432** (`ADS122C04`, I²C / STEMMA QT) — **replaces** the Plimsoll `mini_ads1220` (`D-20261209h`): soft I²C `scl PA7` / `sda PA6`, TI **SBAS780 Fig 79** analog cluster, **blocked on a driver that does not exist yet** (§11, `[§0.31]`). Every Plimsoll/R2 row below is **RETIRED** |
+| Load cell | **Adafruit 6432** (`ADS122C04`, I²C / STEMMA QT) — **replaces** the Plimsoll `mini_ads1220` (`D-20261209h`): soft I²C `scl PA7` / `sda PA6` + REQUIRED `DRDY PD0`, TI **SBAS780 Fig 79** analog cluster, driver = **external fork** `0dysseusRex/klipper-ADS122C04` `feature/ads122c04-driver` (§11, `[§0.33]`, `D-20261209l`). Every Plimsoll/R2 row below is **RETIRED** |
 | Decision basis | `D-20261208e … D-20261209i` (`.ai/DECISIONS.md`), research record `.ai/handoffs/030-coding-orchestrator.md` **§0.23 – §0.31** |
 | Why the swap | the H36 was **retired by decision, not repaired** — shutdowns persisted through a new loom, hub power from
 another source, and config changes (`D-20261208e`); the robustness battery against it was **cancelled** |
@@ -470,7 +473,7 @@ Rebuild the plug — a harness is cheap, an ADC is not.
 | Part cooling ×2 blowers | `PB2` + `PB0` in parallel | **`FAN0 PD3` + `FAN1 PA5`**, separate | two fan plugs; keep one klipper pin via `[multi_pin]` |
 | Toolhead LEDs ×3 | `PB5`, 3-pin | **`RGB PC7`**, 3-pin, 5 V-buffered | plug in; verify strip is 5 V and pin order `[§0.24.9 Q6]` |
 | Cartographer V4 | USB on the camera-header hub | **the EBB's `P7` passthrough** (4-pin `5V/GND/OUT_DM/OUT_DP`) | V4's USB cable moves to `P7` `[§0.23.1, §0.23.5]` |
-| Load cell | 5 wires on H36 pins | ~~the Phase 3 harness~~ → **one STEMMA QT cable** (`5 V`, `GND`, `SCL`=`PA7`, `SDA`=`PA6` on `P6`), **§11.2.2** | **RETIRED Plimsoll row.** `PB5`/`PD0`/`PA2` are **not** load-cell pins any more `[D-20261209h]` |
+| Load cell | 5 wires on H36 pins | ~~the Phase 3 harness~~ → **one STEMMA QT cable** (`5 V`, `GND`, `SCL`=`PA7`, `SDA`=`PA6` on `P6`) **+ `DRDY` jumper → `PD0`**, **§11.2.2** | **RETIRED Plimsoll row.** The adopted ADS122C04 driver **requires** `data_ready_pin` (`DRDY` → `PD0`, from `JP2`): `PB5`/`PA2` are free, `PD0` is re-consumed; driver + EBB36 rebuild still pending (`§0.33`), not wired this window |
 | Accelerometer | Cartographer (`scanner:PA0`) | **unchanged** | EBB's onboard LIS2DW12 (`PB1/PB2/PB10/PB11`) is **not used** |
 | MCU temp | internal | internal | none |
 
@@ -822,8 +825,8 @@ The return path is deliberately boring:
 - No MMU work: no toolhead filament sensor is fitted, and `PB8` is **reserved, not used** `[D-20261208w, §0.29.6]`.
 - ~~No `ADS122C04`/Adafruit-6432 migration — demoted to an optional future upgrade `[§0.29.6.4]`.~~ **REVERSED
   2026-12-13 by `D-20261209h`:** the Adafruit 6432 (`ADS122C04`, I²C) **replaces** the Plimsoll for the toolhead load
-  cell. What is still true: it is **not built in this window** — it is gated on a driver that does not exist. See §11
-  and `[§0.31]`.
+  cell. What is still true: it is **not built in this window** — it is gated on the external driver being adopted
+  (host install + EBB36 rebuild/flash + §11.3). See §11 and `[§0.33]`.
 - ~~No CAN: USB is locked for this window `[D-20261208h]`.~~ **REVERSED 2026-12-13 by `D-20261208z`: the board IS
   on CAN** (`canbus_uuid cd2e6e579199`, observed live). See §10.1. The `D-20261208h` USB lock is history.
 - No `[axis_twist_compensation]` re-enable `[D-20261208c]`.
@@ -842,7 +845,7 @@ The return path is deliberately boring:
 |---|---|---|---|
 | 1 | 3 MCUs **Loaded and Configured**, Ready | yes | stop, capture log |
 | 2 | `QUERY_ENDSTOPS` sane, `PA15` flips by hand | yes | stop before homing |
-| 3 | `LOAD_CELL_READ` 60 s: no timeouts, sane counts | **⚠ VOID in the EBB36 window** (`D-20261209h`): the module is now the Adafruit 6432, its driver does not exist, and the C04 gate is §11.3 | stop — see §11.3 |
+| 3 | `LOAD_CELL_READ` 60 s: no timeouts, sane counts | **⚠ VOID in the EBB36 window** (`D-20261209h`): the module is now the Adafruit 6432, its driver is the external fork (§0.33) and not yet adopted/flashed; the C04 gate is §11.3 | stop — see §11.3 |
 | 4 | fans 25/50/100 %, tach at 25 %+, no brownout | yes | stop — electrical budget |
 | 5 | hotend + NTC temps plausible, 150 °C hold | yes | check `pullup_resistor`/`sensor_type` |
 | 6 | `CARTOGRAPHER_QUERY` returns mm | yes | restore model from snapshot |
@@ -942,7 +945,7 @@ it, this is the card — every line below has been proven on this exact board be
 | **NEW 0b** | `ip -d link show can0` → `ERROR-ACTIVE`, `re-started/bus-errors/arbit-lost/error-warn/error-pass/bus-off` all `0` |
 | 1 | still "3 MCUs Loaded **and** Configured" (`mcu`, `extruder_mcu`, `scanner`) — but a missing `extruder_mcu` now means **the CAN pair / wiring**, and recovery is a **full klipper restart** |
 | 2 | unchanged: `QUERY_ENDSTOPS`, `PA15` flips by hand |
-| 3 | **VOID this window** — the load cell is parked (operator: not counted). **Retargeted 2026-12-13 (`D-20261209h`):** it returns as the **C04** gate (§11.3), and only after a driver exists. |
+| 3 | **VOID this window** — the load cell is parked (operator: not counted). **Retargeted 2026-12-13 (`D-20261209h`):** it returns as the **C04** gate (§11.3), and only after the external driver (§0.33) is adopted, patched, rebuilt+flashed. |
 | 4–8 | unchanged |
 
 ## 10.5 Artifacts produced by this pivot (all local, nothing pushed)
@@ -954,7 +957,7 @@ it, this is the card — every line below has been proven on this exact board be
 | `ebb36-can-config/printer.cfg.proposed` + `.diff` | the config pack, built mechanically from the byte-exact live file |
 | `ebb36-can-config/cartographer.cfg.proposed` + `.diff` | the one-line scanner transport edit, marked *DO-ENABLE-AFTER-V4-CAN-FLASH* |
 | `ebb36-can-config/pull-20261213-213529/` | raw read-only pulls, the four live configs (sha-verified), `can-evidence.md` |
-| `ebb36-can-config/loadcell-c04.cfg.draft` | **added 2026-12-13 (`D-20261209h`)**: the future `[load_cell c04]` block for the Adafruit 6432 — **DO NOT APPLY**, the driver does not exist. See §11. |
+| `ebb36-can-config/loadcell-c04.cfg.draft` | **added 2026-12-13 (`D-20261209h`), rewritten 2026-12-17 to the adopted driver's real option names (`[§0.33]`)**: the future `[load_cell c04]` block for the Adafruit 6432 — **DO NOT APPLY**, the EBB36 lacks the MCU C driver and the fork's two blocking defects are unfixed. See §11. |
 
 **Standing rule, restated here as in every artifact of this pivot: nothing is pushed to any remote. Local commits
 only. The EBB42 chamber code (chamber heater + recirculating HEPA) never leaves this machine.**
@@ -968,21 +971,26 @@ only. The EBB42 chamber code (chamber heater + recirculating HEPA) never leaves 
 search** of existing implementations answers "does a driver already exist?" **before** any code is written, and any
 driver would live in a **separate fork project** of mainline Klipper — never in this repo.
 
-> **STATUS: BLOCKED ON THE DRIVER.** Nothing in this section may be built, wired to a live MCU, or flashed until an
-> `ads122c04` sensor family exists in the firmware **and** in klippy. The draft config
-> (`ebb36-can-config/loadcell-c04.cfg.draft`) carries the same banner.
+> **STATUS: DRIVER EXISTS EXTERNALLY — NOT YET ADOPTED.** `D-20261209l` (operator): the driver was **completed by
+> another team** at `0dysseusRex/klipper-ADS122C04`, branch `feature/ads122c04-driver` @ `b277340` (a full Klipper
+> fork, base `v0.14.0`). The adoption review (`§0.33`) **supersedes the `§0.31` build plan**: the driver is MCU-side C
+> (the stock EBB36 image cannot host it) and carries **two blocking defects** as committed. Nothing in this section may
+> be built, wired to a live MCU, or flashed until (a) the fork's host files are installed, (b) the two defects are
+> fixed, (c) the EBB36 is rebuilt+flashed (§11.2.6), and (d) the §11.3 bench passes. The draft config
+> (`ebb36-can-config/loadcell-c04.cfg.draft`, rewritten 2026-12-17 to the fork's real option names) carries the same banner.
 
 Evidence base: handoff **§0.26.4** (chip vs board), **§0.27.1–§0.27.8** (module, wiring math, mount, driver size),
-**`§0.31`** (build plan). Every number below carries its source; anything without one is **UNKNOWN**.
+**`§0.31`** (build plan — **SUPERSEDED BY `§0.33`**), **`§0.33`** (adoption review of the external driver). Every
+number below carries its source; anything without one is **UNKNOWN**.
 
 ## 11.1 What is retired, what survives
 
 | Item | Was (Plimsoll, retired) | Now (C04) |
 |---|---|---|
 | Module rework | `JP2` re-bridge 1–2 → 2–3, MOD-1 `U5.5`→`J1.2` 3.3 V strap (Phase 2) | **none** — the module is a finished breakout |
-| Harness | 7 conductors, 2 mm pitch, 5-case mis-pin hazard map (Phase 3) | **4 conductors on one STEMMA QT cable** (11.2.2) |
-| Transport | soft SPI + phantom `cs_pin: EBB:PA2` + `data_ready_pin: PD0` | **soft I²C**: `i2c_software_scl_pin: PA7`, `i2c_software_sda_pin: PA6` |
-| Freed pins | — | **`PB5`, `PD0`, `PA2` → FREE** (see `ebb36-can-repin-map.md`). The `P4` probe port becomes **filament-sensor-reserved-only** — the one-plug MISO sharing is gone |
+| Harness | 7 conductors, 2 mm pitch, 5-case mis-pin hazard map (Phase 3) | **4 conductors on one keyed STEMMA QT cable + 1 `DRDY` jumper from `JP2`** = 5 wires (11.2.2) |
+| Transport | soft SPI + phantom `cs_pin: EBB:PA2` + `data_ready_pin: PD0` | **soft I²C**: `i2c_mcu: extruder_mcu`, `i2c_software_scl_pin: extruder_mcu:PA7`, `i2c_software_sda_pin: extruder_mcu:PA6`; **DRDY REQUIRED**: `data_ready_pin: extruder_mcu:PD0` |
+| Freed pins | — | **`PB5`, `PA2` → FREE**; **`PD0` is RE-CONSUMED** as the driver's required `data_ready_pin` (`DRDY`) — not free (see `ebb36-can-repin-map.md`). The `P4` probe port becomes **filament-sensor-reserved-only** — the one-plug MISO sharing is gone |
 | Analog front end | on the Plimsoll board (R7/R8 100 Ω, C7 100 nF, J3 JST-PH) | **we build it**: TI **SBAS780 Fig 79** cluster, values **UNKNOWN** (11.2.3) |
 | Mount | one M3 standoff, non-conductive refused | **four** holes — better, and the **metal-standoff-to-chassis-ground** rule survives (11.2.5) |
 | Gate 3 | 60 s, `data_ready` timeout count | **§11.3** — I²C error count instead of timeout count |
@@ -990,11 +998,43 @@ Evidence base: handoff **§0.26.4** (chip vs board), **§0.27.1–§0.27.8** (mo
 
 ## 11.2 The new build — in this order
 
-### 11.2.0 Step zero: the driver does not exist
+### 11.2.0 Step zero: adopt the external driver (supersedes the §0.31 build-from-scratch plan)
 
-`klippy/extras/load_cell.py` accepts exactly four sensor families (`hx71x`, `ads1220`, `cs1237`, `ads131m0x`) and
-**none of them speaks I²C** `[§0.26.5, load_cell.py:534-541]`. Until an `ads122c04` family exists, every step below is
-paper. Build plan is `§0.31`; the fork rule is `D-20261209i`.
+Klipper mainline's `klippy/extras/load_cell.py` still accepts only four sensor families (`hx71x`, `ads1220`, `cs1237`,
+`ads131m0x`) and **none of them speaks I²C** `[§0.26.5, load_cell.py:534-541]`. The driver was **completed by another
+team** (`D-20261209l`): `0dysseusRex/klipper-ADS122C04`, branch `feature/ads122c04-driver` @ `b277340` (driver commits
+`ce07de4` + `78b0257`, base `c9559fa0` = the `v0.14.0` release commit; the branch head is that plus a merge of upstream
+master `9ef7a5b`). Adoption review and verdict: **`§0.33`**.
+
+**Adoption steps (the fork rule `D-20261209i` still holds: the driver lives in a separate project, never in this repo):**
+
+1. **Separate full-clone checkout** of the fork's branch — *not* the GitHub fork UI, never copied into our trees:
+   `git clone --branch feature/ads122c04-driver https://github.com/0dysseusRex/klipper-ADS122C04 ~/klipper-ads122c04`
+   (or `git fetch` that branch into the existing separate clone). The fork is a **full Klipper tree**, not a patch repo.
+2. **Host install** on the CB1 klipper: take only the driver's own changes onto our `v0.14.0-7` tree —
+   `klippy/extras/ads122c04.py` (new) plus the **2-line registry** in `load_cell.py` and `load_cell_probe.py`
+   (`from . import ads122c04` + `sensors.update(ads122c04.ADS122C04_SENSOR_TYPES)`; `ADS122C04_SENSOR_TYPES =
+   {'ads122c04': ADS122C04}`). **Do not merge the fork's `b277340` tree**: it drags 17 unrelated upstream commits
+   (incl. `probe.py` / `probe_accuracy.py`). A cherry-pick of `ce07de4` + `78b0257` or a 3-file copy is enough —
+   upstream changed none of the driver's interface files between `v0.14.0` and `9ef7a5b` (`§0.33`).
+3. **Patch the two blocking defects first** (`§0.33`): `ads122c04.py:26 WREG_MASK = 0xE0` (must be `0x0C`-class register
+   mask; as written every register command addresses register 0 and `_setup_chip`'s read-back fails on register 1) and
+   `ads122c04.py:229 self._burnout_check_pending = self.bcs` (`bcs` is undefined → AttributeError on every measurement
+   start). Also fix the three `\\` line-continuation typos in the fork's `src/Kconfig` or `make menuconfig` cannot parse it.
+4. **Firmware rebuild + flash** — the driver is **MCU-side C** (`src/sensor_ads122c04.c`): the current stock EBB36 CAN
+   image does **not** contain `config_ads122c04` / `query_ads122c04` / `query_ads122c04_status` /
+   `ads122c04_attach_trigger_analog`; follow §11.2.6.
+5. Only then the config (§11.2.7) and the §11.3 gate.
+
+What the fork really is (from `§0.33`): config surface is `[load_cell]` section options — `sensor_type: ads122c04`,
+`i2c_mcu`, `i2c_bus`/`i2c_address`/`i2c_speed` or `i2c_software_scl_pin`/`i2c_software_sda_pin`, **`data_ready_pin`
+(REQUIRED, no default)**, `input_mux` (default `AIN0_AIN1`), `gain` (`1..128`, default `128`), `sample_rate` (normal
+20/45/90/175/330/600/1000 + turbo 40/90/180/350/660/1200/2000, default `660`), `vref` (**choice** `internal`/`external`/
+`avdd`, default `internal` — not a float), `pga_bypass`, `burnout_current_sources`, `use_internal_temp`,
+`conversion_mode` (inert: START and START_SYNC are both `0x08`), `idac_current`/`idac_1_pin`/`idac_2_pin`. There is
+**no separate `[ads122c04]` section** even though the fork's `docs/Config_Reference.md` draws one; all options live in
+the `[load_cell]` section, and every pin must be written **`extruder_mcu:…`** (bare names resolve to the mainboard
+`mcu` and the driver's same-MCU check rejects them).
 
 ### 11.2.1 Power decision card (`P6` is 5 V-only)
 
@@ -1013,14 +1053,15 @@ VIN**, so the supply choice *is* the bus-level choice `[§0.27.1]`.
    behaviour; anything below **3.5 V** means option A is marginal and B becomes mandatory.
 3. Busy bus: high ≥ 3.5 V and low ≤ 0.4 V (`V_IL`) at the module end, and ≥ 2.31 V (`0.7 × 3.3 V`, G0B1) at the MCU.
 
-### 11.2.2 The four wires (STEMMA QT → `P6`)
+### 11.2.2 The five wires (STEMMA QT → `P6`, plus mandatory `DRDY`)
 
-| STEMMA QT | `P6` | MCU pin | Config key |
+| STEMMA QT / pad | `P6` | MCU pin | Config key (adopted driver, `§0.33`) |
 |---|---|---|---|
 | `V+` (red) | pin 1 (`5 V`) | — | — |
 | `GND` (black) | pin 2 | — | — |
-| `SDA` | the board's `SDA` pin | **`PA6`** | `i2c_software_sda_pin: PA6` |
-| `SCL` | the board's `SCL` pin | **`PA7`** | `i2c_software_scl_pin: PA7` |
+| `SDA` | the board's `SDA` pin | **`PA6`** | `i2c_software_sda_pin: extruder_mcu:PA6` |
+| `SCL` | the board's `SCL` pin | **`PA7`** | `i2c_software_scl_pin: extruder_mcu:PA7` |
+| **`DRDY`** (`JP2` pad / header pin) | — (jumper) | **`PD0`** | **`data_ready_pin: extruder_mcu:PD0` — REQUIRED** |
 
 * The **STEMMA QT / JST-SH connector is keyed and cannot be reversed** — that retires the whole 5-case mis-pin map
   that Phase 3 needed for the 2 mm header `[§0.27.2]`.
@@ -1030,9 +1071,13 @@ VIN**, so the supply choice *is* the bus-level choice `[§0.27.1]`.
   hardware-I²C peripheral to bind. Klipper bit-bangs any two GPIOs (`bus.py:302-327`, `[§0.26.5]`).
 * **Clock ladder:** start at `100000`. `400000` (Fast mode) is a bench measurement, not an assumption. **1 MHz
   (Fast-Plus) is UNKNOWN and is not planned.**
-* **No `DRDY`, no `CS`, no `SPI`.** The C04 has a real address (`0x40` on this module) instead of a chip select. `JP2`
-  does break `!DRDY` and `!RESET` out (each with a 10 kΩ pull-up, `R3`/`R4`) ⇒ **both are optional**; a poll-only driver
-  is the plan, and the DRDY variant only re-consumes a pin (`PD0` is free again). `[§0.27.1]`
+* **`DRDY` is mandatory with this driver** — the fork's `ads122c04.py` reads `config.get('data_ready_pin')` with **no
+  default** (the 2-pin vs 3-pin question is settled to **3-pin** by the real implementation, `§0.33`), and its MCU C
+  code polls that pin with a timer then reads `RDATA`. `JP2` breaks `!DRDY` and `!RESET` out (each with a 10 kΩ
+  pull-up, `R3`/`R4`) `[§0.27.1]` — wire `!DRDY` → **`PD0`**, leave `!RESET` unconnected.
+* **Pin namespace:** every pin is written **`extruder_mcu:…`** (with `i2c_mcu: extruder_mcu`). Bare names resolve to
+  the mainboard `mcu` and the driver's same-MCU check rejects them (`§0.33`).
+* **No `CS`, no `SPI`.** The C04 has a real address (`0x40` on this module) instead of a chip select; `i2c_address: 64`.
 
 ### 11.2.3 The analog cluster — TI **SBAS780 Fig 79**, hand-built
 
@@ -1062,6 +1107,10 @@ bringing a separate reference out `[§0.27.7]`. Two cautions: `REF_P`/`REF_N` ar
 excitation is ours to provide), and the excitation must not exceed the ADC's reference range. If the module's `AVDD`
 serves as the reference instead, the same ratiometric result holds — **decide with the meter, not from memory.**
 
+Config spelling with the adopted driver (`§0.33`): `vref` is a **choice** (`internal` | `external` | `avdd`, default
+`internal`), **not a millivolt float**. Ratiometric on `REF_P`/`REF_N` = `vref: external`; `AVDD` as reference =
+`vref: avdd`; internal reference = `vref: internal`.
+
 ### 11.2.5 Mount
 
 The 6432 has **four mounting holes** on a **25.5 × 17.7 × 4.7 mm / 1.6 g** board `[§0.27.1, §0.27.5]`, so the Plimsoll's
@@ -1074,34 +1123,54 @@ The 6432 has **four mounting holes** on a **25.5 × 17.7 × 4.7 mm / 1.6 g** boa
 * Keep the module **off** the load path: only the cell's mechanical path takes the force; the PCB must not be bent by
   the measuring load.
 
-### 11.2.6 Firmware rebuild + Katapult CAN flash (G0B1, CAN mode)
+### 11.2.6 Firmware rebuild + Katapult CAN flash for the ADOPTED driver (G0B1, CAN mode)
 
 The toolhead MCU is a **G0B1 running Klipper's CAN application at `0x08002000`**, uuid **`cd2e6e579199`**, behind
-Katapult `[§0.30.1]`.
+Katapult `[§0.30.1]`. **This rebuild is mandatory with the adopted driver** (`§0.33`): `src/sensor_ads122c04.c` is
+MCU-side C, so the EBB36 image built from mainline `v0.14.0` cannot answer `config_ads122c04` and klippy stops at
+command lookup even if the host side is installed.
 
-1. Start from the operator's **own** build config `/home/rex/klipper/.config` (recorded 2026-12-13 19:08: `G0B1`,
-   `CANBUS=y`, `CANBUS_FREQUENCY=1000000`, `FLASH_APPLICATION_ADDRESS=0x8002000`). Copy it; do **not** let `make
-   menuconfig` regenerate defaults over it.
-2. Add the driver sources (`§0.31`). Klipper compiles every `src/*.c` it finds — **verify that** rather than assume it;
-   if this tree lists sources explicitly, the new file needs a line.
-3. `make` on the CB1. Record the resulting `out/klipper.bin` **sha256** in the handoff before flashing.
+1. **Build tree = the fork's branch in its own separate checkout** (`§11.2.0` step 1), *not* our trees. Fix the
+   fork's three `\\` line-continuation typos in `src/Kconfig` first (`§0.33`) or `make menuconfig`/kconfiglib cannot
+   parse the file: the `WANT_ADS122C04` block and the two lines it was folded into.
+2. Start from the operator's **own** build config `/home/rex/klipper/.config` (recorded 2026-12-13 19:08: `G0B1`,
+   `CANBUS=y`, `CANBUS_FREQUENCY=1000000`, `FLASH_APPLICATION_ADDRESS=0x8002000`). Copy it into the fork checkout,
+   run `make menuconfig` there and enable **`[*] Support for ADS122C04 24-bit ADC load cell`** (`WANT_ADS122C04`,
+   depends on `HAVE_GPIO_I2C`; `WANT_I2C` and `WANT_SOFTWARE_I2C` default `y` on the G0B1) — leave every other answer as
+   the recorded `.config` had it: `Micro-controller Architecture = STMicroelectronics STM32`, `Processor model =
+   STM32G0B1`, `Bootloader offset = 8KiB bootloader (Katapult)`, `Clock Reference = 8 MHz crystal`, `Communication
+   interface = CAN bus` on the board's CAN pins, `CAN bus speed = 1000000`. Save; verify `.config` differs from the
+   recorded one only by `CONFIG_WANT_ADS122C04=y` (and its `HAVE_*`/`WANT_*` selects).
+3. The fork's `src/Makefile` already carries `src-$(CONFIG_WANT_ADS122C04) += sensor_ads122c04.c` — no hand edit.
+   `make` on the CB1. Record the resulting `out/klipper.bin` **sha256** in the handoff before flashing.
 4. Enter Katapult and flash over CAN:
-   `~/klippy-env/bin/python ~/katapult/scripts/flash_can.py -u cd2e6e579199 -f ~/klipper/out/klipper.bin`
+   `~/klippy-env/bin/python ~/katapult/scripts/flash_can.py -u cd2e6e579199 -f ~/klipper-ads122c04/out/klipper.bin`
+   (only after the two host-side blocking defects of `§0.33` are fixed — a firmware that advertises commands the host
+   driver crashes on buys nothing).
 5. **Config-hash / dictionary discipline:** the host must be restarted **as a full klipper service**, not
    `FIRMWARE_RESTART`, after a CAN reflash (dead-fd lesson, `D-20261208d`). Record the new
    `Loaded MCU 'extruder_mcu' <N> commands` line and the delta against the pre-flash count — that delta **is** the proof
-   the new commands made it into the image. A silently unchanged count means the wrong binary was flashed.
+   the new commands made it into the image. The module adds 4 `DECL_COMMAND`s (`config_ads122c04`, `query_ads122c04`,
+   `query_ads122c04_status`, `ads122c04_attach_trigger_analog` under `CONFIG_WANT_TRIGGER_ANALOG`) plus their response
+   formats — the message count rises; **exact N is recorded at flash time, not predicted here**. A silently unchanged
+   count means the wrong binary was flashed.
 6. **Never flash `1d50:606f`** (that is the H743 bridge, not a target). **Never power-cycle the mainboard** to "fix"
    the bus. One transport only: the EBB36 must not have USB and CAN connected at the same time.
 
 ### 11.2.7 Config
 
 The object is **not** in `printer.cfg` and **must not** go into `printer.cfg.proposed` (frozen at sha `4e3ec67d…`).
-The future block lives in `ebb36-can-config/loadcell-c04.cfg.draft`. When — and only when — the driver exists:
+The future block lives in `ebb36-can-config/loadcell-c04.cfg.draft` — **rewritten 2026-12-17** to the adopted driver's
+REAL option names (`§0.33`): `[load_cell c04]` with `sensor_type: ads122c04`, `i2c_mcu: extruder_mcu`,
+`i2c_software_scl_pin: extruder_mcu:PA7`, `i2c_software_sda_pin: extruder_mcu:PA6`, `i2c_address: 64`,
+`i2c_speed: 100000`, `data_ready_pin: extruder_mcu:PD0`, `input_mux: AIN0_AIN1`, `gain: 128`,
+`sample_rate: 330`, `vref: internal` (or `vref: external` for the ratiometric wiring, 11.2.4 — a **choice**, no float).
+There is **no `[ads122c04]` section** and no `i2c_bus`/hardware-I²C key. When — and only when — the driver is adopted,
+patched, built and flashed:
 
 1. snapshot `printer.cfg` (its sha changes with every `SAVE_CONFIG` — always snapshot *before* the edit),
 2. append the block (or `[include]` the file), fix the placeholders (`counts_per_gram`, `reference_tare_counts` are
-   **bench numbers, not guesses**),
+   **bench numbers, not guesses**; the driver's own `counts_per_gram` is an option of `[load_cell]`, not of a chip),
 3. restart, confirm the MCU configures, then run **§11.3**.
 
 ## 11.3 Gate 3 replacement — the C04 acceptance
@@ -1123,27 +1192,36 @@ Runs on the **bench** (module alone, on the toolhead MCU, printer idle). All sev
 
 ## 11.4 Risks (in the order they are likely to bite)
 
-1. **The driver is the project.** ≈**400–500 lines** total across `src/sensor_ads122c04.c` +
-   `klippy/extras/ads122c04.py` + glue, plus an EBB36 firmware rebuild and a flash cycle on a board that already cost us a
-   week `[§0.27.4 — this is the number corrected UP from the early "150–220 lines" estimate]`. Unless the exhaustive search
-   (`D-20261209i`) finds an implementation to adopt, this is the whole cost.
-2. **Fork maintenance.** `D-20261209i` puts the driver in a separate fork of mainline Klipper — that fork is ours to
-   rebase. Upstreaming it is a PR the operator would have to open.
+1. **The driver exists but is not runnable as committed.** `D-20261209l` turned the "write a driver" risk into an
+   "adopt + patch a driver" risk: two blocking defects in `b277340` (`self.bcs` AttributeError; `WREG_MASK = 0xE0`
+   register mask) and a broken `src/Kconfig` (`\\` continuations) must be fixed first (`§0.33`), then the EBB36 is
+   rebuilt and flashed once (`§11.2.6`). The original ≈400–500-line estimate (`§0.27.4`) is now the size of the driver
+   we received (385 py + 208 C lines), not a cost we still pay.
+2. **Fork maintenance.** The driver lives in a separate full Klipper fork (`D-20261209i`); that fork is ours to rebase,
+   and the merge commit `b277340` already drags 17 unrelated upstream commits. Take only the two driver commits onto
+   our `v0.14.0-7` tree. Upstreaming it is a PR the operator would have to open.
 3. **5 V / clamp margin** on `P6` (11.2.1): the only documented supply is the one with the worst margin.
 4. **Soft-I²C timing.** 400 kHz bit-banged on a 64 MHz G0B1 that is simultaneously streaming step pulses is not free;
    330 SPS at 24 bits needs ~1 kB/s, which is modest, but the bus is shared with nothing else only if we keep it so.
-5. **No DRDY.** Poll-only means fixed read cadence and no "sample ready" edge; the C04's conversion timing must be
-   respected by the poll loop or samples are duplicated/dropped.
+   The driver's MCU C code bit-bangs from a task (`i2c_dev_read`) and relies on the timer poll keeping up.
+5. **DRDY is now mandatory — and the data path is C-side.** The driver polls `data_ready_pin` from an MCU timer and
+   reads `RDATA` on the edge (the 2-pin variant is not implemented); if the `JP2` jumper is missing or mis-pinned
+   the poll never fires. A missed edge is counted as an error/overflow, not silently interpolated. `§0.33`.
 6. **Bare breakout.** Excitation, filtering and layout are ours (11.2.3); a bad layout looks exactly like a driver bug.
 7. **New mechanics.** New mount, new cell wiring ⇒ `counts_per_gram` and the tare reference are re-derived from zero.
-8. **If the search finds an existing driver, the config shape may differ from the draft.** Adopt *their* option names;
-   the draft is a target, not a contract.
+8. **The fork's docs are wrong about the config section and several defaults.** It draws a separate `[ads122c04]`
+   section (options actually belong in `[load_cell]`), lists wrong sample rates / IDAC values, calls
+   `data_ready_pin` optional (it is required), and documents `burnout_current_sources` default True (code: False).
+   The **code** is the contract; `§0.33` records each mismatch. The draft is written to the code.
 
 ## 11.5 What this section does not claim
 
-* It does **not** claim the C04 build is ready, or that the pin budget is merely "easier" — it claims three pins come
-  back (`PB5`, `PD0`, `PA2`) and one connector (`P4`) becomes sensor-reserved-only.
+* It does **not** claim the C04 build is ready, or that the pin budget is merely "easier" — it claims **two** pins
+  stay free (`PB5`, `PA2`), `PD0` is re-consumed as the required `DRDY` wire, `PA6`/`PA7` are the I²C pair, and one
+  connector (`P4`) becomes sensor-reserved-only.
 * It does **not** assert the Fig 79 values, the 330 SPS noise floor, the 3.3 V availability, or 400 kHz/1 MHz operation.
   Those are §8 rows 10–13 and §11.3.
+* It does **not** claim the external driver works: two blocking defects are open (`§0.33`), and nothing has been built,
+  flashed or measured on hardware for it.
 * It does **not** change any verified artifact: `printer.cfg.proposed` stays byte-identical at sha `4e3ec67d…`.
 

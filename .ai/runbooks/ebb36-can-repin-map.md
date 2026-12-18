@@ -263,7 +263,7 @@ path.
 
 ---
 
-## 4. Load cell — Adafruit 6432 (ADS122C04, I²C) — **not wired this window, and blocked on a driver**
+## 4. Load cell — Adafruit 6432 (ADS122C04, I²C) — **driver EXISTS externally (adoption review §0.33), not wired this window**
 
 **2026-12-13, `D-20261209h`: the Plimsoll `mini_ads1220` is replaced by an Adafruit 6432
 (`ADS122C04`, I²C, STEMMA QT breakout).** Reasons the pin story changes completely: the C04 is an
@@ -271,27 +271,38 @@ path.
 phantom `cs_pin`, no strap, and no `JP2` rework**; and the module is a **finished breakout** with
 its own pull-ups, so there is no MOD-1 3.3 V strap either.
 
-> **STATUS: DO NOT WIRE YET.** Klipper has **no `ads122c04` sensor family** (`load_cell.py` knows
-> only `hx71x` / `ads1220` / `cs1237` / `ads131m0x`, none of them I²C). The plan is written
-> (`ebb36-gen2-migration-window.md` §11, handoff `§0.31`) and the draft config exists
-> (`loadcell-c04.cfg.draft`), but **nothing is buildable until the driver exists**. `D-20261209i`
-> adds the condition that an exhaustive search for an existing implementation comes first.
+> **STATUS: DO NOT WIRE YET.** Klipper mainline has **no `ads122c04` sensor family** (`load_cell.py`
+> knows only `hx71x` / `ads1220` / `cs1237` / `ads131m0x`), but the operator-gated driver was
+> **completed by another team** (`D-20261209l`): full fork `0dysseusRex/klipper-ADS122C04`, branch
+> `feature/ads122c04-driver` @ `b277340` (base `v0.14.0`). Adoption review written in handoff
+> `§0.33`; the draft config (`loadcell-c04.cfg.draft`) is rewritten to that driver's real options.
+> **Still nothing to wire until** (1) the fork's host files are installed on the CB1 (never in this
+> tree), (2) the **two blocking driver defects** (`ads122c04.py:229 self.bcs`; `WREG_MASK = 0xE0`)
+> are fixed, (3) the EBB36 is **rebuilt + flashed** (the driver is MCU-side C — stock image lacks
+> `config_ads122c04`), and (4) the §11.3 bench passes. The driver's `data_ready_pin` is **REQUIRED**
+> (`config.get`, no default) — the 3-pin variant is not optional any more.
 
-### 4.1 The C04 connection (4 wires, one keyed cable)
+### 4.1 The C04 connection (5 wires: one keyed cable + DRDY)
+
+> **PIN NAMESPACE (adoption review §0.33):** the driver resolves pins with
+> `pins.lookup_pin(pin)` and rejects anything whose chip ≠ `i2c_mcu`. A bare `PA7` resolves to the
+> mainboard `mcu` (`H743`) and is rejected — **every pin row below is written `extruder_mcu:…`.**
 
 | C04 signal | EBB36 pin/connector | Config / note |
 |---|---|---|
 | `V+` | `P6` pin 1 = **5 V** | `P6` is **5 V-only** (BTT schematic). `VIN` = 3.3 V is better — the module's pull-ups go to `VIN` — but **no exposed 3.3 V is documented: UNKNOWN** (§7, §4.4) |
 | `GND` | `P6` GND | keep it short; it is the bus reference |
-| `SCL` | `P6` SCL → **`PA7`** | `i2c_software_scl_pin: PA7` — **soft I²C**, `PA6/PA7` are not an I²C alternate function on the G0B1 |
-| `SDA` | `P6` SDA → **`PA6`** | `i2c_software_sda_pin: PA6` |
-| *(optional)* `DRDY`/alert | `PD0` — **free again** | `JP2` breaks `!DRDY` and `!RESET` out (10 kΩ pull-ups each), so both are optional; only if the driver chooses edge-driven sampling (the 3-pin variant, §0.31). Not planned |
+| `SCL` | `P6` SCL → **`PA7`** | `i2c_software_scl_pin: extruder_mcu:PA7` (with `i2c_mcu: extruder_mcu`) — **soft I²C**, `PA6/PA7` are not an I²C alternate function on the G0B1 |
+| `SDA` | `P6` SDA → **`PA6`** | `i2c_software_sda_pin: extruder_mcu:PA6` |
+| **`DRDY`** (REQUIRED) | **`PD0`** — borrowed filament-switch input | `data_ready_pin: extruder_mcu:PD0` — the driver **requires** it (`config.get('data_ready_pin')`, no default; same-MCU check against `i2c_mcu`). Active-low, module pull-up; comes out on `JP2` (`!DRDY`/`!RESET`, 10 kΩ pull-ups each). The MCU C code polls it with a timer and reads `RDATA` on the edge. `!RESET` is **not** wired |
 | 3.3 V to the module | — | not needed for function, but **preferred**: `VIN` sets the pull-up level (§4.4) |
 
 The **STEMMA QT / JST-SH connector is keyed and cannot be reversed** — that alone retires the
-5-case mis-pin map the Plimsoll harness needed `[§0.27.2]`.
-**Pins freed by this change: `PB5`, `PD0`, `PA2`.** `P4` pin 3 (`PB5`) is no longer a shared MISO,
-so the probe port is **filament-sensor-reserved-only**.
+5-case mis-pin map the Plimsoll harness needed `[§0.27.2]`. `DRDY` is the one wire **outside** the
+keyed cable (a jumper from the module's `JP2` `DRDY` pad to `PD0`).
+**Pins freed by this change: `PB5`, `PA2`; `PD0` is re-consumed as `DRDY`; `PA6`/`PA7` are the
+I²C pair.** `P4` pin 3 (`PB5`) is no longer a shared MISO, so the probe port is
+**filament-sensor-reserved-only**.
 
 ### 4.2 What is still ours to build
 
@@ -307,8 +318,12 @@ so the probe port is **filament-sensor-reserved-only**.
   **metal/conductive standoff rule does not change**: every mounting hole ties to ground through
   100 kΩ and BTT requires conductive mounting for the motor-ESD bleed. **Hole pitch is not
   recorded — measure it.**
-* **Firmware:** one EBB36 rebuild + Katapult CAN flash (`flash_can.py -u cd2e6e579199`), with the
-  command-count delta as the proof of a correct image (`ebb36-gen2-migration-window.md` §11.2.6).
+* **Firmware (adoption §0.33):** the external driver is **MCU-side C** (`src/sensor_ads122c04.c`),
+  so the **stock EBB36 image cannot host it**: one rebuild from the fork's branch (fix the 3 `\\`
+  Kconfig continuation typos first) with `WANT_ADS122C04` enabled for STM32G0B1 / 8 KiB bootloader /
+  8 MHz crystal / CAN, then Katapult CAN flash (`flash_can.py -u cd2e6e579199`), with the command-count
+  delta as the proof of a correct image (`ebb36-gen2-migration-window.md` §11.2.6). Host side is
+  `klippy/extras/ads122c04.py` + two registry lines in `load_cell.py`/`load_cell_probe.py`.
 
 ### 4.3 The retired Plimsoll/R2 story — history, do not wire
 
@@ -336,7 +351,8 @@ When it does attach:
 | 5 V + GND | `P6` I²C header | `P6` is **5 V only** (10 k → 3.3 V, 470 Ω + RB521S-30 clamps) |
 
 Because `PD0` is borrowed, the *filament* sensor does not use it — the MMU sensor belongs on
-`PB8` (§5). *(Under the C04 plan `PD0` is free again; `PB8` remains the MMU sensor home.)*
+`PB8` (§5). *(Under the C04 plan `PD0` is **re-consumed as the REQUIRED `data_ready_pin`**; `PB8`
+remains the MMU sensor home; `PB5` and `PA2` stay free.)*
 
 ### 4.4 Power decision: 5 V from `P6`, or hunt for 3.3 V?
 
@@ -361,9 +377,9 @@ The module has **no regulator**: the STEMMA power pin is `VIN` (2.5–5 V) and t
 |---|---|
 | **EBB42, uuid `7e6b0e05d61f`** | second node on this bus. **Reserved** for chamber heater + recirculating HEPA filter. **Do not touch, do not configure.** It will show up in every `canbus_query`; that is not an invitation. Its chamber code stays **local only**. |
 | **`PB8`** | probe port `P4` pin 1. Opto-isolated (`EL357N`), `R8` 4.7 kΩ → `R10` 1 kΩ → opto, collector pulled to 3.3 V by `R9` 10 kΩ, `R11` 100 Ω + `C57` 22 nF into `PB8`. Jumper `P5` **1-2 = 5 V**. Sink-to-GND = present ⇒ `switch_pin: extruder_mcu:PB8` with **no `!`**; never copy BLTouch's `^!`. Jumper OUT reads "always present"; `P5` 2-3 (24 V) destroys a 5 V sensor. That is the MMU-era filament switch home. [0.29.6] |
-| **`PA2`** | "Output" connector — **FREE** since `D-20261209h`. It was the Plimsoll phantom `cs_pin`; the C04 is addressed over I²C and needs no chip select. |
-| **`PB5`** (`P4` pin 3, "SERVOS") | **FREE** since `D-20261209h` — it was the Plimsoll MISO. Leave `P4` empty until the MMU filament sensor arrives. |
-| **`PD0`** (filament-switch input) | **FREE** since `D-20261209h` — it was the Plimsoll `DRDY`. Available if a future driver wants edge-driven sampling; otherwise it goes back to the filament sensor. |
+| **`PA2`** | "Output" connector — **FREE** since `D-20261209h`, still FREE under the adopted driver (no chip select on I²C). It was the Plimsoll phantom `cs_pin`. |
+| **`PB5`** (`P4` pin 3, "SERVOS") | **FREE** since `D-20261209h`, still FREE under the adopted driver (no MISO on I²C). It was the Plimsoll MISO. Leave `P4` empty until the MMU filament sensor arrives. |
+| **`PD0`** (filament-switch input) | **RE-CONSUMED by the C04** (adoption review §0.33): the external driver's `data_ready_pin` is **REQUIRED** (`config.get`, no default), so `PD0` is the `DRDY` wire — not free, not the filament sensor's. |
 | **`PD9` / `PD10`** | **mainboard** probe_pressure pins. Untouched by this migration; `probe_pressure.cfg` needs no edit at all. |
 
 ---

@@ -2275,3 +2275,37 @@ plan** and has been bannered conditional on that verdict.
 
 **Residual risk:** Sourcegraph does not index every fork, so an unindexed/private fork could still hold a driver; §0.32.4
 carries the 10-minute re-check (rows 1-2, 6, 13, 14, 17) to run immediately before the driver work starts.
+
+### ADS122C04 external-driver adoption review (`D-20261209l`, order `01a2879d`) — 2026-12-17
+
+Read-only examination of `0dysseusRex/klipper-ADS122C04` branch `feature/ads122c04-driver` @ `b277340` (scratch clone
+`.tmp/ads122c04-driver`, never staged) + local docs alignment. No CB1/printer access, no flash, no push; the verified
+pack is untouched (`verify_proposed.py` exit `0`, `printer.cfg.proposed` sha256
+`4E3EC67DACDBCF50A8344C6553C8A22D3D1BA4B6C1E82CAEB077B14CC7C1B67F`).
+
+| Requirement | What changed | Where |
+|---|---|---|
+| `01a2879d` (Part 1 — examine repo/branch) | Full Klipper fork, not a patch repo; 2 driver commits (`ce07de4`, `78b0257`) + merge of upstream `9ef7a5b`; base `c9559fa0` = `v0.14.0`; **config surface** realised from the code: options live in `[load_cell]` (no `[ads122c04]` section), `sensor_type: ads122c04`, `data_ready_pin` **required** (3-pin), `i2c_mcu`/`i2c_address`/`i2c_speed`/`i2c_software_*_pin`, `gain`, `sample_rate` (330 valid), `vref` choice not float, `input_mux`, `pga_bypass`, `burnout_current_sources`, `use_internal_temp`, `conversion_mode` (inert), `idac_*`; pins must be `extruder_mcu:…` | handoff 030 §0.33.2 |
+| `01a2879d` (architecture MCU-C vs poll) | **MCU-side C** (`src/sensor_ads122c04.c`, 208 lines: timer DRDY poll + task `i2c_dev_read` 4-byte RDATA; 4 commands + enum) ⇒ stock EBB36 CAN image cannot host it ⇒ **rebuild + flash via `flash_can.py -u cd2e6e579199` required**; exact G0B1/CAN menuconfig+Makefile steps recorded (`WANT_ADS122C04`, 8 KiB Katapult, 8 MHz crystal, CAN) | handoff 030 §0.33.3; runbook §11.2.0 / §11.2.6 |
+| `01a2879d` (conformance) | registry diff = 2 lines in `load_cell.py` + 2 in `load_cell_probe.py`; 330 SPS path exists (normal set) and matches the tuning block; GPLv3 files, no MIT code, copied `ads1220` copy-right header nit; code-quality notes incl. **2 blockers** (`self.bcs` AttributeError at `ads122c04.py:229`; `WREG_MASK = 0xE0` at `:26` zeroes the register field) and 3 `\\` Kconfig continuation typos (kconfiglib proven to fail) | handoff 030 §0.33.4 |
+| `01a2879d` (drift risks) | base `v0.14.0` vs our live `v0.14.0-7-ge6c3e65f`: **zero driver-relevant drift** (none of the 7 live commits or the 17 upstream-master commits touch load-cell/I²C/bulk-sensor/Kconfig); "renamed" doc assumptions listed (separate `[ads122c04]` section, `vref` float, optional DRDY, bare pin names) | handoff 030 §0.33.1 / §0.33.4 |
+| `01a2879d` (Part 2 — align docs) | runbook §11 intro/11.1/11.2.0/11.2.2/11.2.4/11.2.6/11.2.7/11.4/11.5 + header rows rewritten to adoption steps and the 5-wire/required-DRDY reality; repin-map §4 status/4.1/4.2/4.3 + §6 freed-pin rows updated (`PD0` re-consumed as `DRDY`, `PB5`/`PA2` free, `extruder_mcu:` namespace); `loadcell-c04.cfg.draft` rewritten to the driver's real option names/defaults + expanded DO-NOT-APPLY-UNTIL-FIRMWARE banner; §0.31 bannered **SUPERSEDED BY §0.33** (kept verbatim); §0.33 added; memory card `klipper-ads122c04-driver.md` + MEMORY.md index line; pointer added to `sovol-zero-loadcell-eeb36-migration.md` | the four docs + memory |
+
+**Summary:** the operator-gated ADS122C04 driver exists in an external Klipper fork (base `v0.14.0`, no host drift, clean
+2-line registry) but is **MCU-side C** and **not runnable as committed** (two blocking defects + Kconfig typos); adopting
+it means installing 3 files on CB1 klipper, fixing the defects, and **rebuilding+flashing the EBB36** before the
+load-cell window, with `DRDY` now mandatory on `PD0`.
+
+**Tests Run:**
+* `py -3 .ai/runbooks/ebb36-can-config/tools/verify_proposed.py` → exit `0`, `printer.cfg.proposed` sha256
+  `4E3EC67DACDBCF50A8344C6553C8A22D3D1BA4B6C1E82CAEB077B14CC7C1B67F` **unchanged**.
+* Kconfig proof: `kconfiglib.Kconfig('src/Kconfig')` on the fork clone → fails on the `\\` token (syntax error).
+* AST check on `klippy/extras/ads122c04.py` → `bcs` is the only `self` attribute used but never assigned; `py_compile`
+  passes (syntax OK, runtime blocker stands).
+* `git diff/status` verified: only the four intended docs modified (+ memory outside the repo).
+
+**Residual risk:** two driver defects are static findings — nothing from the fork has been built or run on hardware;
+whether they are the only runtime faults, the 330 SPS/100 kHz soft-I²C margin, the DRDY poll cadence and the JP2 pad
+pinout are bench/hardware UNKNOWNs (handoff §0.33.6).
+
+**Commit:** local, not pushed (see handoff 031).

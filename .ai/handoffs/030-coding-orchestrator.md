@@ -3388,6 +3388,12 @@ terminator is exactly what that design needs.
 
 ## §0.31 — Load cell: Adafruit 6432 (`ADS122C04`, I²C) replaces the Plimsoll — **driver build plan** (spec only)
 
+> **⚠ SUPERSEDED BY §0.33** (`D-20261209l`, 2026-12-17). The driver is no longer to be written from scratch: the
+> operator-gated driver was completed by another team at `0dysseusRex/klipper-ADS122C04`, branch
+> `feature/ads122c04-driver` @ `b277340`. Read **§0.33** for the adoption review; the build plan below is kept
+> verbatim as history and its build-from-scratch steps are **VOID**.
+
+
 > ### ⚠ CONDITIONAL ON §0.32 — this is the **BUILD** plan, not the adopted plan
 > Everything below stands **only if** the search verdict is **`NOTHING-EXIST-CONFIRMED`**. §0.32 runs that search and
 > its verdict is: **nothing exists** — so §0.31 stands, **as the plan for building the driver in a NEW fork of mainline
@@ -3701,4 +3707,175 @@ load_cell_probe testing branch) are negative.
 **Commit:** `2e155ad` — `docs(loadcell): D-20261209i search-first gate - NOTHING-EXIST-CONFIRMED (030 §0.32); §0.31
 bannered conditional`. Local only, **not pushed**. Verified pack re-checked in the same pass: `verify_proposed.py`
 exit `0`, `printer.cfg.proposed` sha256 `4E3EC67D…C7C1B67F` **unchanged**.
+
+---
+
+## §0.33 — ADS122C04 driver **ADOPTION REVIEW**: `0dysseusRex/klipper-ADS122C04` `feature/ads122c04-driver` @ `b277340` (supersedes §0.31)
+
+**Order:** `01a2879d` · **Decision:** `D-20261209l` (operator: the gated driver was completed by another team) ·
+**Scope:** read-only research on a scratch clone under `.tmp/` (never committed); no CB1/printer access, no flashes, no
+pushes; **docs-only writes** (this paragraph, §0.31 banner, runbook §11, repin-map §4, `loadcell-c04.cfg.draft`, memory).
+**Verified pack stays byte-frozen:** `tools/verify_proposed.py` exit `0`; `printer.cfg.proposed` sha256
+`4E3EC67DACDBCF50A8344C6553C8A22D3D1BA4B6C1E82CAEB077B14CC7C1B67F` **unchanged**.
+
+### §0.33.1 — What the "repo" actually is
+
+* **A full Klipper fork, not a standalone patch repo.** `0dysseusRex/klipper-ADS122C04`, fork of `Klipper3d/klipper`;
+  default branch `master` = `9ef7a5b` (upstream master snapshot, 17 commits past `v0.14.0`).
+* Branch `feature/ads122c04-driver` head **`b277340`** is a **merge commit**: `78b0257` + upstream `9ef7a5b`. The driver
+  work itself is **two commits**:
+  * `ce07de4` "Add ADS122C04 24-bit ADC load cell driver" — 7 files: `klippy/extras/ads122c04.py` (new, 385 lines),
+    `src/sensor_ads122c04.c` (new, 208 lines), `src/Kconfig`, `src/Makefile`, `klippy/extras/load_cell.py` (`+2`),
+    `klippy/extras/load_cell_probe.py` (`+2`), `docs/Config_Reference.md`.
+  * `78b0257` "Enhance … burnout reporting, temp sensor, continuous mode" — `ads122c04.py` + docs only.
+* The merge `b277340` took the driver files **verbatim** from `78b0257` (`git diff 78b0257 b277340 -- <driver files>`
+  empty) and took the rest of the tree from upstream master `9ef7a5b` (adds `probe_accuracy.py`, changes `probe.py`,
+  docs, etc. — **unrelated**).
+* **Base:** `c9559fa0` = the `v0.14.0` release commit. Our live CB1 klipper is `v0.14.0-7-ge6c3e65f` (7 commits after
+  `v0.14.0`: chelper `stepcompress`/`itersolve`, `webhooks.py`, `scripts/motan`, `Config_Changes` — **none** touch
+  load-cell/I²C/bulk-sensor code). Between `v0.14.0` and upstream master `9ef7a5b`, **none** of `load_cell.py`,
+  `load_cell_probe.py`, `bulk_sensor.py`, `bus.py`, `ads1220.py`, `src/Kconfig`, `src/Makefile`, `src/i2ccmds.c`,
+  `src/i2c_software.c` changed. ⇒ **host-API drift = zero**; the two driver commits cherry-pick cleanly onto our tree.
+* **Install rule (unchanged, `D-20261209i`):** separate **full-clone** checkout of the branch; never the GitHub fork UI,
+  never copied into our trees. Take only the two driver commits onto CB1 klipper — **do not merge `b277340`'s tree**
+  (it drags 17 unrelated upstream commits).
+
+### §0.33.2 — Config surface — the CODE is the contract
+
+All options are read from the **`[load_cell]` section itself**: v0.14.0 `load_cell.py` passes the `[load_cell]` config
+object straight to `sensor_class(config)` (same as `ads1220`). There is **no separate `[ads122c04]` section** — the
+fork's `docs/Config_Reference.md` draws one, but a standalone `[ads122c04]` section is an *unused section* → klippy
+config error, and the `[load_cell]` section would then be missing all its options.
+
+`sensor_type: ads122c04` (`ADS122C04_SENSOR_TYPES = {'ads122c04': ADS122C04}`, the only accepted string).
+
+| option (in `[load_cell]`) | type / accepted values | default | note |
+|---|---|---|---|
+| `gain` | choice `1,2,4,8,16,32,64,128` | `128` | maps to GAIN[2:0]=0..7 |
+| `sample_rate` | choice normal `20,45,90,175,330,600,1000` + turbo `40,90,180,350,660,1200,2000` | `660` (turbo) | `get_samples_per_second()` returns the int; `90` is in both sets and `str(sps) in sps_turbo` ⇒ encoded as turbo |
+| `input_mux` | choice `AIN0_AIN1, AIN0_AIN2, AIN0_AIN3, AIN1_AIN2, AIN1_AIN3, AIN2_AIN3, AIN1_AIN0, AIN3_AIN2, AIN0_AVSS, AIN1_AVSS, AIN2_AVSS, AIN3_AVSS, AVDD_AVSS_4, AVDD_AVSS_2, AVDD_AVSS` | `AIN0_AIN1` | |
+| `pga_bypass` | bool | `False` | **forced `False` for gain ≥ 8** (`self.gain >= 0b011`) |
+| `vref` | **choice** `internal`, `external`, `avdd`, `external_0` (= external alias) | `internal` | **not a float** — `vref: 3.300000` is invalid; ratiometric on REF_P/REF_N = `vref: external` |
+| `burnout_current_sources` | bool | `False` | docs say True — code is `False` |
+| `use_internal_temp` | bool | `False` | temp path unfinished (see §0.33.5) — leave off |
+| `conversion_mode` | choice `sync`, `continuous` | `sync` | **inert**: `START_CMD == START_SYNC_CMD == 0x08` ("alias on ADS122C04"); reg1 CM bit hard-coded 1 ⇒ continuous |
+| `idac_current` | choice `none,10,50,100,250,500,1000,1500` | `none` | docs list wrong values (`5,20,200,…`) |
+| `idac_1_pin`, `idac_2_pin` | choice `none`, AIN0..AIN3, `REFP`/`REFP0`, `REFN`/`REFN0` | `none` | |
+| `i2c_mcu` | MCU name | `mcu` | **must be `extruder_mcu`** here |
+| `i2c_bus` | hardware I²C bus index | — | not used on EBB36 (no HW I²C for PA6/PA7) |
+| `i2c_address` | int in **0x40–0x4F** | `0x40` (64) | module default 0x40 |
+| `i2c_speed` | int, min **100000** | `100000` | |
+| `i2c_software_scl_pin`, `i2c_software_sda_pin` | pins | — | **must be written `extruder_mcu:PA7` / `extruder_mcu:PA6`** (bare names resolve to `mcu` = mainboard H743 and are rejected by the same-MCU check) |
+| **`data_ready_pin`** | pin | **NONE — REQUIRED** (`config.get`, no default) | the 2-pin-vs-3-pin question is settled to **3-pin**: DRDY must be wired; same-MCU check against `i2c_mcu` ⇒ `extruder_mcu:PD0` |
+
+**I²C plumbing:** `bus.MCU_I2C_from_config(config, default_addr=0x40, default_speed=100000)`; software I²C works with
+the C driver (`i2c_dev_read()` branches to `i2c_software_read` when the device is set as software; `WANT_SOFTWARE_I2C`
+defaults `y` on G0B1; `WANT_I2C` defaults `y` under `HAVE_GPIO_I2C`).
+
+### §0.33.3 — Architecture: **MCU-side C is REQUIRED** ⇒ EBB36 rebuild + flash before the load-cell window
+
+* `src/sensor_ads122c04.c` (208 lines, GPLv3): a `DECL_TASK` + timer that polls `DRDY` via `gpio_in_read`, then sends
+  `RDATA` and reads **4 bytes** (status + 24-bit) with `i2c_dev_read()`; shapes the sample exactly like
+  `sensor_ads1220.c` (pending/overflow flags, missed-reporting, error byte in the top byte of a 32-bit word).
+  `DECL_COMMAND`s: `config_ads122c04`, `query_ads122c04`, `query_ads122c04_status`,
+  `ads122c04_attach_trigger_analog` (only under `CONFIG_WANT_TRIGGER_ANALOG`) + `DECL_ENUMERATION
+  "ads122c04_error:" …` (`READ_TOOK_TOO_LONG = 1`).
+* `klippy/extras/ads122c04.py` (385 lines, GPLv3): `FixedFreqReader(mcu, chip_smooth, "<i")`, `BatchBulkHelper`
+  (`UPDATE_INTERVAL = 0.10`), `setup_query_command("query_ads122c04_status oid=%c", …)`, `query rest_ticks =
+  1/(10*sps)`, `get_range() = -0x800000..0x7FFFFF`, `get_status()` → `errors`, `overflows`, `sample_rate` (+ optional
+  `burnout_check`, `temperature`), `setup_trigger_analog()` / `get_mcu()`.
+* **⇒ Our CURRENT stock EBB36 CAN image cannot host this driver.** Adding the host files alone is NOT enough: the firmware
+  must advertise the new commands or klippy stops at command lookup. **Custom rebuild + reflash via
+  `flash_can.py -u cd2e6e579199` is required before the loadcell window.**
+* **Exact build steps for the G0B1-in-CAN target** (from the fork tree; runbook §11.2.6 has the full narrative):
+  1. Clone the fork's branch **into its own checkout** (`git clone --branch feature/ads122c04-driver
+     https://github.com/0dysseusRex/klipper-ADS122C04 ~/klipper-ads122c04`).
+  2. **Fix `src/Kconfig` first** — three `\\` (double-backslash) continuation typos break kconfiglib parsing completely
+     (proven by loading `src/Kconfig` with the fork's own `lib/kconfiglib`: `Kconfig error … unexpected '\\'`). They sit
+     in the `WANT_ADC || … || WANT_ADS122C04` chain and the `comment "Other features"` block.
+  3. Copy the recorded `/home/rex/klipper/.config` into the fork checkout, `make menuconfig` there, and enable
+     **`Support for ADS122C04 24-bit ADC load cell` (`WANT_ADS122C04`, `depends on HAVE_GPIO_I2C`)**. Everything else
+     stays as recorded: STM32 / **STM32G0B1** / **8 KiB bootloader (Katapult)** at `0x08002000` / **8 MHz crystal** /
+     **CAN bus**, 1 Mbit. `WANT_I2C` and `WANT_SOFTWARE_I2C` default `y` on this target.
+  4. `src/Makefile` already has `src-$(CONFIG_WANT_ADS122C04) += sensor_ads122c04.c` — no hand edit. `make` on the CB1.
+  5. Katapult flash: `~/klippy-env/bin/python ~/katapult/scripts/flash_can.py -u cd2e6e579199 -f
+     ~/klipper-ads122c04/out/klipper.bin` (after the host-side blockers below are fixed). Then a **full klipper service
+     restart** (not `FIRMWARE_RESTART`, `D-20261208d`); record `Loaded MCU 'extruder_mcu' <N> commands` and the delta
+     (+4 `DECL_COMMAND`s and their response formats; exact N recorded at flash time).
+
+### §0.33.4 — Conformance against our code base and our plan
+
+* **Registry diff is minimal and clean:** `load_cell.py` and `load_cell_probe.py` each get exactly two lines
+  (`from . import ads122c04` + `sensors.update(ads122c04.ADS122C04_SENSOR_TYPES)`). No other change to either file.
+  `load_cell_probe.py` therefore gets the `trigger_analog` wiring from the existing generic path.
+* **330 SPS path exists and matches our tuning target.** `sample_rate: 330` is in the NORMAL set (data-rate index 4;
+  `is_turbo` False). Our drafted block keeps `sample_rate: 330`. (`get_samples_per_second()` = 330; rest_ticks =
+  1/(10·330).)
+* **§0.31's "build from scratch" plan is VOID** — replaced by adoption (§11.2.0 + §11.2.6). The older draft's option
+  names mostly already matched because it was written to the same contract; what changed: pins now **require the
+  `extruder_mcu:` prefix**; `data_ready_pin` is **required, not optional** (`PD0` re-consumed, `PB5`/`PA2` stay free);
+  `vref` ratiometric spelling is `vref: external` (not a float); the earlier "what the driver must provide" contract
+  section is replaced by "what the driver actually is".
+* **License / attribution chain:** both new files are GPLv3 with the **`ads1220` file header copied verbatim** —
+  `Copyright (C) 2024 Gareth Farrington <gareth@waves.ky>` — on code that was substantially rewritten for the C04.
+  No MIT/Adafruit/other-licensed code or notice is present anywhere in the branch ⇒ **no MIT→GPLv3 conflict**; the only
+  attribution nit is the copied header naming the `ads1220` author on a new file (fine under GPLv3, worth a comment in
+  the operator's PR). `docs/Config_Reference.md` is updated in-tree (GPLv3). The Klipper fork's `COPYING` is GPLv3.
+* **Code-quality notes (for the operator's intended mainline PR):**
+  1. **BLOCKER — `ads122c04.py:26`: `WREG_MASK = 0xE0`.** It is ANDed with `reg << 2` (`RREG_SHIFT = 2`) in both
+     `_write_reg` and `_read_reg`: for registers 0–3 the result is always 0, so **every RREG/WREG addresses register 0**
+     and `_setup_chip()`'s read-back verification fails on register 1 (`Failed to set ADS122C04 register …`). The mask
+     must cover the register field (e.g. `0x0C`).
+  2. **BLOCKER — `ads122c04.py:229`: `self._burnout_check_pending = self.bcs`.** `bcs` is never defined (the attribute is
+     `self.burnout_current_sources`) ⇒ **`AttributeError` on every `_start_measurements()`** (first `LOAD_CELL` command,
+     `CALIBRATE`, `TARE`, probe). Confirmed by an AST check: the only used-but-never-assigned `self` attribute in the
+     class. As committed the driver cannot start a measurement at all.
+  3. **Kconfig syntax break** (three `\\`) — see §0.33.3 step 2. `WANT_ADS122C04` also does not `select WANT_I2C` (it
+     relies on the default-y, which holds on G0B1 but is fragile).
+  4. **Internal temperature path is unfinished:** `_get_temp_mux_value()` returns `0x0D`, used as a *whole register-0
+     value* (mux bits 0000 = AIN0–AIN1, gain 64, bypass 1 — not the temp mux); and `_read_internal_temp_sample()` runs
+     a `time.sleep` loop (up to 0.5 s) **inside the batch-processing callback** while the MCU-side reader is still
+     polling `RDATA` on the same bus. `use_internal_temp` is off by default — keep it off.
+  5. `_convert_samples` counts an `errors` sample when the top byte is neither `0x00` nor `0xFF`; `SE_READ_TOO_LONG`
+     is reported that way. Good — but `i2c_dev_read()`'s return value is **ignored** in the C task (a NACK/garbage read
+     is captured as a sample, not raised). Worth a fix in the PR.
+  6. `conversion_mode` option is dead (`START_CMD = START_SYNC_CMD = 0x08`); `DECL_ENUMERATION "ads122c04_error:"`
+     has a stray trailing colon in the name (internally consistent, but odd for mainline).
+  7. **Fork docs are wrong in several places** (the code wins): a standalone `[ads122c04]` section (options belong in
+     `[load_cell]`); sample-rate tables (`40..4000`, `80..2400`) that do not match the code; IDAC values `5,20,200`
+     that don't exist; `data_ready_pin` described "optional" while the code requires it; `burnout_current_sources`
+     default True (code False); the new doc block is malformed (no heading, unbalanced code fence at
+     `docs/Config_Reference.md:5414-5465`).
+
+### §0.33.5 — What changes in OUR plan
+
+* **Build-from-scratch (`§0.31` §4/§5/§6) → adoption:** separate full-clone checkout, cherry-pick the two driver
+  commits onto CB1 klipper, install `ads122c04.py` + the 2-line registry edits, **fix the two blocking defects**,
+  **rebuild + flash the EBB36** with `WANT_ADS122C04=y`, then config + §11.3.
+* **Wiring map:** `DRDY` is no longer "optional / not planned" — it is the **required `data_ready_pin`** on **`PD0`**
+  (jumper from the module's `JP2` `DRDY` pad; `!RESET` unused). Pin budget: **`PB5`, `PA2` FREE; `PD0` re-consumed as
+  `DRDY`; `PA6`/`PA7` = soft I²C.** Every pin is written **`extruder_mcu:…`**.
+* **Config draft** rewritten to the code's option names/defaults (`loadcell-c04.cfg.draft`), banner kept and expanded
+  (host missing + firmware missing + two driver defects).
+* **Risk profile:** the "write a driver" risk (`§0.27.4`) becomes "patch and adopt a driver" (two small fixes + one
+  rebuild/flash + test); fork-maintenance risk stays.
+
+### §0.33.6 — Remaining UNKNOWNs (incl. what cannot be resolved without the hardware)
+
+* Whether the two blocking defects are the only runtime faults — nothing in the fork has been executed on an MCU or
+  against a real ADS122C04; the register-level checks above are static. **Needs the hardware** (bench gate §11.3).
+* Whether `i2c_dev_read()` from the timer-driven task sustains 330 SPS at `100 kHz` soft I²C on a 64 MHz G0B1 that also
+  streams steps; and which `i2c_speed` (100k/400k) is stable. **Bench measurement.**
+* Whether the C04's DRDY keeps up with the timer poll (`rest_ticks = 1/(10*sps)`) and how missed edges are counted.
+  **Bench.**
+* The module's actual DRDY pad/JP2 pinout and its level/pull-up behaviour on `VIN = 5 V` (the bus idle ~3.6 V vs
+  ADC V_IH 3.5 V margin, §11.2.1/§4.4) — **meter on the bench**.
+* Whether the operator wants the two fixes up-streamed; the attribution/header nit (§0.33.4).
+* No `README`/adoption note exists in the fork; our handoff is the only written adoption record.
+* The fork's Kconfig fix must be re-checked against the *fork's* tree (we only proved kconfiglib errors on the clone).
+
+**Docs aligned in this pass (all under `.ai/`):** `handoffs/030-coding-orchestrator.md` (§0.31 banner, this §0.33);
+`runbooks/ebb36-gen2-migration-window.md` (§11 intro/11.1/11.2.0/11.2.2/11.2.4/11.2.6/11.2.7/11.4/11.5 + header);
+`runbooks/ebb36-can-repin-map.md` (§4 status/4.1/4.2/4.3/§6 freed-pin rows);
+`runbooks/ebb36-can-config/loadcell-c04.cfg.draft` (rewritten to the driver's real options, DO-NOT-APPLY banner kept).
 

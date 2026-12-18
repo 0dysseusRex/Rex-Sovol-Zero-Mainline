@@ -6,27 +6,44 @@
 #      on a BTT EBB36 Gen2 (STM32G0B1) running Klipper over CAN,
 #      canbus_uuid cd2e6e579199
 #
-#  Decision : D-20261209h  (this board REPLACES the mulcmu/Plimsoll mini_ads1220)
-#  Condition: D-20261209i  (exhaustive search for an existing driver FIRST;
-#                           any driver lives in a separate Klipper fork)
-#  Build plan: .ai/handoffs/030-coding-orchestrator.md  §0.31
-#  Steps     : .ai/runbooks/ebb36-gen2-migration-window.md  §11
+#  Decision  : D-20261209h (this board REPLACES the mulcmu/Plimsoll mini_ads1220)
+#  Adoption  : D-20261209l — the driver is the EXTERNAL fork
+#              0dysseusRex/klipper-ADS122C04, branch feature/ads122c04-driver
+#              head b277340 (driver commits ce07de4 + 78b0257, base v0.14.0
+#              c9559fa0). This file is rewritten to the REAL option surface of
+#              that driver (adoption review: 030 §0.33 / task 01a2879d).
+#  Runbook   : .ai/runbooks/ebb36-gen2-migration-window.md  §11 (11.2.0/11.2.6/
+#              11.2.7 are the adoption steps)
 #  Pin card  : .ai/runbooks/ebb36-can-repin-map.md  §4
 # =============================================================================
 #
 #  ###########################################################################
 #  ##                                                                       ##
 #  ##   DO NOT APPLY.   DO NOT PASTE INTO printer.cfg.   DO NOT [include].   ##
+#  ##   DO NOT APPLY UNTIL THE FORK'S MCU FIRMWARE IS FLASHED.                ##
 #  ##                                                                       ##
-#  ##   `sensor_type: ads122c04` DOES NOT EXIST in Klipper today.            ##
-#  ##   There is no klippy/extras/ads122c04.py and no src/sensor_ads122c04.c.##
-#  ##   klippy stops at parse time ("Unknown load cell sensor type") — the   ##
-#  ##   printer will not start. That is the *good* outcome, so do not test    ##
-#  ##   it on the machine.                                                   ##
-#  ##                                                                       ##
-#  ##   GATE: this file becomes a configuration only after (a) the search    ##
-#  ##   verdict says no driver exists, (b) §0.31 is implemented, (c) the     ##
-#  ##   firmware is built and flashed, and (d) §11.3 passes on the bench.    ##
+#  ##   (a) HOST: `sensor_type: ads122c04` does NOT exist in our CB1 klipper  ##
+#  ##       (v0.14.0-7-ge6c3e65f). load_cell.py registers only hx71x /        ##
+#  ##       ads1220 / cs1237 / ads131m0x. klippy stops at parse time          ##
+#  ##       ("Unknown load cell sensor type") until the fork's host files     ##
+#  ##       are installed (klippy/extras/ads122c04.py + the two registry      ##
+#  ##       lines — runbook §11.2.6 step 1).                                 ##
+#  ##   (b) MCU: the driver is MCU-side C (src/sensor_ads122c04.c). The       ##
+#  ##       CURRENT stock EBB36 image does NOT contain it, so klippy will     ##
+#  ##       FAIL at command lookup (config_ads122c04 / query_ads122c04 /       ##
+#  ##       query_ads122c04_status / ads122c04_attach_trigger_analog).        ##
+#  ##       The EBB36 must be REBUILT + flashed via Katapult CAN              ##
+#  ##       (`flash_can.py -u cd2e6e579199`) FIRST (runbook §11.2.6).        ##
+#  ##   (c) THE DRIVER AS COMMITTED (b277340) HAS TWO BLOCKING DEFECTS and    ##
+#  ##       CANNOT RUN AS-IS — fix + review before flashing (§0.33):         ##
+#  ##         * ads122c04.py:229 `self._burnout_check_pending = self.bcs` —  ##
+#  ##           `bcs` is never defined -> AttributeError on every              ##
+#  ##           `_start_measurements` (first LOAD_CELL command / probe).      ##
+#  ##         * ads122c04.py:26 `WREG_MASK = 0xE0` ANDed with `reg << 2`      ##
+#  ##           zeroes the register field of every RREG/WREG command -> all   ##
+#  ##           register accesses hit register 0 and the `_setup_chip`        ##
+#  ##           read-back verification fails on register 1.                   ##
+#  ##   (d) §11.3 bench gate must pass on the module before it rides a gantry. ##
 #  ###########################################################################
 #
 #  This file is deliberately OUTSIDE printer.cfg and outside the verified pack.
@@ -37,28 +54,42 @@
 # -----------------------------------------------------------------------------
 
 [load_cell c04]
-# Object name: `c04`. It prefixes every console command (LOAD_CELL_READ etc.
-# are macro-level; the klippy object is load_cell c04). Rename only together
-# with the docs — `plimsoll` is retired and must not be reused for this board.
+# Object name: `c04`. Every option below is read from THIS section: v0.14.0
+# load_cell.py passes the [load_cell] config object straight to the sensor
+# class (sensor_class(config)). There is NO separate [ads122c04] section —
+# the fork's docs/Config_Reference.md block draws one (`[ads122c04]`), but a
+# standalone [ads122c04] section would be an unused section -> klippy config
+# error, and the [load_cell] section would be missing its options.
 
 # --- transport: soft I2C on the P6 header ----------------------------------
 # PA6/PA7 are not an I2C alternate function on the G0B1, so there is no
-# hardware peripheral to bind: Klipper bit-bangs these two GPIOs.
-# The exact option names below are the CONTRACT the driver must implement via
-# bus.MCU_I2C_from_config(); if the implementation reads them differently,
-# this file changes to match the driver, never the other way round (§0.31).
+# hardware peripheral to bind: Klipper bit-bangs these two GPIOs. The driver
+# takes them via bus.MCU_I2C_from_config(config, default_addr=0x40,
+# default_speed=100000) -> the i2c_* keys below are exactly what it reads.
 sensor_type: ads122c04
 i2c_mcu: extruder_mcu
-i2c_software_scl_pin: PA7
-i2c_software_sda_pin: PA6
+i2c_software_scl_pin: extruder_mcu:PA7
+i2c_software_sda_pin: extruder_mcu:PA6
+# PIN NAMESPACE (required): bare pin names resolve to the mainboard `mcu`.
+# bus.MCU_I2C_from_config() rejects pins whose chip != i2c_mcu, and the
+# driver rejects a data_ready_pin on another MCU than the I2C bus. Every pin
+# of this block therefore carries the `extruder_mcu:` prefix.
 i2c_address: 64
 # 64 == 0x40, the Adafruit module's default address (the address is
 # strap-selectable on the board; we keep one sensor per bus, so the default
-# stays and no strap needs changing).
+# stays and no strap needs changing). The driver enforces 0x40-0x4F.
 i2c_speed: 100000
 # 100 kHz to start. 400 kHz (Fast mode) is a BENCH MEASUREMENT, not an
 # assumption, on a bit-banged bus on a 64 MHz G0B1 that also streams steps.
-# 1 MHz (Fast-Plus) is UNKNOWN and not planned.
+
+# --- REQUIRED data-ready wire (3-wire design) -------------------------------
+data_ready_pin: extruder_mcu:PD0
+# The driver REQUIRES this option (`config.get('data_ready_pin')`, no
+# default) — the 2-pin vs 3-pin question is settled: the module's `DRDY` pad
+# (JP2 breaks it out, active low, 10k pull-up) MUST be wired. The MCU C
+# driver polls it with a timer (`gpio_in_read`) and reads RDATA on the
+# DRDY edge. PD0 is the borrowed filament-switch input (JP2 neighbour of
+# PB8); PB5/PA2 stay free.
 
 # --- analog front end -------------------------------------------------------
 input_mux: AIN0_AIN1
@@ -67,91 +98,133 @@ input_mux: AIN0_AIN1
 # datasheet table; never substitute a plausible number).
 gain: 128
 sample_rate: 330
-# 330 SPS is native on the C04 and is the target the whole plan is sized on.
+# The driver's sample_rate choice is the union of
+#   normal: 20, 45, 90, 175, 330, 600, 1000
+#   turbo : 40, 90, 180, 350, 660, 1200, 2000   (default 660 = turbo)
+# 330 is in the NORMAL set (our tuning target; `get_samples_per_second()`
+# returns 330; query rest_ticks = 1/(10*330)). Do not set `90`: it exists in
+# both sets and the driver's `str(sps) in sps_turbo` test encodes it as turbo.
 vref: internal
-# `internal` = fixed reference, excitation voltage irrelevant for scaling.
-# RATIOMETRIC ALTERNATIVE (preferred — the pads exist): JP1 carries AIN0-AIN3
-# plus REF_P/REF_N, so REF_P/REF_N can be wired across the excitation. The
-# reading then scales with the excitation and its drift cancels (2 fewer wires
-# than a separate reference). Replace the line above with the METERED
-# excitation voltage, e.g.
-#     vref: 3.300000
+# `internal` = the chip's fixed reference; excitation voltage irrelevant for
+# scaling. `vref` is a CHOICE in this driver (internal | external | avdd;
+# `external_0` is an alias of `external`) — it is NOT a float. The earlier
+# `vref: 3.300000` ratiometric suggestion was never valid for this driver.
+# RATIOMETRIC ALTERNATIVE (preferred — JP1 carries REF_P/REF_N): wire
+# REF_P/REF_N across the excitation and use
+#     vref: external
+# The reading then scales with the excitation and its drift cancels (2 fewer
+# wires than a separate reference). `vref: avdd` uses AVDD as reference.
 # The excitation source itself is still ours to provide (the module has none).
+# Note: the driver's `vref_mv` for the optional internal temp calculation
+# hard-codes 2500 mV for `internal` else 3300 mV — irrelevant to the load
+# path (counts are raw 24-bit).
+
+# --- options that exist in the driver; left at their defaults ---------------
+# pga_bypass: False
+#   driver FORCES False for gain >= 8 (0b011 and up): 1/2/4 support bypass only
+# conversion_mode: sync
+#   INERT in this driver: START_CMD == START_SYNC_CMD == 0x08 ("alias on
+#   ADS122C04"); reg1 CM bit (bit 3) is hardcoded 1 (continuous conversion).
+#   Leave at default; do not expect it to change timing.
+# burnout_current_sources: False
+# use_internal_temp: False
+#   the driver's temp path is unfinished (reg0 written with 0x0D = mux 0000,
+#   and a `time.sleep` loop inside the batch thread). Leave OFF.
+# idac_current: none
+# idac_1_pin: none
+# idac_2_pin: none
+#   IDAC 10/50/100/250/500/1000/1500; pins AIN0..3/REFP/REFN (REFP0/REFN0
+#   aliases). Not needed for the bridge — no ratiometric IDAC planned.
 
 # --- calibration: BENCH NUMBERS, NOT GUESSES --------------------------------
-# These were valid on the Plimsoll (127.5427 counts/g, -115000 counts) and are
-# MEANINGLESS here: different ADC, different gain path, different mechanical
-# stack. Fill them from the §11.3 bench run or leave the object unwritten.
-counts_per_gram: PLACEHOLDER_MEASURE_ME
-reference_tare_counts: PLACEHOLDER_MEASURE_ME
-
-# --- OPTIONAL: edge-driven sampling (the 3-pin variant) ---------------------
-# Poll-only needs no extra pin. If polling turns out to cost too much bus time
-# or drops samples, the module's alert/ready pad can be used — PD0 is FREE
-# again under D-20261209h. Only add this if the driver implements it; the pin
-# is re-consumed by doing so.
-#data_ready_pin: extruder_mcu:PD0
-
+# [load_cell] options (from load_cell.py, same section). Both are OPTIONAL
+# with no default; omit them until the §11.3 bench run, or fill real numbers.
+# The Plimsoll values (127.5427 counts/g, -115000 counts) are MEANINGLESS here.
+# counts_per_gram: <bench>
+# reference_tare_counts: <bench>
+# sensor_orientation: normal
+#   load_cell option: normal | inverted — set if the bridge sign is reversed.
 
 # =============================================================================
-#  WHAT THE DRIVER MUST PROVIDE (this file is written against this contract)
+#  WHAT THE ADOPTED DRIVER ACTUALLY IS (from 030 §0.33)
 # =============================================================================
 #
-#  File for file — see §0.31 for the full build plan:
+#    Repo   0dysseusRex/klipper-ADS122C04  (full Klipper fork, NOT a patch repo)
+#    Branch feature/ads122c04-driver @ b277340
+#            = ce07de4 ("Add ADS122C04 24-bit ADC load cell driver")
+#            + 78b0257 ("Enhance ... burnout reporting, temp sensor, continuous
+#                      mode") + a merge of upstream master 9ef7a5b.
+#    Base   c9559fa0 = the v0.14.0 release commit (same base as our CB1's
+#           v0.14.0-7; no driver-relevant upstream drift).
 #
-#    MCU side    src/sensor_ads122c04.c
-#                - modelled on sensor_lis2dw.c for the I2C plumbing
-#                  (command queue, non-blocking transfers) and on
-#                  sensor_ads1220.c for the sample queue / oversampling shape
-#                - DECL_COMMAND + DECL_ENUMERATION for its config/query/read
-#                  surface, so the host can prove the image by command count
+#    MCU side    src/sensor_ads122c04.c (208 lines, GPLv3)
+#                - ONE MCU-side C module. DECL_COMMANDs: config_ads122c04,
+#                  query_ads122c04, query_ads122c04_status,
+#                  ads122c04_attach_trigger_analog (only under
+#                  CONFIG_WANT_TRIGGER_ANALOG) + DECL_ENUMERATION
+#                  ads122c04_error;READ_TOOK_TOO_LONG.
+#                - timer polls DRDY (gpio_in_read), task sends RDATA and reads
+#                  4 bytes (status + 24-bit), flags ADS_PENDING/ADS_OVERFLOW,
+#                  same queue shape as sensor_ads1220.c.
+#                - Kconfig: WANT_ADS122C04 (depends on HAVE_GPIO_I2C) and
+#                  Makefile src-$(CONFIG_WANT_ADS122C04) += sensor_ads122c04.c.
+#                  NOTE: the fork's src/Kconfig has `\\` line-continuation
+#                  typos in 3 places that break kconfiglib parsing — fix
+#                  before `make menuconfig` (§0.33).
 #
-#    Host side   klippy/extras/ads122c04.py
-#                - built on bus.MCU_I2C_from_config(config, default_addr=0x40,
-#                  default_speed=100000), i.e. it must accept exactly the
-#                  i2c_* keys used above
-#                - one dict line in klippy/extras/load_cell.py so that
-#                  `sensor_type: ads122c04` resolves
+#    Host side   klippy/extras/ads122c04.py (385 lines, GPLv3)
+#                - BulkSensorAdc: FixedFreqReader(mcu, chip_smooth, "<i"),
+#                  BatchBulkHelper(UPDATE_INTERVAL=0.10), get_range()
+#                  -0x800000..0x7FFFFF, get_status() -> errors, overflows,
+#                  sample_rate (+ burnout_check, temperature when enabled),
+#                  setup_trigger_analog/get_mcu.
+#                - ONE registry entry: load_cell.py + load_cell_probe.py each
+#                  get `from . import ads122c04` and
+#                  `sensors.update(ads122c04.ADS122C04_SENSOR_TYPES)`
+#                  (ADS122C04_SENSOR_TYPES = {'ads122c04': ADS122C04}).
 #
-#    Build glue  Kconfig / Makefile / protocol naming, per §0.31.8
-#
-#  Register map: TI SBAS780 (command set + Fig 79 analog design) and
-#  Adafruit's MIT-licensed CircuitPython driver (init sequence, register
-#  defaults). Transcribe at implementation; do not encode from memory.
+#    Install rule: a SEPARATE full-clone checkout of the fork's branch (never
+#    the GitHub fork / never copy into our tree), see runbook §11.2.6. Take
+#    only the driver commits (cherry-pick / file copy) onto our CB1 klipper —
+#    NOT the merge commit's upstream master tree (it drags 17 unrelated
+#    upstream commits incl. probe.py/probe_accuracy.py).
 #
 # =============================================================================
 #  MAPPING FROM THE RETIRED PLIMSOLL BLOCK (history — do not copy values)
 # =============================================================================
 #
-#    Plimsoll (retired)          | C04 (this draft)              | why
-#    ----------------------------+-------------------------------+-------------------
-#    sensor_type: ads1220        | sensor_type: ads122c04        | different chip
-#    cs_pin: extruder_mcu:PA14   | (none)                        | I2C address, no CS
-#    data_ready_pin: ...PA1      | (optional) ...PD0             | 2-pin vs 3-pin
-#    spi_software_sclk_pin: PB7  | i2c_software_scl_pin: PA7     | P6 header
-#    spi_software_mosi_pin: PA13 | i2c_software_sda_pin: PA6     | P6 header
-#    spi_software_miso_pin: PA15 | (none)                        | no MISO on I2C
-#    spi_speed: 256000           | i2c_speed: 100000             | analog is N/A
-#    input_mux / gain / rate     | unchanged intent              | 128 / 330 SPS
-#    vref: internal              | internal, or ratiometric      | see above
-#    counts_per_gram: 127.5427   | MEASURE (no analog)           | new hardware
-#    reference_tare_counts:      | MEASURE (no analog)           | new hardware
-#      -115000                   |                               |
+#    Plimsoll (retired)          | C04 (this draft)                  | why
+#    ----------------------------+-----------------------------------+-------------------
+#    sensor_type: ads1220        | sensor_type: ads122c04            | different chip
+#    cs_pin: extruder_mcu:PA14   | (none)                            | I2C address, no CS
+#    data_ready_pin: ...PA1      | data_ready_pin: extruder_mcu:PD0  | REQUIRED 3-wire
+#    spi_software_sclk_pin: PB7  | i2c_software_scl_pin:             |
+#                                |   extruder_mcu:PA7                | P6 header
+#    spi_software_mosi_pin: PA13 | i2c_software_sda_pin:             |
+#                                |   extruder_mcu:PA6                | P6 header
+#    spi_software_miso_pin: PA15 | (none)                            | no MISO on I2C
+#    spi_speed: 256000           | i2c_speed: 100000                 | analog is N/A
+#    input_mux / gain / rate     | AIN0_AIN1 / 128 / 330             | same intent
+#    vref: internal              | internal, or `external` (ref)     | CHOICE, not float
+#    counts_per_gram: 127.5427   | MEASURE (no analog)               | new hardware
+#    reference_tare_counts:      | MEASURE (no analog)               | new hardware
+#      -115000                   |                                   |
 #
 # =============================================================================
 #  HOW THIS FILE BECOMES LIVE (only after the gate passes)
 # =============================================================================
 #
+#   0. Adopt the driver (runbook §11.2.6 step 1 + 2) and FLASH the rebuilt
+#      EBB36 image, then confirm `Loaded MCU 'extruder_mcu' N commands` rose
+#      by the driver's command count and the MCU reports `configured`.
 #   1. Snapshot printer.cfg and record its sha256 FIRST (it changes with every
 #      SAVE_CONFIG — never read a changed sha as drift).
 #   2. Either append this block to printer.cfg or add `[include <file>]`;
 #      keep it in git, never in `Live Printer/`.
 #   3. Restart klippy as a service (NOT FIRMWARE_RESTART after a CAN reflash —
 #      dead-fd lesson, D-20261208d).
-#   4. Confirm `Loaded MCU 'extruder_mcu' N commands` rose by the driver's
-#      command count, and that the MCU reports `configured`.
-#   5. Run §11.3 (bench) BEFORE the board rides the gantry.
-#   6. Rollback = remove the block or the include line, restore the snapshot.
+#   4. Run §11.3 (bench) BEFORE the board rides the gantry.
+#   5. Rollback = remove the block or the include line, restore the snapshot.
 #
 # =============================================================================
 #  WIRING ASSUMPTIONS BAKED INTO THIS FILE
@@ -163,9 +236,10 @@ reference_tare_counts: PLACEHOLDER_MEASURE_ME
 #     470R) against an ADC V_IH of 3.5 V = ~0.1 V margin, and ~140 uA sinks
 #     through the clamps. VIN = 3.3 V is preferred but NO 3.3 V pin is
 #     documented on the EBB36 (UNKNOWN — bench hunt). Meter check: map card §4.4.
-#   * SCL = PA7, SDA = PA6 (software I2C).
+#   * SCL = PA7, SDA = PA6 (software I2C); DRDY = PD0 (required by the driver,
+#     wired from JP2 / the module's DRDY pad; JP2 also exposes !RESET — not used).
 #   * Address 0x40 (module default).
 #   * The cell's excitation and input filtering are OURS to build (Fig 79).
-#   * STEMMA QT / JST-SH is keyed: the cable cannot be reversed. PB5, PD0 and
-#     PA2 are therefore FREE and are not load-cell pins any more.
+#   * STEMMA QT / JST-SH is keyed: the cable cannot be reversed. PB5 and PA2
+#     are FREE and are not load-cell pins any more; PD0 is the DRDY wire.
 # =============================================================================
