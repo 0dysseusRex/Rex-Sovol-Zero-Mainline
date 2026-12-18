@@ -276,11 +276,16 @@ its own pull-ups, so there is no MOD-1 3.3 V strap either.
 > **completed by another team** (`D-20261209l`): full fork `0dysseusRex/klipper-ADS122C04`, branch
 > `feature/ads122c04-driver` @ `b277340` (base `v0.14.0`). Adoption review written in handoff
 > `§0.33`; the draft config (`loadcell-c04.cfg.draft`) is rewritten to that driver's real options.
+> **2026-12-18 re-verification on the current head `392a1ec61a0bc3a96aa4c822571f30a96a98e332`
+> (handoff 036): ISSUES FOUND — B1–B3 NOT fixed.** `15d9d21` (the "fix" commit) is line-ending-only
+> (`git diff --ignore-cr-at-eol b277340 15d9d21` empty); `17ada6f`/`392a1ec` are docs-only.
 > **Still nothing to wire until** (1) the fork's host files are installed on the CB1 (never in this
-> tree), (2) the **two blocking driver defects** (`ads122c04.py:229 self.bcs`; `WREG_MASK = 0xE0`)
-> are fixed, (3) the EBB36 is **rebuilt + flashed** (the driver is MCU-side C — stock image lacks
-> `config_ads122c04`), and (4) the §11.3 bench passes. The driver's `data_ready_pin` is **REQUIRED**
-> (`config.get`, no default) — the 3-pin variant is not optional any more.
+> tree), (2) the **two blocking driver defects** (`ads122c04.py:229 self.bcs`; `WREG_MASK = 0xE0`
+> at `:25`, used at `:265`/`:273`) and the `src/Kconfig` `\\` typos (`:195`, `:289`, `:293`) are
+> fixed in a commit that changes the code, (3) the EBB36 is **rebuilt + flashed** (the driver is
+> MCU-side C — stock image lacks `config_ads122c04`), and (4) the §11.3 bench passes. The driver's
+> `data_ready_pin` is **REQUIRED** (`config.get`, no default) — the 3-pin variant is not optional
+> any more.
 
 ### 4.1 The C04 connection (5 wires: one keyed cable + DRDY)
 
@@ -320,7 +325,8 @@ I²C pair.** `P4` pin 3 (`PB5`) is no longer a shared MISO, so the probe port is
   recorded — measure it.**
 * **Firmware (adoption §0.33):** the external driver is **MCU-side C** (`src/sensor_ads122c04.c`),
   so the **stock EBB36 image cannot host it**: one rebuild from the fork's branch (fix the 3 `\\`
-  Kconfig continuation typos first) with `WANT_ADS122C04` enabled for STM32G0B1 / 8 KiB bootloader /
+  Kconfig continuation typos first — still unfixed at head `392a1ec`, handoff 036) with
+  `WANT_ADS122C04` enabled for STM32G0B1 / 8 KiB bootloader /
   8 MHz crystal / CAN, then Katapult CAN flash (`flash_can.py -u cd2e6e579199`), with the command-count
   delta as the proof of a correct image (`ebb36-gen2-migration-window.md` §11.2.6). Host side is
   `klippy/extras/ads122c04.py` + two registry lines in `load_cell.py`/`load_cell_probe.py`.

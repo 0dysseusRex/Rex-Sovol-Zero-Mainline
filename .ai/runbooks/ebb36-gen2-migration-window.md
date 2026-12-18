@@ -29,7 +29,8 @@ runnable by one person at the machine.**
 > The replacement plan is **§11**: STEMMA QT soft-I²C wiring, the power decision, the TI Fig 79 analog cluster,
 > mount, rebuild/flash and config. Its config is `ebb36-can-config/loadcell-c04.cfg.draft` — **DO NOT APPLY**.
 > **The C04 driver EXISTS externally now** (`D-20261209l`: `0dysseusRex/klipper-ADS122C04`, branch
-> `feature/ads122c04-driver` @ `b277340`; adoption review `[§0.33]`) — §11.2.0 and §11.2.6 are rewritten to the
+> `feature/ads122c04-driver` @ `b277340`, re-verified 2026-12-18 at head `392a1ec` — **ISSUES FOUND, B1–B3 still
+> unfixed**, handoff 036; adoption review `[§0.33]`) — §11.2.0 and §11.2.6 are rewritten to the
 > adoption steps. **Still DO NOT APPLY / DO NOT WIRE** until the fork's host files are installed, its two blocking
 > defects are fixed, the EBB36 is rebuilt+flashed, and §11.3 passes. Pins **`PB5`, `PA2` stay FREE**; **`PD0` is
 > RE-CONSUMED as the driver's REQUIRED `data_ready_pin`** (`DRDY`); the `P4` port stays filament-sensor-reserved-only.
@@ -973,7 +974,10 @@ driver would live in a **separate fork project** of mainline Klipper — never i
 
 > **STATUS: DRIVER EXISTS EXTERNALLY — NOT YET ADOPTED.** `D-20261209l` (operator): the driver was **completed by
 > another team** at `0dysseusRex/klipper-ADS122C04`, branch `feature/ads122c04-driver` @ `b277340` (a full Klipper
-> fork, base `v0.14.0`). The adoption review (`§0.33`) **supersedes the `§0.31` build plan**: the driver is MCU-side C
+> fork, base `v0.14.0`). **2026-12-18 re-verification on the current head `392a1ec61a0bc3a96aa4c822571f30a96a98e332`
+> (handoff 036): VERDICT ISSUES FOUND — B1–B3 are NOT fixed.** The fix-claiming commit `15d9d21` is line-ending-only
+> (no content diff vs `b277340` after CRLF normalisation); `17ada6f` / `392a1ec` are docs-only. Report:
+> `.ai/reports/2026-12-18-ads122c04-driver-reverify-for-authoring-team.md`. The adoption review (`§0.33`) **supersedes the `§0.31` build plan**: the driver is MCU-side C
 > (the stock EBB36 image cannot host it) and carries **two blocking defects** as committed. Nothing in this section may
 > be built, wired to a live MCU, or flashed until (a) the fork's host files are installed, (b) the two defects are
 > fixed, (c) the EBB36 is rebuilt+flashed (§11.2.6), and (d) the §11.3 bench passes. The draft config
@@ -1006,6 +1010,13 @@ team** (`D-20261209l`): `0dysseusRex/klipper-ADS122C04`, branch `feature/ads122c
 `ce07de4` + `78b0257`, base `c9559fa0` = the `v0.14.0` release commit; the branch head is that plus a merge of upstream
 master `9ef7a5b`). Adoption review and verdict: **`§0.33`**.
 
+> **2026-12-18 re-verification on the current head `392a1ec61a0bc3a96aa4c822571f30a96a98e332` (handoff 036):
+> VERDICT ISSUES FOUND — none of B1–B3 is fixed.** The commit whose message claims the fixes (`15d9d21`) is
+> line-ending-only (CRLF rewrite; `git diff --ignore-cr-at-eol b277340 15d9d21` is empty) and `17ada6f` /
+> `392a1ec` are `docs/Config_Reference.md`-only. The report for the authoring team is
+> `.ai/reports/2026-12-18-ads122c04-driver-reverify-for-authoring-team.md`; the loadcell window stays PARKED
+> until a commit that actually changes the code lands (`D-20261218f`, `D-20261209n`).
+
 **Adoption steps (the fork rule `D-20261209i` still holds: the driver lives in a separate project, never in this repo):**
 
 1. **Separate full-clone checkout** of the fork's branch — *not* the GitHub fork UI, never copied into our trees:
@@ -1014,13 +1025,20 @@ master `9ef7a5b`). Adoption review and verdict: **`§0.33`**.
 2. **Host install** on the CB1 klipper: take only the driver's own changes onto our `v0.14.0-7` tree —
    `klippy/extras/ads122c04.py` (new) plus the **2-line registry** in `load_cell.py` and `load_cell_probe.py`
    (`from . import ads122c04` + `sensors.update(ads122c04.ADS122C04_SENSOR_TYPES)`; `ADS122C04_SENSOR_TYPES =
-   {'ads122c04': ADS122C04}`). **Do not merge the fork's `b277340` tree**: it drags 17 unrelated upstream commits
-   (incl. `probe.py` / `probe_accuracy.py`). A cherry-pick of `ce07de4` + `78b0257` or a 3-file copy is enough —
-   upstream changed none of the driver's interface files between `v0.14.0` and `9ef7a5b` (`§0.33`).
-3. **Patch the two blocking defects first** (`§0.33`): `ads122c04.py:26 WREG_MASK = 0xE0` (must be `0x0C`-class register
-   mask; as written every register command addresses register 0 and `_setup_chip`'s read-back fails on register 1) and
-   `ads122c04.py:229 self._burnout_check_pending = self.bcs` (`bcs` is undefined → AttributeError on every measurement
-   start). Also fix the three `\\` line-continuation typos in the fork's `src/Kconfig` or `make menuconfig` cannot parse it.
+   {'ads122c04': ADS122C04}`). **Do not merge the fork's `b277340` tree**: its second parent is upstream master
+   `9ef7a5b` — 17 upstream commits after `c9559fa0` (v0.14.0), 10 of them after our live `v0.14.0-7-ge6c3e65f`
+   (`probe.py` / `probe_accuracy.py` etc.). A cherry-pick of `ce07de4` + `78b0257` or a 3-file copy is enough —
+   upstream changed none of the driver's interface files between `v0.14.0` and `9ef7a5b` (`§0.33`). Re-derived on
+   the 2026-12-18 head `392a1ec` (handoff 036): the content set is still exactly `ce07de4` + `78b0257`; `15d9d21`
+   carries no content (CRLF rewrite) and `17ada6f` / `392a1ec` are `docs/Config_Reference.md`-only (skip all
+   three; `392a1ec` also regresses a fence: `` ```[load_cell] `` at `docs/Config_Reference.md:5473`). Add the
+   authoring team's real fix commit to the cherry-pick list when it lands.
+3. **The authoring team fixes the two blocking defects first** (`§0.33`, `D-20261209n`): `ads122c04.py:25 WREG_MASK =
+   0xE0` (must be `0x0C`-class register mask; as written every register command addresses register 0 and
+   `_setup_chip`'s read-back fails on register 0) and `ads122c04.py:229 self._burnout_check_pending = self.bcs` (`bcs`
+   is undefined → AttributeError on every measurement start). Also the three `\\` line-continuation typos in the
+   fork's `src/Kconfig` (lines 195, 289, 293) or `make menuconfig` cannot parse it. **Still unfixed at head `392a1ec`
+   (2026-12-18 re-verify, handoff 036 — ISSUES FOUND); the loadcell window stays PARKED until they are in a commit.**
 4. **Firmware rebuild + flash** — the driver is **MCU-side C** (`src/sensor_ads122c04.c`): the current stock EBB36 CAN
    image does **not** contain `config_ads122c04` / `query_ads122c04` / `query_ads122c04_status` /
    `ads122c04_attach_trigger_analog`; follow §11.2.6.
@@ -1132,7 +1150,8 @@ command lookup even if the host side is installed.
 
 1. **Build tree = the fork's branch in its own separate checkout** (`§11.2.0` step 1), *not* our trees. Fix the
    fork's three `\\` line-continuation typos in `src/Kconfig` first (`§0.33`) or `make menuconfig`/kconfiglib cannot
-   parse the file: the `WANT_ADS122C04` block and the two lines it was folded into.
+   parse the file: the `WANT_ADS122C04` block and the two lines it was folded into. **Still unfixed at head `392a1ec`
+   (`src/Kconfig:195, 289, 293`; kconfiglib parse fails) — handoff 036.**
 2. Start from the operator's **own** build config `/home/rex/klipper/.config` (recorded 2026-12-13 19:08: `G0B1`,
    `CANBUS=y`, `CANBUS_FREQUENCY=1000000`, `FLASH_APPLICATION_ADDRESS=0x8002000`). Copy it into the fork checkout,
    run `make menuconfig` there and enable **`[*] Support for ADS122C04 24-bit ADC load cell`** (`WANT_ADS122C04`,
@@ -1195,11 +1214,16 @@ Runs on the **bench** (module alone, on the toolhead MCU, printer idle). All sev
 1. **The driver exists but is not runnable as committed.** `D-20261209l` turned the "write a driver" risk into an
    "adopt + patch a driver" risk: two blocking defects in `b277340` (`self.bcs` AttributeError; `WREG_MASK = 0xE0`
    register mask) and a broken `src/Kconfig` (`\\` continuations) must be fixed first (`§0.33`), then the EBB36 is
-   rebuilt and flashed once (`§11.2.6`). The original ≈400–500-line estimate (`§0.27.4`) is now the size of the driver
-   we received (385 py + 208 C lines), not a cost we still pay.
+   rebuilt and flashed once (`§11.2.6`). **As of the 2026-12-18 re-verification on head `392a1ec` none of the three
+   is fixed — the fix-claiming commit `15d9d21` is line-ending-only (handoff 036); the report went back to the
+   authoring team and the loadcell window stays PARKED (`D-20261218f`).** The original ≈400–500-line estimate
+   (`§0.27.4`) is now the size of the driver we received (385 py + 208 C lines), not a cost we still pay.
 2. **Fork maintenance.** The driver lives in a separate full Klipper fork (`D-20261209i`); that fork is ours to rebase,
-   and the merge commit `b277340` already drags 17 unrelated upstream commits. Take only the two driver commits onto
-   our `v0.14.0-7` tree. Upstreaming it is a PR the operator would have to open.
+   and the merge commit `b277340` already drags 17 unrelated upstream commits (10 of them after our live
+   `v0.14.0-7-ge6c3e65f`, via second parent `9ef7a5b`). Take only the two driver content commits (`ce07de4` +
+   `78b0257`; re-derived unchanged on head `392a1ec`) onto our `v0.14.0-7` tree; skip `15d9d21` (CRLF-only) and the
+   two docs-only commits (`17ada6f`, `392a1ec`, the latter regresses a fence at `docs/Config_Reference.md:5473`).
+   Upstreaming it is a PR the operator would have to open.
 3. **5 V / clamp margin** on `P6` (11.2.1): the only documented supply is the one with the worst margin.
 4. **Soft-I²C timing.** 400 kHz bit-banged on a 64 MHz G0B1 that is simultaneously streaming step pulses is not free;
    330 SPS at 24 bits needs ~1 kB/s, which is modest, but the bus is shared with nothing else only if we keep it so.

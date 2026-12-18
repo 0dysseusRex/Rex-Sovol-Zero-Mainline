@@ -2430,3 +2430,38 @@ files the origin README references that local `HEAD` does not have (`config/cham
 `klipper/extras/chamber_preheat.py`) were not created (out of scope). No push.
 
 **Commit:** one local commit on `master`, not pushed (035 handoff); ahead of `origin/master` = 223, behind = 19.
+
+---
+
+## ADS122C04 driver re-verification (task 01a28ae0, D-20261209m/n, D-20261218f) — 2026-12-18 — COMPLETE (ISSUES FOUND)
+
+**Summary:** Re-verified `0dysseusRex/klipper-ADS122C04` `feature/ads122c04-driver` at the current remote
+head `392a1ec61a0bc3a96aa4c822571f30a96a98e332` against B1–B3. **VERDICT: ISSUES FOUND — none of B1/B2/B3 is
+fixed.** Commit `15d9d21` claims the fixes in its message but its tree is content-identical to `b277340`
+after CRLF normalisation (`git diff --ignore-cr-at-eol --stat b277340 15d9d21` empty; 6477+/6477- CR-only);
+`17ada6f`/`392a1ec` are `docs/Config_Reference.md`-only (and `392a1ec` regresses a fence at `:5473`).
+
+## Requirement Coverage
+
+| Id | What changed | Files | Test / check | Result |
+|---|---|---|---|---|
+| D-20261209m | B1 (`ads122c04.py:25 WREG_MASK=0xE0`, used `:265`/`:273`) — NOT FIXED; B2 (`ads122c04.py:229 self.bcs`) — NOT FIXED; B3 (`src/Kconfig:195/289/293` `\\`, kconfiglib parse fails) — NOT FIXED. Registry/MCU-C/GPLv3/`data_ready_pin` REQUIRED/PB5-PA2 free unchanged. | `.ai/reports/2026-12-18-ads122c04-driver-reverify-for-authoring-team.md` (new); `.ai/handoffs/036-coding-orchestrator.md` (new) | WSL python3 blob reads + CR-strip compare; kconfiglib parse; AST used-minus-assigned walk; GitHub/Sourcegraph search gate | all defects reproduced; 0 search hits |
+| D-20261209n | no driver code edited; fix ownership stays with authoring team; paste-ready report written | report + handoff 036 | forbidden-internal-id check on the report body | clean |
+| D-20261218f | ISSUES FOUND shape: self-contained report for the authoring team with exact head sha, file:line, expected vs actual, severity, minimum change | `.ai/reports/2026-12-18-ads122c04-driver-reverify-for-authoring-team.md` | read-back | report ready to hand off |
+| D-20261218f | Cherry-pick set re-derived on the new head: `ce07de4` + `78b0257` only; skip `b277340` (merge with `9ef7a5b` = 17 upstream commits after v0.14.0, 10 after live `e6c3e65`), `15d9d21` (CRLF-only), `17ada6f`/`392a1ec` (docs-only); add the real fix commit when it lands | handoff 036; `.ai/runbooks/ebb36-gen2-migration-window.md` §11.2.0; `loadcell-c04.cfg.draft` | `git log/diff --ignore-cr-at-eol` | consistent |
+| D-20261218f | Doc re-alignment: runbook header/§11.2.0/§11.2.6/§11.4; map §4 status + firmware bullet; draft header/(c)/docs-note/cherry-pick note/Kconfig note. `printer.cfg.proposed` untouched (sha `4E3EC67D…` re-checked). | 3 runbook/map/draft files | Get-FileHash + `git diff --stat` (80+/31-) | sha unchanged |
+| 030 §0.32.4 | owed search gate re-check | scratch only | GitHub API issues/PR/commits + mainline tree + master `load_cell.py` + Sourcegraph | all 0 / 404 → NOTHING-EXIST-CONFIRMED holds |
+| 030 §0.32.4 | no build, no flash, no board/CB1 contact, read-only on their repo | — | — | obeyed |
+
+**Tests Run:** no software test suite applies (read-only verification). Checks run: `git fetch origin` +
+`ls-remote` head confirm (`392a1ec…`); `git diff --ignore-cr-at-eol --stat b277340 15d9d21` → empty;
+`git diff --stat b277340 15d9d21` → 3 files 6477+/6477-; Python CR-strip compare of all driver files at
+`b277340`/`15d9d21`/`392a1ec`; numbered blob greps for B1/B2/B3 cites; kconfiglib `Kconfig("src/Kconfig")`
+→ KconfigError; AST walk → `bcs`; GitHub/Sourcegraph search gate; `printer.cfg.proposed` sha256.
+
+**Residual Risk:** re-check is static (no MCU/hardware run — blocked on the missing fixes); the authoring
+team may have local edits not pushed (their `15d9d21` message claims them) — the report asks; our snapshot of
+their repo is `.tmp/ads122c04-driver` at `392a1ec` (if they force-push/force-update the branch head is
+whatever `git ls-remote` shows next run). `D-20261209n` boundary holds: no driver code written by us.
+
+**Commit:** one local commit on `master`, not pushed (036 handoff); ahead of `origin/master` = 224, behind = 19.

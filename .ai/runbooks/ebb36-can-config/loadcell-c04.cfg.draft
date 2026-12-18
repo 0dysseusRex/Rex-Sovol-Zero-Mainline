@@ -12,6 +12,10 @@
 #              head b277340 (driver commits ce07de4 + 78b0257, base v0.14.0
 #              c9559fa0). This file is rewritten to the REAL option surface of
 #              that driver (adoption review: 030 §0.33 / task 01a2879d).
+#              RE-VERIFIED 2026-12-18 at the current head 392a1ec (handoff
+#              036): the fix-claiming commit 15d9d21 is line-ending-only (no
+#              content diff vs b277340) and 17ada6f/392a1ec are docs-only —
+#              VERDICT ISSUES FOUND, B1–B3 still unfixed. Parked (D-20261218f).
 #  Runbook   : .ai/runbooks/ebb36-gen2-migration-window.md  §11 (11.2.0/11.2.6/
 #              11.2.7 are the adoption steps)
 #  Pin card  : .ai/runbooks/ebb36-can-repin-map.md  §4
@@ -34,15 +38,21 @@
 #  ##       query_ads122c04_status / ads122c04_attach_trigger_analog).        ##
 #  ##       The EBB36 must be REBUILT + flashed via Katapult CAN              ##
 #  ##       (`flash_can.py -u cd2e6e579199`) FIRST (runbook §11.2.6).        ##
-#  ##   (c) THE DRIVER AS COMMITTED (b277340) HAS TWO BLOCKING DEFECTS and    ##
-#  ##       CANNOT RUN AS-IS — fix + review before flashing (§0.33):         ##
+#  ##   (c) THE DRIVER AS COMMITTED (b277340) AND AS RE-VERIFIED ON THE      ##
+#  ##       CURRENT HEAD 392a1ec (2026-12-18) HAS TWO BLOCKING DEFECTS and    ##
+#  ##       CANNOT RUN AS-IS — fix + review before flashing (§0.33, handoff   ##
+#  ##       036):                                                            ##
 #  ##         * ads122c04.py:229 `self._burnout_check_pending = self.bcs` —  ##
 #  ##           `bcs` is never defined -> AttributeError on every              ##
 #  ##           `_start_measurements` (first LOAD_CELL command / probe).      ##
-#  ##         * ads122c04.py:26 `WREG_MASK = 0xE0` ANDed with `reg << 2`      ##
+#  ##         * ads122c04.py:25 `WREG_MASK = 0xE0` ANDed with `reg << 2`      ##
 #  ##           zeroes the register field of every RREG/WREG command -> all   ##
 #  ##           register accesses hit register 0 and the `_setup_chip`        ##
-#  ##           read-back verification fails on register 1.                   ##
+#  ##           read-back verification fails on register 0.                   ##
+#  ##         * src/Kconfig:195, 289, 293 `\\` line-continuation typos break  ##
+#  ##           the Kconfig parse (kconfiglib).                              ##
+#  ##       The 2026-12-18 "fix" commit 15d9d21 is line-ending-only (CRLF) —  ##
+#  ##       none of the three is fixed at head 392a1ec.                      ##
 #  ##   (d) §11.3 bench gate must pass on the module before it rides a gantry. ##
 #  ###########################################################################
 #
@@ -57,9 +67,10 @@
 # Object name: `c04`. Every option below is read from THIS section: v0.14.0
 # load_cell.py passes the [load_cell] config object straight to the sensor
 # class (sensor_class(config)). There is NO separate [ads122c04] section —
-# the fork's docs/Config_Reference.md block draws one (`[ads122c04]`), but a
-# standalone [ads122c04] section would be an unused section -> klippy config
-# error, and the [load_cell] section would be missing its options.
+# the old fork docs block drew one, but head 392a1ec's docs now show
+# `[load_cell]` (17ada6f) — a standalone [ads122c04] section would be an
+# unused section -> klippy config error, and the [load_cell] section would
+# be missing its options.
 
 # --- transport: soft I2C on the P6 header ----------------------------------
 # PA6/PA7 are not an I2C alternate function on the G0B1, so there is no
@@ -154,6 +165,10 @@ vref: internal
 #            = ce07de4 ("Add ADS122C04 24-bit ADC load cell driver")
 #            + 78b0257 ("Enhance ... burnout reporting, temp sensor, continuous
 #                      mode") + a merge of upstream master 9ef7a5b.
+#            Re-verified 2026-12-18 on the current head 392a1ec: + 15d9d21
+#            (claim: B1/C/E1/E2 fixes — actually CRLF-only, zero content
+#            diff) + 17ada6f/392a1ec (docs-only). Content set unchanged:
+#            ce07de4 + 78b0257.
 #    Base   c9559fa0 = the v0.14.0 release commit (same base as our CB1's
 #           v0.14.0-7; no driver-relevant upstream drift).
 #
@@ -169,8 +184,9 @@ vref: internal
 #                - Kconfig: WANT_ADS122C04 (depends on HAVE_GPIO_I2C) and
 #                  Makefile src-$(CONFIG_WANT_ADS122C04) += sensor_ads122c04.c.
 #                  NOTE: the fork's src/Kconfig has `\\` line-continuation
-#                  typos in 3 places that break kconfiglib parsing — fix
-#                  before `make menuconfig` (§0.33).
+#                  typos in 3 places (195, 289, 293) that break kconfiglib
+#                  parsing — still present at head 392a1ec (2026-12-18);
+#                  fix before `make menuconfig` (§0.33, handoff 036).
 #
 #    Host side   klippy/extras/ads122c04.py (385 lines, GPLv3)
 #                - BulkSensorAdc: FixedFreqReader(mcu, chip_smooth, "<i"),
@@ -185,9 +201,12 @@ vref: internal
 #
 #    Install rule: a SEPARATE full-clone checkout of the fork's branch (never
 #    the GitHub fork / never copy into our tree), see runbook §11.2.6. Take
-#    only the driver commits (cherry-pick / file copy) onto our CB1 klipper —
-#    NOT the merge commit's upstream master tree (it drags 17 unrelated
-#    upstream commits incl. probe.py/probe_accuracy.py).
+#    only the driver content commits ce07de4 + 78b0257 (cherry-pick / file
+#    copy) onto our CB1 klipper — NOT the merge commit's upstream master tree
+#    (its second parent 9ef7a5b is 17 upstream commits after v0.14.0, 10 of
+#    them after our live v0.14.0-7-ge6c3e65f), and NOT 15d9d21 (CRLF-only) or
+#    the docs-only 17ada6f/392a1ec. Add the authoring team's real fix commit
+#    when it lands (2026-12-18 re-verify: handoff 036).
 #
 # =============================================================================
 #  MAPPING FROM THE RETIRED PLIMSOLL BLOCK (history — do not copy values)
