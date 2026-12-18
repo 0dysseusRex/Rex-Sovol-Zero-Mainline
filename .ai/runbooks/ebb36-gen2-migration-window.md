@@ -468,7 +468,7 @@ Rebuild the plug — a harness is cheap, an ADC is not.
 | Extruder TMC2209 UART | `PB6` | **`PB3`** | one wire |
 | Heater HE0 | `PB13` | **`PB4`** (HE0, screw terminals, fused on the adapter) | screw terminals, not a plug. **Crimp an insulated ferrule; never a tinned/soldered end** — BTT's own note warns solder creeps under the pressure plate. Pitch/part/wire range are **UNKNOWN** (not published); see `ebb36-can-repin-map.md` §1.2 |
 | Hotend thermistor TH0 | `PA3`, 2 kΩ | **`PA3`, 2 kΩ** | **no electrical change** |
-| Driver NTC | `PA0`, **4.7 kΩ** pull-up | `PA0`, **2.2 kΩ** pull-up **+ an onboard NTC** | **config change only** (Phase 5) |
+| Driver NTC | `PA0`, **4.7 kΩ** pull-up | `PA0`, **2.2 kΩ** pull-up **+ an onboard NTC** (`R67 NTC100K`, `R57 2.2k`, `C56 2.2uF`, `SCH.pdf` p1 `[§0.34.2]`) | **config change only** (Phase 5) |
 | Hotend fan PWM **+ tach** | `PB12` + tach `PB14` | **`FAN2` = `PD2` + tach `PA4`** | **the hotend fan MUST go to FAN2** — it is the only tach-capable output `[§0.24.9 Q3]` |
 | Part cooling ×2 blowers | `PB2` + `PB0` in parallel | **`FAN0 PD3` + `FAN1 PA5`**, separate | two fan plugs; keep one klipper pin via `[multi_pin]` |
 | Toolhead LEDs ×3 | `PB5`, 3-pin | **`RGB PC7`**, 3-pin, 5 V-buffered | plug in; verify strip is 5 V and pin order `[§0.24.9 Q6]` |
@@ -541,8 +541,8 @@ Use the serial captured in Phase 1.4. Do not keep the old `stm32g431` path in an
 | `[extruder]` | step/dir/en `PB9` / `PC15` / `!PC14` | `PB14` / `PA8` / `!PB6` |
 | `[extruder]` | `heater_pin: extruder_mcu:PB13` | `heater_pin: extruder_mcu:PB4` |
 | `[extruder]` | `sensor_pin: extruder_mcu:PA3` (2 kΩ) | **unchanged** |
-| `[tmc2209 extruder]` | `uart_pin: extruder_mcu:PB6`, `sense_resistor: 0.110` | `uart_pin: extruder_mcu:PB3`; **`sense_resistor` must be verified against the board revision** — **UNKNOWN**, bench action: check the board's shunt marking / BTT sample before the first move |
-| `[temperature_sensor driver_temp]` | `PA0`, `pullup_resistor: 4700` | `PA0`, **`pullup_resistor: 2200`**, and the **onboard NTC** — take the `sensor_type` from BTT's sample, do not invent a thermistor table |
+| `[tmc2209 extruder]` | `uart_pin: extruder_mcu:PB6`, `sense_resistor: 0.110` | `uart_pin: extruder_mcu:PB3`; **`sense_resistor: 0.110` CONFIRMED** by the official Gen2 schematic (`SCH.pdf` p3: `U2` pin 23 `BRA` → `R3 0R11` → GND, pin 27 `BRB` → `R5 0R11` → GND; fixed population, no alt/NC) `[§0.34.1]` — the physical shunt read is now an **optional 30-second confirmation**, not a gate |
+| `[temperature_sensor driver_temp]` | `PA0`, `pullup_resistor: 4700` | `PA0`, **`pullup_resistor: 2200`** (confirmed: `R57 2.2k` to `3.3V`), and the **onboard NTC** (`R67 NTC100K`, `C56 2.2uF`; `SCH.pdf` p1) — the sheet prints `NTC100K` but **no beta**, so take the `sensor_type` from BTT's sample, do not invent a thermistor table `[§0.34.2]` |
 | `[heater_fan hotend_fan]` | `pin: PB12`, `tachometer_pin: PB14` | `pin: extruder_mcu:PD2` (FAN2), `tachometer_pin: extruder_mcu:PA4` — **no `^` on PA4** `[§0.24.9 Q3]` |
 | `[multi_pin part_cooling_pins]` | `PB2`, `PB0` | `extruder_mcu:PD3`, `extruder_mcu:PA5` |
 | `[neopixel toolhead_leds]` | `pin: PB5`, `chain_count: 3` | `pin: extruder_mcu:PC7`, `chain_count: 3` unchanged |
@@ -704,7 +704,7 @@ blowers and the fix is electrical, not config `[§0.24.9 Q5]`. Tach stuck at 0 �
 | Check | Pass |
 |---|---|
 | hotend temperature at rest | room temperature ± a few °C, **not** 0, not `-100` |
-| `driver_temp` / onboard NTC | room temperature (this is where the **2.2 kΩ** pull-up and the BTT `sensor_type` matter) |
+| `driver_temp` / onboard NTC | room temperature (the **2.2 kΩ** pull-up is confirmed by the schematic `[§0.34.2]`; the BTT `sensor_type` is the remaining piece — a wrong beta shows as a biased but not crazy reading at room temperature) |
 | heat to 150 °C and hold | tracks, no `Heater extruder not heating at expected rate` |
 | optional: `PID_CALIBRATE HEATER=extruder TARGET=200` | if overshoot is visible on the first heat-up, re-run PID; the element is unchanged so the old PID may well be fine |
 
@@ -806,7 +806,7 @@ The return path is deliberately boring:
 |---|---|---|
 | 1 | **`P4` probe-port pitch** (not in the schematic; symbol grid only) | **calipers**, before crimping the 5-pin plug. Assume **2.54 mm** `[§0.29.6.5]` |
 | 2 | **`mini_ads1220` component heights** (3D models only, no drawings) | **RETIRED by `D-20261209h`** for planning purposes — the toolhead load cell is now the Adafruit 6432, whose board is a flat breakout on **four** mount holes (`[§0.27.5]`). Still open if the Plimsoll is ever used: measure the tallest part on the bottom face before choosing standoff length `[§0.28.4]` |
-| 3 | **`sense_resistor` of the EBB36's TMC2209** (H36 was 0.110) | read the board's shunt/silk or BTT's sample **before the first extruder move**; a wrong value is a current error, not a crash `[§0.23.5]` |
+| 3 | ~~**`sense_resistor` of the EBB36's TMC2209**~~ **CLOSED 2026-12-17 by the official Gen2 schematic** (`SCH.pdf` p3: `R3 0R11` on `BRA`, `R5 0R11` on `BRB`, fixed population): **`0.110`** | no longer a gate — **optional 30-second confirmation** by eye/meter on `R3`/`R5` before the first extruder move `[§0.34.1]`. Still open on the same sheet: the driver-NTC **beta** (only `NTC100K` printed) — cold read at Gate 5 `[§0.34.2]` |
 | 4 | **`PA4` internal pull-up state** | inferred from the vendor sample (no `^`) and the `PB14` lesson; **closed by observation**: tach rpm at Gate 4 `[§0.24.9 Q3]` |
 | 5 | **Blower current per fan at 24 V** | Gate 4's all-three-100 % supply watch `[§0.24.9 Q5]` |
 | 6 | **Whether the lowrider/Pico-MMU stack can consume a toolhead-MCU-hosted `filament_switch_sensor`** | not needed for this window (no MMU today); it decides *only* whether the future sensor is wired at all `[§0.29.5]` |

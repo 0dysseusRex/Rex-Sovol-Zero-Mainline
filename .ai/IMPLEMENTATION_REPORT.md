@@ -2309,3 +2309,29 @@ whether they are the only runtime faults, the 330 SPS/100 kHz soft-I²C margin, 
 pinout are bench/hardware UNKNOWNs (handoff §0.33.6).
 
 **Commit:** local, not pushed (see handoff 031).
+
+### EBB36 Gen2 official schematic check: TMC2209 sense resistor + driver NTC (order 01a287a7) — 2026-12-17
+
+**Summary:** the official Gen2 schematic (`BIGTREETECH_EBB36_GEN2_SCH.pdf`, 5 pages, sha `0F9F027F…`) prints the
+TMC2209 sense resistors as `R3 0R11` (pin 23 `BRA` → GND) and `R5 0R11` (pin 27 `BRB` → GND) on page 3 — a single
+fixed population of two 0.11 Ω resistors, no alternative value, no DNP/NC, no package marking. `sense_resistor: 0.110`
+is therefore confirmed as printed and the physical shunt read drops from a mandatory gate to an optional 30-second
+confirmation. Bonus: page 1 net `NTC` shows `U4` pin 11 (`PA0`) with `R57 2.2k` to `3.3V`, `R67 NTC100K` to GND and
+`C56 2.2uF`; `U2` pin 25 is NC — the pin and 2200 Ω pull-up are confirmed, the thermistor beta is not printed.
+
+| Id | What changed | Files |
+|---|---|---|
+| 01a287a7 | Map-card UNKNOWN rows updated (sense resistor CONFIRMED with page/designators; driver NTC wiring/pull-up confirmed, type open); driver-NTC plan row annotated | `.ai/runbooks/ebb36-can-repin-map.md` |
+| 01a287a7 | §4.1 driver-NTC row, §5.2 `[tmc2209 extruder]` + `[temperature_sensor driver_temp]` rows, §6 Gate 5 row, §8 UNKNOWN item 3 downgraded/closed | `.ai/runbooks/ebb36-gen2-migration-window.md` |
+| 01a287a7 | New §0.34 with the schematic quotes (§0.34.1 sense resistors, §0.34.2 driver NTC, §0.34.3 docs) | `.ai/handoffs/030-coding-orchestrator.md` |
+
+**Tests Run:** `py -3 .ai/runbooks/ebb36-can-config/tools/verify_proposed.py` → exit 0; `printer.cfg.proposed` sha256
+`4E3EC67DACDBCF50A8344C6553C8A22D3D1BA4B6C1E82CAEB077B14CC7C1B67F` unchanged (pack frozen, `tools/make_proposed.py`
+untouched). PDF text extraction: `pymupdf` → 5 pages; `0R11` appears exactly twice; word coordinates confirm
+`R3`/`0R11` and `R5`/`0R11` sit on the `BRA`/`BRB` nets next to `U2 TMC2209`.
+
+**Residual risk:** package size of R3/R5 is not printed (value and population are); the NTC beta/B-value is not printed,
+so `sensor_type` stays a placeholder until the cold read or BTT's sample; text extraction (not a pixel read) was used
+because the text layer is machine-readable.
+
+**Commit:** local, not pushed (this task's handoff).

@@ -3879,3 +3879,35 @@ defaults `y` on G0B1; `WANT_I2C` defaults `y` under `HAVE_GPIO_I2C`).
 `runbooks/ebb36-can-repin-map.md` (§4 status/4.1/4.2/4.3/§6 freed-pin rows);
 `runbooks/ebb36-can-config/loadcell-c04.cfg.draft` (rewritten to the driver's real options, DO-NOT-APPLY banner kept).
 
+## §0.34 — EBB36 Gen2 official schematic check: TMC2209 sense resistor + driver NTC (order 01a287a7, 2026-12-17)
+
+Source: `BIGTREETECH_EBB36_GEN2_SCH.pdf` fetched raw from `bigtreetech/EBB` master `EBB_GEN2/EBB36_GEN2/Hardware/` on 2026-12-17 — 1,080,317 bytes, SHA256 `0F9F027F354CC90F7D6C38D7E770B2164719245C130E5076A5D0C13F9C5AE4B3`, 5 pages. **This is the Gen2 sheet, not the v1.2 one.** Text layer was machine-readable (extracted with PyMuPDF `pymupdf`, quotes cross-checked against word coordinates; no rendering needed).
+
+### §0.34.1 — TMC2209 sense resistors: ANSWERED — two resistors, fixed, `0R11` (0.11 Ω)
+
+Quote, **page 3 of 5** (the TMC2209 section), on `U2` (the only TMC2209 on the sheet):
+- `U2` pin 23 `BRA` → net `NLBRA` = `R3.1` + `U2.23`; `R3` printed value **`0R11`**; `R3.2` in the `GND` net → **R3 = 0R11 from BRA to GND**
+- `U2` pin 27 `BRB` → net `NLBRB` = `R5.1` + `U2.27`; `R5` printed value **`0R11`**; `R5.2` in the `GND` net → **R5 = 0R11 from BRB to GND**
+
+Exactly two `0R11` strings occur in the whole PDF. **No alternative value, no DNP/NC suffix on R3/R5** (the sheet's only `/NC` marking is `D7 RB521S-30/NC`), and **no package size (e.g. 2512) is printed** on the schematic.
+
+Verdict: **ONE fixed population — two 0.11 Ω resistors, one per TMC2209 current-sense input (BRA/BRB).** `sense_resistor: 0.110` in `printer.cfg.proposed` is the value as printed. The operator's physical shunt read is **downgraded from a mandatory gate to an optional 30-second confirmation** (eye/meter on R3/R5 before the first extruder move). Pack stays frozen at sha `4e3ec67d…` (`tools/make_proposed.py` and `printer.cfg.proposed` untouched; `verify_proposed.py` re-run: exit 0, sha unchanged).
+
+### §0.34.2 — Driver NTC (bonus): wiring confirmed, thermistor type still open
+
+Quote, **page 1 of 5**, net `NTC` (members `C56.2`, `R57.2`, `R67.2`, `U4.11`):
+- `U4` STM32G0B1CBT6 pin 11 = **`PA0`** → net `NTC` (matches the map card: `driver_temp` `sensor_pin: extruder_mcu:PA0`)
+- `R57` = **`2.2k`** from `3.3V` to the NTC net → **2200 Ω pull-up confirmed** (the H36's 4700 → 2200 change stands)
+- `R67` = **`NTC100K`** to GND; `C56` = **`2.2uF`** across it
+- `U2` TMC2209 pin 25 = `NC` — the chip exposes no TEMP pin, so the onboard NTC is the only driver-temperature sensor, as assumed.
+
+Open: the sheet prints only `NTC100K` — **no beta/B-value, no part number** — so `sensor_type` still needs BTT's Gen2 sample or a cold read; `Generic 3950` remains a placeholder. The pin and the 2.2 kΩ pull-up are no longer UNKNOWNs.
+
+### §0.34.3 — Docs updated
+
+- `runbooks/ebb36-can-repin-map.md`: the two UNKNOWN rows (sense resistor → CONFIRMED with page/designators; driver NTC → wiring/pull-up confirmed, type open); driver-NTC plan row annotation.
+- `runbooks/ebb36-gen2-migration-window.md`: §4.1 Driver NTC row, §5.2 `[tmc2209 extruder]` + `[temperature_sensor driver_temp]` rows, §6 Gate 5 row, §8 UNKNOWN item 3 (marked closed/downgraded).
+- This §0.34.
+
+Not touched: the verified pack (`printer.cfg.proposed`, `tools/make_proposed.py`) — frozen at `4e3ec67d…` per the task.
+

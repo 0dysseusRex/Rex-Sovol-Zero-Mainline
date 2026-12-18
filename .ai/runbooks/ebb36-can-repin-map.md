@@ -218,7 +218,7 @@ EBB36 Gen2 pin, and the exact line `printer.cfg.proposed` now carries.
 | TMC2209 UART | `PB6` | **`PB3`** | onboard TMC2209 | `uart_pin: extruder_mcu:PB3` | [0.23.1] |
 | Hotend heater | `PB13` | **`PB4`** | **HE0** screw terminals, 120 W (24 V / 5 A), fused on the adapter | `heater_pin: extruder_mcu:PB4` | [0.23.1] |
 | Hotend thermistor (TH0) | `PA3` | **`PA3` — unchanged** | TH0, 2 kΩ pull-up | `sensor_pin: extruder_mcu:PA3`, `pullup_resistor: 2200` | [0.23.1] |
-| Driver NTC | `PA0`, pull-up **4700** | `PA0`, pull-up **2200** | onboard NTC under the driver | `pullup_resistor: 2200` **(changed)** | [0.23.1] |
+| Driver NTC | `PA0`, pull-up **4700** | `PA0`, pull-up **2200** | onboard NTC under the driver (`R67 NTC100K`, `R57 2.2k`, `C56 2.2uF`, `SCH.pdf` p1) | `pullup_resistor: 2200` **(changed)** | [0.23.1, §0.34.2] |
 | Hotend fan (3-wire, tach) | `PB12` + tach `PB14` | **`PD2` + tach `PA4`** | **FAN2** (the only 3-pin / tach-capable output) | `pin: extruder_mcu:PD2`, `tachometer_pin: extruder_mcu:PA4` | [0.24.9 Q3] |
 | Part-cooling blowers ×2 | `PB2` + `PB0` | **`PD3` + `PA5`** | **FAN0** and **FAN1** (2-pin each) | `pins: extruder_mcu:PD3, extruder_mcu:PA5` | [0.23.1] |
 | Toolhead RGB | `PB5` | **`PC7`** | 3-pin RGB, buffered to full 5 V swing, ESD + Schottky clamp | `pin: extruder_mcu:PC7` | [0.23.1] |
@@ -420,8 +420,8 @@ budget**, and the "one `P4` plug carries the filament sensor *and* the load-cell
 
 | Item | Status |
 |---|---|
-| TMC2209 **sense resistor** on this board | **UNKNOWN.** `sense_resistor: 0.110` is carried over **unchanged** from the H36. A wrong value biases run-current. Verify from the physical shunt marking or BTT's Gen2 sample **before the first move** |
-| Driver-NTC **sensor type** on this board | **UNKNOWN.** `Generic 3950` is a placeholder; take the real type from BTT's Gen2 sample, verify with a cold read |
+| TMC2209 **sense resistor** on this board | **CONFIRMED by the official Gen2 schematic** (`BIGTREETECH_EBB36_GEN2_SCH.pdf`, page 3, fetched raw 2026-12-17, sha `0F9F027F…`): `U2` TMC2209 pin 23 `BRA` → **`R3 0R11`** → GND and pin 27 `BRB` → **`R5 0R11`** → GND — **two** resistors, **one fixed population**, no alternative value, no DNP/NC printed (the sheet's only `/NC` is `D7`), no package marking. **`sense_resistor: 0.110` is correct as printed.** The physical shunt read is downgraded from mandatory to an optional 30-second confirmation `[§0.34.1]` |
+| Driver-NTC **wiring / pull-up / type** on this board | **WIRING CONFIRMED, TYPE STILL OPEN** (`SCH.pdf` page 1, net `NTC`): `U4` pin 11 = **`PA0`**, `R57` = **`2.2k`** to `3.3V`, `R67` = **`NTC100K`** to GND, `C56` = `2.2uF`; `U2` pin 25 is NC (no chip TEMP pin). The **2.2 kΩ** pull-up and the `PA0` pin are confirmed; the sheet prints only `NTC100K` (**no beta/B-value, no part number**), so `sensor_type` still needs BTT's Gen2 sample or a cold read — `Generic 3950` remains a placeholder `[§0.34.2]` |
 | Exact USB/CAN jumper silk/orientation | **not needed** — the CAN link already works; leave the jumper alone |
 | Which manager applies `/etc/systemd/network/25-can.network` | UNKNOWN, harmless: the link is up at 1 Mbit/s / 0.750 and error-free |
 | **"one board wired, its jumper in → ~60 Ω"** | **Now explained by H-A (§1.1.1, `D-20261209f`)** — a mainboard-internal 120 Ω that is switched **in while the heater plug is EMPTY**. The reading is no longer unreconciled; the former four "probe artefact" guesses are withdrawn. **Confirm with the T1/T2 bench matrix** (§1.1.1, ~10 s each, power off): both jumpers out + plug occupied → **∞ confirms / ~120 falsifies**; EBB42 unplugged + EBB36 jumper out → **~120 confirms / ∞ leaves it unknown** |
