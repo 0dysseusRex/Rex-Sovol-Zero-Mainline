@@ -2465,3 +2465,53 @@ their repo is `.tmp/ads122c04-driver` at `392a1ec` (if they force-push/force-upd
 whatever `git ls-remote` shows next run). `D-20261209n` boundary holds: no driver code written by us.
 
 **Commit:** one local commit on `master`, not pushed (036 handoff); ahead of `origin/master` = 224, behind = 19.
+
+---
+
+## Order 6: ADS122C04 toolhead load-cell test macros (task 01a242ae, D-20261209h/n, D-20261218c/f/j) — 2026-12-18 — COMPLETE (build + static validation only)
+
+**Summary:** New separate `config/toolhead_loadcell_c04_test.cfg` with `[load_cell c04]` (verbatim copy of
+`loadcell-c04.cfg.draft` lines 66-157) + three test macros (`TOOLHEAD_LC_TAP` finger-tap, `TOOLHEAD_LC_BED_TAP`
+bed-tap via Cartographer `PROBE_ACCURACY`, `TOOLHEAD_LC_BED_MESH` mesh wrapper mirroring PRINT_START), and a
+COMMENTED include line in `config/printer.cfg`. Driver `392a1ec` is still broken (B1/B2/B3) and not installed, so
+nothing is enabled, no CB1 upload, no motion/probing, no driver code. **Upstream head moved during validation**
+to `48a349175e66078d1711e5f22d101f5fecfca63c` ("Fix ADS122C04 driver: B1..., B3/Kconfig"), unreviewed — needs a
+re-verify before any uncomment/build/flash.
+
+## Requirement Coverage
+
+| Id | What changed | Files |
+|---|---|---|
+| Order 6 (01a242ae) 1/3 finger-tap | `[gcode_macro TOOLHEAD_LC_TAP]`: `COUNT` x `LOAD_CELL_READ LOAD_CELL=c04` (~1 s each, prints force/percent; `---.-g` before calibration), optional `INTERVAL_MS` (`G4`), status header (`is_calibrated`, `counts_per_gram`, `reference_tare_counts`, `tare_counts`, `sample_rate`, `errors`, `overflows`, optional buffered `force_g/min/max`); no motion/home; raises when no `[load_cell]` | `config/toolhead_loadcell_c04_test.cfg` |
+| Order 6 2/3 bed-tap | `[gcode_macro TOOLHEAD_LC_BED_TAP]`: calls existing Cartographer scanner `PROBE_ACCURACY` at current XY (`SAMPLES=10 SKIP=0` defaults; forwards `PROBE_SPEED`, `LIFT_SPEED`, `SAMPLE_RETRACT_DIST`, `ALLOW_FAULTY_COORDINATE` only when given; `HOME=0/1`); no probe config touched; guards `probe` and homed (`xyz`) | same |
+| Order 6 3/3 bed-mesh | `[gcode_macro TOOLHEAD_LC_BED_MESH]`: existing flow (`G28` when `HOME=1`, `STOP_CAMERA`, `BED_MESH_CLEAR`, `BED_MESH_CALIBRATE`, `START_CAMERA`), parameters `HOME CAMERA CLEAR PROFILE MESH_MIN MESH_MAX PROBE_COUNT ADAPTIVE ADAPTIVE_MARGIN PROBE_SPEED SPEED RUNS CLUSTER_SIZE`; camera macros guarded by `gcode_macro` membership; no mesh/probe config edit, no SAVE_CONFIG | same |
+| Order 6 pin-surface reconciliation | `[load_cell c04]` block = verbatim draft lines 66-157 (`data_ready_pin: extruder_mcu:PD0`, soft I2C `PA7`/`PA6`, `i2c_address: 64`, `input_mux: AIN0_AIN1`, `gain: 128`, `sample_rate: 330`, `vref: internal`) | same; reconciled with `.ai/runbooks/ebb36-can-config/loadcell-c04.cfg.draft`, `.ai/runbooks/ebb36-can-repin-map.md` §4 |
+| Order 6 include line (commented only) | One COMMENTED include line added after `[include line_purge.cfg]`; backup `config/printer.cfg.bak` (= HEAD, gitignored); `Live Printer/` NOT touched (read-only snapshot of live config, untouched in this task) | `config/printer.cfg` (+1/-0), `config/printer.cfg.bak` |
+| Order 6 handoff | Handoff with required sections, exact validations run vs impossible | `.ai/handoffs/037-coding-orchestrator.md` (new) |
+| Order 6 report | This block | `.ai/IMPLEMENTATION_REPORT.md` |
+
+**Tests Run:** (1) `wsl -d Ubuntu-25.10 -e python3 .tmp/validate_037_lc_cfg.py` -> TOTAL 61 checks, 0 failed
+(klipper-like parse; section list; `[load_cell c04]` active options+order and block text identical to the draft;
+all 11 option names consumed by driver `392a1ec` (`git show` of `ads122c04.py`/`load_cell.py`/`bus.py`);
+`data_ready_pin` present; B1/B2/B3 still present at `392a1ec`; `LOAD_CELL_READ` mux key `LOAD_CELL`; jinja2 render
+of all three macros against a GetStatusWrapper-equivalent for parked/homed/not-homed/params/absent-object cases;
+emitted commands subset of existing live/driver commands; `printer.*` references guarded; include line commented;
+no active include anywhere in `config/`; backup == HEAD (eol-normalised); `config/printer.cfg` diff `1 0`;
+`printer.cfg.proposed` sha256 = `4e3ec67d…`; CRLF/no-BOM). (2) `wsl -d Ubuntu-25.10 -e python3 -m unittest
+discover -s tests -v` -> Ran 36 tests, OK. **Could NOT run:** a live klippy config parse (CB1 off-limits; driver
+not installed on CB1 and unbuildable at `392a1ec` — `[load_cell c04]` would halt klippy at parse; no local
+`klippy/` package present); any `[load_cell]` runtime command (`LOAD_CELL_READ`/`_DIAGNOSTIC`/`_TARE`); any
+`PROBE_ACCURACY`/`BED_MESH_CALIBRATE`/`G28`/camera-macro hardware run; verification that the CB1 runs the
+Cartographer `scanner.py` v1.2.5 the parameter names were read from; klippy's own `GetStatusWrapper` on device
+(re-implemented in the validator from `392a1ec:gcode_macro.py`).
+
+**Residual Risk:** `PROBE_ACCURACY`/`BED_MESH_CALIBRATE` parameter names taken from the downloaded Cartographer
+`scanner.py` v1.2.5, not from the copy on the CB1 (version unverified); `STOP_CAMERA`/`START_CAMERA` existence
+inferred from repo config + `Live Printer` snapshot + `Macro.cfg` calls (2026-12-13 pull had no
+`camera_macros.cfg`), guarded so a missing macro is skipped; `[load_cell c04]` block is a copy of the draft (drift
+risk — validator asserts identity); upstream head moved to `48a3491` (unreviewed; `use_internal_temp` renamed
+`temperature_sensor` there); the include stays commented until a re-verify + driver install + EBB36 rebuild/flash
++ bench gate.
+
+**Commit:** one local commit on `master`, not pushed (push gate D-20261218j unused); ahead of `origin/master` = 225,
+behind = 19.
