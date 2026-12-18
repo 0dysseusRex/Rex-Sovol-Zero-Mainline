@@ -2515,3 +2515,56 @@ risk — validator asserts identity); upstream head moved to `48a3491` (unreview
 
 **Commit:** one local commit on `master`, not pushed (push gate D-20261218j unused); ahead of `origin/master` = 225,
 behind = 19.
+
+## Merge origin/master into master and push master (task `01a28b54`, D-20261218j, operator authority 2026-12-18) — 2026-12-18 — COMPLETE
+
+**Agent:** Coding (`01a223bf-f44c-7ec0-a439-e27cea726bdc`), team "Sovol Zero Git".
+**Target:** local git repo + `origin` `master` ref only. Nothing on the CB1 / printer / `can0` / Cartographer /
+EBB36 was touched; no build, flash, klipper restart, or driver change.
+**Requirement ids touched:** none (git integration task; no `.ai/SOFTWARE_SPEC.md` id assigned). Authority: the
+operator's 2026-12-18 message "Coding's work with the readme is approved. You are authorized to push to the git."
+re-opening the no-push gate D-20261204a for this merge+push only.
+
+**Summary:** After a fresh `git fetch origin`, `master` was ahead 225 / behind 19 of `origin/master`
+(`3f81f53089e41141b68383e0a81e6ecbfa44469b`; merge-base `b7afbff67d2252d74907bf8ea1425d6d27980eb1`).
+`git merge-tree --write-tree HEAD origin/master` returned tree `7e8976af3c8ecd07170df9c842895f86b4b9e4a0`
+with exit 0 and no conflicted paths, so `git merge --no-ff origin/master` was run (no rebase, no squash, no
+history rewrite, no `reset --hard`, no force/lease): exit 0, 22 files changed, 2257 insertions(+), 56 deletions(-),
+merge commit `ed09bc0263f634b5dac876f775c5e8f31c36014a` with parents `9b13857127bb76b59c2bf60e1c1839034ee437b9`
+(ours) and `3f81f53089e41141b68383e0a81e6ecbfa44469b` (theirs). `git push origin master` (plain) then updated
+`3f81f53..ed09bc0  master -> master` (226 commits pushed); remote `master` head is now
+`ed09bc0263f634b5dac876f775c5e8f31c36014a`. Post-push `git fetch origin` + `git status -sb` shows
+`## master...origin/master`, `git rev-parse HEAD origin/master` both `ed09bc0…`, left-right count `0 0`.
+Upstream brought in 19 commits / 23 files (PR #11–#18 range incl. `config/chamber_preheat.cfg`,
+`klipper/extras/chamber_preheat.py`, `scripts/install-chamber-preheat.sh`, `tests/test_chamber_preheat.py`,
+`tests/test_clean_nozzle.py`, `tests/test_nozzle_growth.py`, `tests/test_print_start.py`, config/docs/slicer
+updates). README.md was NOT edited beyond the merge (rpcyan586 #14–#18 gap deferred to `01a28b58`).
+
+## Requirement Coverage
+
+| Id | What changed | Files |
+|---|---|---|
+| 01a28b54 step 1 — re-measure + dry run | `git fetch origin`; ahead 225 / behind 19; merge-base `b7afbff…`; `git merge-tree --write-tree HEAD origin/master` → `7e8976af…` exit 0, no conflicted paths | git only (no file writes) |
+| 01a28b54 step 2 — merge | `git merge --no-ff origin/master` → `ed09bc0263f634b5dac876f775c5e8f31c36014a` (parents `9b13857` + `3f81f53`), 22 files changed, +2257 / -56; no rebase/squash/rewrite/force | git only; upstream files landed via the merge |
+| 01a28b54 step 3 — post-merge sanity | `printer.cfg.proposed` sha256 still `4e3ec67dacdbcf50a8344c6553c8a22d3d1ba4b6c1e82caeb077b14cc7c1b67f`; no conflict markers; README.md still has `## UC1701 display menus` (172) and `## rpcyan586's chamber-heating macros` (404); merge left README identical to our parent; upstream README text additive (0 removed / 33 added) with no duplication/contradiction; `config/printer.cfg` keeps upstream's commented `# [include chamber_preheat.cfg]` (20) and our parked `# [include toolhead_loadcell_c04_test.cfg]` (27) | read-only; `README.md`, `config/printer.cfg` (merged content only) |
+| 01a28b54 step 4 — push + verify | `git push origin master` → `3f81f53..ed09bc0  master -> master`, 226 commits; remote head `ed09bc0263f634b5dac876f775c5e8f31c36014a`; post-push `git fetch` + `git status -sb` → `## master...origin/master`; `rev-parse HEAD origin/master` agree; left-right `0 0` | `origin` `master` ref |
+| 01a28b54 step 5 — README gap deferred | README.md untouched beyond the merge; rpcyan586 #14–#18 gap left to task `01a28b58` per operator "Push as is and follow up afterwards." | none |
+| Handoff + report | Handoff 038 with required sections; this block; committed locally after the push (not pushed), leaving `master` ahead 1 / behind 0 | `.ai/handoffs/038-coding-orchestrator.md` (new), `.ai/IMPLEMENTATION_REPORT.md` |
+
+**Tests Run:** none required for this git-only task (no build, no klipper parse, no runtime). Evidence is the
+git commands above and the read-only post-merge sanity (frozen sha256, `git grep` for conflict markers → exit 1
+with no output, README heading grep, `git diff --stat HEAD~1 HEAD -- README.md` empty, `git diff --numstat
+origin/master HEAD -- README.md` = 0 removed / 33 added). The merge-tree dry run was re-executed on the freshly
+fetched `origin/master` rather than taken from the lead's recon.
+
+**Residual Risk:** the docs commit made after the push (this handoff + report) is local-only and leaves `master`
+ahead of `origin/master` by 1 until the push gate is re-opened; `origin` was reachable only through the local
+credential helper (a benign `gh auth git-helper` stderr line was printed while the ref update succeeded); the
+upstream `README.md` changes were inspected by headings and diff counts only, not line-by-line prose review — the
+PR #14–#18 description gap is explicitly deferred to `01a28b58`; upstream's new `config/chamber_preheat.cfg`
+include remains commented in `config/printer.cfg`, so nothing upstream runs on the printer from this merge alone;
+no printer-side state changed.
+
+**Commit:** merge commit `ed09bc0263f634b5dac876f775c5e8f31c36014a` pushed to `origin/master` (226-commit range
+`3f81f53089e41141b68383e0a81e6ecbfa44469b..ed09bc0263f634b5dac876f775c5e8f31c36014a`); one local docs commit
+after the push (handoff 038 + this block), ahead of `origin/master` = 1, behind = 0.
