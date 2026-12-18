@@ -2361,3 +2361,42 @@ is on the CAN bus is authoritative. WSL tooling gaps to close before any USB/CAN
 absent (exists at `~/h36klipper/scripts`), `~/klippy-env` lacks `pyserial`, probe not `usbipd`-attached to WSL.
 
 **Commit:** local, not pushed (033 handoff).
+
+### Cartographer V4 USB→CAN flash — re-examined and EXECUTED (order 01a28abb, D-20261209l / D-20261218a / D-20261218b) — 2026-12-18 — SUCCESS (USB-only CAN app deploy)
+
+**Summary:** the 033 "blocked at pre-flight" verdict is superseded. Source check: `fw_update.sh switch_to_can()`
+(lines 1731-1883) flashes the CAN deployer over USB then requires a CAN interface for the CAN app, so the vendor
+switch script cannot finish USB-only. But `~/katapult/scripts/flashtool.py` (≡ `flash_can.py`) validates only
+file existence (`_check_firmware` line 569), its `SerialSocket` `-d` path accepts a Klipper USB device and sends
+the 1200-baud bootloader request itself (`_request_usb_bootloader` line 962), writes at the bootloader-reported
+`app_start_addr`; the vendor's own `perform_firmware_flash` CAN branch (lines 1257-1275) has the same `-d` fallback
+("using serial -d mode", line 1273). Executed `flash_can.py -f CartographerV4_6.3.0_CAN_1M_full_8kib_offset.bin
+-d <usb-katapult by-id>` after the bootloader request re-enumerated the probe to `1d50:6177` (needed an elevated
+`usbipd bind --busid 11-4` + attach for the new instance; the tool's own 4 s reconnect wait timed out before any
+write). Flash result: `Application Start: 0x8002000`, 17 pages written, 530 blocks verified, `Verification
+Complete: SHA = 1E25FA0B4FE28F6087C75C317608D7D289FE9D46` (= SHA1 of the file 0xFF-padded to 64-byte blocks,
+recomputed match), `Programming Complete`, exit 0. Post-flash: the probe is gone from USB (`usbipd list` has no
+`11-4`; no `1D50:*`/`0483:*` in PnP; no `/dev/serial/by-id` or `/dev/ttyACM*` in WSL). The CAN UUID was NOT read
+(no CAN talker here); derived candidate `6122dd58c7b9`; next gate = `canbus_query.py can0` on the printer's CB1
+after wiring. Recovery route (DFU `BOOT0`/`0483:df11` + `dfu-util`, combined 6.2.0 recovery image; printer `can0`)
+was written into runbook §7.4 before the write. Caveat: the deployer was skipped, so the bootloader remains the
+USB Katapult (`v0.0.1-104-gfcb2f84-dirty`) — the probe works on the printer CAN bus, but CAN-side updates
+(`flash_can.py -i can0 -u`) will not find it until the CAN bootloader is installed later.
+
+| Id | What changed | Files |
+|---|---|---|
+| 01a28abb | New §7 (source verdict, image set, recovery route pre-write, execution/result, caveat, next gate); header status updated | `.ai/runbooks/ebb36-can-migration-notes.md` |
+| 01a28abb | Handoff with required sections; verdict SUCCESS | `.ai/handoffs/034-coding-orchestrator.md` (new) |
+| 01a28abb | This report block | `.ai/IMPLEMENTATION_REPORT.md` |
+
+**Tests Run:** `wsl -d Ubuntu-25.10 -- bash -lc 'python3 ~/katapult/scripts/flash_can.py -f .../CartographerV4_6.3.0_CAN_1M_full_8kib_offset.bin -d /dev/serial/by-id/usb-katapult_stm32g431xx_4F0028001850303655333520-if00'`
+→ exit 0, write + verification complete (SHA `1E25FA0B…`, 530 blocks). `py -3 .ai/runbooks/ebb36-can-config/tools/verify_proposed.py`
+→ exit 0; `printer.cfg.proposed` sha256 `4E3EC67DACDBCF50A8344C6553C8A22D3D1BA4B6C1E82CAEB077B14CC7C1B67F` unchanged.
+Post-check `usbipd list`, `Get-PnpDevice -PresentOnly`, WSL `/dev/serial/by-id/` → probe absent from USB.
+
+**Residual risk:** CAN UUID unconfirmed (needs the printer's `can0`); bootloader is the USB Katapult not the CAN
+Katapult (deployer skipped) so vendor CAN-side updates will not find the probe until the deployer/CAN app are
+installed over USB+CAN later; the probe is currently on no bus (expected post-flash state); the usbipd attach on
+the new `1d50:6177` instance needed a one-time UAC-elevated bind.
+
+**Commit:** local, not pushed (034 handoff).
