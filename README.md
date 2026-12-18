@@ -30,7 +30,7 @@ G28 X Y  →  G28 Z (eddy, non-contact)  →  … print start …  →  load cel
 
 **G28 never uses the load cell.** With `[stepper_z] endstop_pin: probe:z_virtual_endstop`, all `G28 Z` moves stop on the eddy probe (same idea as Cartographer scan homing). The nozzle only touches the bed during:
 
-- `BED_LOADCELL_Z_OFFSET` in `PRINT_START` (fine Z0 at 150°C after nozzle wipe)
+- `BED_LOADCELL_Z_OFFSET` in `PRINT_START` (fine Z0 at 150°C after nozzle wipe, plus the nozzle's growth to the first-layer temperature)
 - `EDDY_CALIBRATE_PREP` (first-time eddy bootstrap)
 - `AXIS_TWIST_COMPENSATION_CALIBRATE` (calibration)
 
@@ -83,6 +83,7 @@ config/
 klipper/extras/
   probe_pressure.py         Sovol bed load cell module (required)
   axis_twist_pressure.py    Load cell nozzle touch for axis twist cal (required)
+  chamber_preheat.py        M191 waits on the nozzle (optional; see Extras)
 
 slicer/
   Sovol-OrcaSlicer-start.gcode
@@ -94,6 +95,7 @@ docs/
 
 scripts/
   install-probe-pressure.sh
+  install-chamber-preheat.sh
 ```
 
 ## Config files you must merge yourself
@@ -167,6 +169,35 @@ canbus_uuid: <your toolhead mcu>
 - MCUs: CAN (`mcu` + `extruder_mcu`)
 - Eddy I2C: software I2C on `extruder_mcu:PB10/PB11`
 
+## UC1701 display menus
+
+[`config/display_macros.cfg`](config/display_macros.cfg) extends the stock UC1701 knob screen so the printer can be driven from the panel: the macros this repo adds get menu entries, and the status screen reports the chamber and filament. Include it after `Rex_Macros.cfg`:
+
+```ini
+[include Rex_Macros.cfg]
+[include display_macros.cfg]
+```
+
+| Menu | What it adds |
+|---|---|
+| Status | Filament spool icon with `Yes`/`No` at the right of row 0, in place of the stock fan percentage, and chamber icon + temperature at the right of row 1, in place of the speed factor |
+| Bottom line | The `M117` message when one is set, X/Y/Z while printing, the printer's IP address when `Show IP` is on, otherwise `Ready` |
+| **Control** | `Front And Center` (`FRONT_AND_CENTER`) and `Clean Nozzle` (`CLEAN_NOZZLE`) |
+| **Temperature** | `Chamber Preheat` (`START_CHAMBER_PREHEAT CHAMBER=50`) and `Stop Preheat` (`STOP_CHAMBER_PREHEAT`) |
+| **Filament** | Load and unload, fast or slow, in 60 mm steps instead of the stock 50 mm |
+| **Prepare → Calibration** | `Load Cell Z Touch` (`BED_LOADCELL_Z_OFFSET`), `Test Load Cell` (`PROBE_LOAD_CELL`), `Eddy Cal Prep` (`EDDY_CALIBRATE_PREP`), `Eddy Cal (Load Cell)` (`EDDY_CALIBRATE_LOADCELL`) and `Axis Twist Cal` (`AXIS_TWIST_COMPENSATION_CALIBRATE`) |
+| **Tune** | `Current Z=` move field; `Save & Exit?` submenu with `Save Z Offset Now` (applies and saves the live Z offset) and `End Print + Save Z` (ends the print from the screen, saving the Z offset if flagged); `End-Save Z-offs` sets the flag |
+| **Setup** | `Shutdown` (cools the hotend, then powers off the host), `Chamber LED` (`LED On`, `LED Off`, brightness) and `Network` |
+| **Setup → Network** | `Show IP` toggle, ethernet and Wi-Fi addresses, SSID, Wi-Fi signal in dBm with a bar graph, and mDNS name |
+
+- **`Show IP` is off by default.** The choice is stored in `~/variables.cfg` (`[save_variables]` in `printer.cfg`); the bottom line then shows the ethernet address, or the Wi-Fi address when ethernet is `N/A`.
+- **Network and Wi-Fi entries need the `network_status` extra**: [`klipper/extras/network_status.py`](klipper/extras/network_status.py), installed by [`scripts/install-network-status.sh`](scripts/install-network-status.sh). It queries the host every 30 s; the `Network` menu and the IP line are hidden when the extra is absent and the rest of the menus work as before.
+- **Screen colour** picked in Mainsail does not survive a restart. Set `initial_RED`, `initial_GREEN` and `initial_BLUE` (0.0–1.0) on `[neopixel Screen_Colour]` in `printer.cfg` to keep it.
+- **Knob direction**: `menu_reverse_navigation: True` under `[display]` (swapping the encoder pins alone is not enough on the Zero).
+- The stock **OctoPrint** submenu is hidden because Mainsail/Moonraker use `PAUSE`, `RESUME` and `CANCEL_PRINT`. A commented block at the end of the file restores the OctoPrint entries if you need them.
+
+The full menu map, glyphs and troubleshooting are on the wiki: **[Display and Menus](docs/wiki/UC1701-Display-and-Menus.md)**.
+
 ## Extras
 
 Optional quality-of-life additions included in this repo. Not required for eddy + load cell probing.
@@ -194,8 +225,10 @@ silicone-only alternative:
 4. Keep exactly one active `CLEAN_NOZZLE` definition when merging into your
    configuration. `PRINT_START` and the display menu can keep calling that name.
 
-Both supplied sequences call `NOZZLE_BED_COOLDOWN TEMP=100` after wiping and
-use the load-cell helpers in `config/probe_pressure.cfg`.
+The active sequence ends at 130°C over the wiper, and `PRINT_START` heats it to
+150°C for the touch. The silicone-only alternative wipes at 200°C, so it still
+ends with `NOZZLE_BED_COOLDOWN TEMP=100` (in `config/probe_pressure.cfg`) to come
+down below 150°C before the touch.
 
 </details>
 
@@ -255,35 +288,63 @@ END_PRINT
 
 If your slicer profile has no chamber variable, use `CHAMBER=0`.
 
+**Upgrade notice: `CHAMBER` alone no longer waits.** Since
+[PR #12](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/pull/12), `CHAMBER`
+only sets the target and nothing else. A start script that passes `CHAMBER` on its
+own used to wait for the chamber, target less the old `ch_wtol` tolerance. It now
+goes straight on to probing and purging, without waiting and without a console
+message. To wait again, pass `CHAMBER_MIN` with the minimum temperature to reach;
+it needs the slicer variable described next, and therefore OrcaSlicer 2.4.1 or
+later.
+
+If your slicer has a minimal chamber temperature (`chamber_minimal_temperature`;
+OrcaSlicer 2.4.1 and later, not Sovol's OrcaSlicer fork), add
+`CHAMBER_MIN=[chamber_minimal_temperature]` to the `START_PRINT` line so the
+print waits for it. A slicer without it stops on the unknown placeholder.
+The filament's "Activate temperature control" can stay either way: ticked,
+OrcaSlicer puts its own `M191` for the full chamber temperature ahead of
+`START_PRINT`, and that one only sets the target (below).
+
 #### Chamber target and wait temperature
 
-For a positive `CHAMBER` value, `PRINT_START` calls `M141` and `M191` from
-[`config/chamber_macros.cfg`](config/chamber_macros.cfg). The wait uses the rear
-chamber sensor. Its minimum is the target **minus the saved tolerance**
-(`ch_wtol`, default 10°C), so `CHAMBER=40` normally waits for at least 30°C,
-not 40°C. The chamber controller still uses the 40°C target.
+`PRINT_START` maps `CHAMBER` to `M141` and `CHAMBER_MIN` to `M191`, from
+[`config/chamber_macros.cfg`](config/chamber_macros.cfg). A positive
+`CHAMBER_MIN` waits until the chamber reaches it, then a positive `CHAMBER`
+becomes the controller's target without a wait. `CHAMBER=60 CHAMBER_MIN=45`
+starts the print at 45°C and keeps controlling to 60°C; `CHAMBER=60` alone
+sets the target and doesn't wait. The wait uses the rear chamber sensor and
+has no timeout. Without a chamber heater only the bed warms the chamber, so
+wait for a temperature your bed reaches.
+
+In a print, `M191` waits only once `PRINT_START` has begun. `PRINT_START`
+sets a latch held in RAM, and `END_PRINT` and `CANCEL_PRINT` clear it (an
+error that stops a print runs `CANCEL_PRINT` through Mainsail's
+`on_error_gcode`, and a restart clears it too). An `M191` before the latch,
+which is where OrcaSlicer puts its own, sets the target like `M141` and says
+so on the console. If the bed has no target yet, that runs `M141`'s
+calculated bed-target fallback until `PRINT_START` sets the bed.
 
 The direct commands distinguish control from waiting:
 
 | Command | Behavior |
 |---|---|
 | `M141 S40` | Set the chamber control target to 40°C without waiting for it. |
-| `M191 S40` | Set the target and wait for at least `40 - tolerance` °C. The exhaust is off for the wait, and control restarts when it ends. |
-| `M191 R40` | Set the target and wait within `40 ± tolerance` °C. |
-| `M191 S40 TOL2` | Wait for at least 38°C and save a 2°C tolerance for subsequent waits. |
+| `M191 S40` | Set the target and wait for the chamber to reach 40°C. The exhaust is off for the wait, and control restarts when it ends. |
+| `M191 R40` | Set the target and wait for 39-41°C, from above or below. |
+| `M191 S40 TOL2` | Set the target and wait for at least 38°C, for this call only. |
 | `M141 S0` | Turn chamber control off without a wait. |
 
 `M191` uses traditional G-code parameter syntax: write `TOL2`, not `TOL=2`.
-`TOL` is persistent: after the example with `TOL2`, a later `M191 S40` or
-`PRINT_START … CHAMBER=40` also waits for at least 38°C. Setting `TOL10` on a
-later `M191` call restores the default tolerance **and performs that call's
-wait**. These temperatures illustrate command semantics, not material presets.
+Earlier versions waited on `CHAMBER` less a saved tolerance (`ch_wtol`,
+default 10°C), so `CHAMBER=40` waited for 30°C. `CHAMBER` no longer waits,
+and `ch_wtol` is no longer read. These temperatures illustrate command
+semantics, not material presets.
 
 `PRINT_START … CHAMBER=0` issues `M141 S0`, so control left running by an
 earlier job stops. Omitting `CHAMBER` skips the chamber commands and leaves
 control as it was. `M141 S0` stops the chamber
 controller/exhaust and an optional chamber heater; it does not turn off the bed
-or hotend or reset the saved wait tolerance.
+or hotend.
 
 The exhaust controller runs every 60 s while chamber control is on. Once
 nothing heats the chamber - the bed target is 0 and any chamber heater is
@@ -300,7 +361,60 @@ bed-target fallback runs only when the bed target is zero. Normal `PRINT_START` 
 positive `BED` value has already set and waited for that bed target before the
 chamber commands, so this fallback does not boost the bed in that sequence.
 
+#### Waiting on the nozzle (optional)
+
+The rear chamber sensor sits beside `stepper_b` and reads high during a soak,
+by more the longer it runs. With the `chamber_preheat.py` extra and
+[`config/chamber_preheat.cfg`](config/chamber_preheat.cfg), `M191 S` waits on
+the hotend thermistor instead. The hotend is off, the nozzle parks
+mid-chamber at `park_z` (15 mm, in `_CH_SETTINGS`), homing first if needed,
+and the part fan stirs, then goes back to its speed after the wait. The
+heat-break fan stays off: it runs only while the hotend has a target or reads
+above its `heater_temp` (45°C), and a heated nozzle can't read the air. The
+nozzle counts as the chamber once its own trend has flattened, so a nozzle
+still warm from a previous job is waited out rather than read on the way down.
+If it hasn't flattened in 15 minutes the wait goes ahead on the nozzle's
+reading. `M191 R` keeps the rear-sensor wait.
+
+While it waits, the bed runs above its print target to warm the chamber,
+by up to `max_bed_boost` (25°C) and no higher than `max_bed_temp` (120°C),
+so a bed already printing at 120°C or more isn't boosted. The bed goes back
+to its print target when the nozzle reaches the minimum, and `M191` returns
+only once the bed is within 2°C of that target, since `PRINT_START` cleans
+the nozzle and probes Z next with no `M190` in between.
+`M191 S40 BOOST0` leaves the bed alone. With `[save_variables]` the extra
+learns from each release how fast the bed falls once let go and how fast the
+chamber still climbs while it does: with the bed back on target it climbs at
+its unboosted rate, much slower than with the bed hot. Once it has both it
+lets the bed go when that climb covers the rest of the way, so the bed and
+the chamber arrive together. Until then, or if the chamber stopped climbing
+once let go, the bed stays up until the minimum. It also learns how long the
+chamber takes, for the estimate on the console.
+
+```bash
+./scripts/install-chamber-preheat.sh ~/klipper
+cp config/chamber_preheat.cfg ~/printer_data/config/
+```
+
+Then add `[include chamber_preheat.cfg]` after `chamber_macros.cfg` and
+restart Klipper.
+
 </details>
+
+## rpcyan586's chamber-heating macros
+
+[`config/chamber_macros.cfg`](config/chamber_macros.cfg), and the optional nozzle wait built on top of it, are [rpcyan586](https://github.com/rpcyan586)'s work. The exhaust-fan PI loop and the `M141`/`M191` commands started in his [PID Controlled Exhaust Fan](https://forum.sovol3d.com/t/9025) forum thread; what the commands do is in [Chamber target and wait temperature](#chamber-target-and-wait-temperature) above.
+
+| Contribution | What it does | Where it lives | Pull request |
+|---|---|---|---|
+| Stop the chamber loop after a print and keep its state in RAM | The loop ends with the print instead of running on; control state is kept in RAM, not written to the config | `config/chamber_macros.cfg` | [#6](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/pull/6) |
+| Wait on the nozzle: `M191 S` waits on the hotend thermistor | Lets a cold printer heat up before the chamber loop starts | `klipper/extras/chamber_preheat.py`, `config/chamber_preheat.cfg` | [#11](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/pull/11) |
+| Boost the bed while the chamber is waiting | Bed target rises up to `max_bed_boost` (25 °C) above its print target, capped at `max_bed_temp` (120 °C), then returns to target | `klipper/extras/chamber_preheat.py`, `config/chamber_preheat.cfg` | [#13](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/pull/13) |
+| `M191` waits for the temperature it is given; `CHAMBER` only sets, `CHAMBER_MIN` waits | `PRINT_START` can set a chamber target and a separate minimum to wait for | `config/chamber_macros.cfg`, `config/Macro.cfg` | [#12](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/pull/12) |
+
+**Why the `M191` / `CHAMBER_MIN` split exists.** The original `M191` derived its wait temperature from the target and a saved tolerance, so the temperature a slicer asked for was not necessarily the temperature the printer waited for, and the wait moved whenever that saved tolerance was edited. PR #12 made `M191` wait for the temperature it is given, and gave `PRINT_START` two separate inputs: `CHAMBER` for the target the loop holds (passed to `M141`) and `CHAMBER_MIN` for the temperature it waits for (passed to `M191`). The transition and its slicer side, including the OrcaSlicer 2.4.1 variable that supplies `CHAMBER_MIN`, are in the upgrade notice under the start/end g-code block above.
+
+The maintenance macros stay outside this controller. `CANCEL_PRINT` in [`config/pause_cancel_macros.cfg`](config/pause_cancel_macros.cfg) stops the loop (`M141 S0`, `CHAMBER_OFF`) and `END_PRINT` clears the print latch; both call into the chamber macros rather than duplicating the loop. `FRONT_AND_CENTER`, `CLEAN_NOZZLE` and the `Chamber Preheat` entry on the screen do not touch the loop.
 
 ## Credits
 

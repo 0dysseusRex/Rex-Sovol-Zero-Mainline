@@ -2400,3 +2400,33 @@ installed over USB+CAN later; the probe is currently on no bus (expected post-fl
 the new `1d50:6177` instance needed a one-time UAC-elevated bind.
 
 **Commit:** local, not pushed (034 handoff).
+
+---
+
+### README: UC1701 screen work + rpcyan586 chamber-heating section (order 01a28ad7, D-20261218d) — 2026-12-18 — SUCCESS
+
+`README.md` only. Base finding: local `HEAD`'s README was 12 README commits behind `origin/master`
+(`merge-base` `b7afbff`; local `19 222` vs origin), and the brief's existing-subsection / Orca 2.4.1
+references only match the `origin/master` README. `README.md` was restored from `origin/master` first, then
+two new H2 sections added:
+
+| Id | What changed | Files |
+|---|---|---|
+| D-20261218d (a) | New `## UC1701 display menus` (status icons, bottom line, menu table, include order, `network_status` extra + install script, `Show IP` persistence, `Screen_Colour` persistence, knob direction, hidden OctoPrint entries, wiki link) | `README.md` |
+| D-20261218d (b) | New `## rpcyan586's chamber-heating macros` (credit + forum thread, PR #6/#11/#13/#12 table, why the `M191` waits / `CHAMBER_MIN` split exists, `CANCEL_PRINT`/`END_PRINT` relation; points to the existing chamber subsection and upgrade notice instead of restating them) | `README.md` |
+| 01a28ad7 | Handoff with required sections, BEFORE/AFTER heading lists, evidence table | `.ai/handoffs/035-coding-orchestrator.md` (new) |
+| 01a28ad7 | This report block | `.ai/IMPLEMENTATION_REPORT.md` |
+
+**Tests Run:** README-only change, no test suite. Checks run: heading list before/after; forbidden-string grep
+(`.ai/`, `D-2026`, `handoff`, `01a2`) -> no matches; `git diff --stat origin/master -- README.md` -> additions
+only; every claim checked against `config/display_macros.cfg`, `config/Rex_Macros.cfg`, `config/Macro.cfg`,
+`config/pause_cancel_macros.cfg`, `klipper/extras/network_status.py`, `scripts/install-network-status.sh`,
+`docs/wiki/UC1701-Display-and-Menus.md`, and commits `56cc50d`, `818b78f`, `11c5b77`, `0d00371`, `40188ec`,
+`bda2f29`, `0e2dd03`, `8d550d3`, `2677732`, `735a032`, merges `d8ff452`, `26e7519`, `0475cca`.
+
+**Residual risk:** the commit's README is `origin/master` text + the two sections, so the commit diff against
+local `HEAD` also carries the 12 origin README commits (PR #11/#12/#13 docs) until the branches reconcile;
+files the origin README references that local `HEAD` does not have (`config/chamber_preheat.cfg`,
+`klipper/extras/chamber_preheat.py`) were not created (out of scope). No push.
+
+**Commit:** one local commit on `master`, not pushed (035 handoff); ahead of `origin/master` = 223, behind = 19.
