@@ -107,11 +107,11 @@ BED_LOADCELL_Z_OFFSET
 G28 Z
 ```
 
-Or rely on `PRINT_START`, which runs this automatically:
+Or rely on `PRINT_START`, which runs this automatically with the first-layer temperature:
 
 ```
 SET_GCODE_OFFSET Z=0
-BED_LOADCELL_Z_OFFSET
+BED_LOADCELL_Z_OFFSET TEMP={hotend}
 G28 Z
 ```
 
@@ -119,11 +119,21 @@ G28 Z
 
 ## Load cell Z offset tuning
 
-The load cell finds **contact**; your preferred **first-layer squish** is set separately via `[probe_pressure] z_offset` in `probe_pressure.cfg`. That value is added in `BED_LOADCELL_Z_OFFSET` when applying `SET_GCODE_OFFSET`.
+The touch finds **contact** with the nozzle at 150°C. The first layer prints hotter, and a hotter nozzle is longer, so `BED_LOADCELL_Z_OFFSET` adds the **nozzle growth** for the first-layer temperature `PRINT_START` passes as `TEMP=`: about 1.1 µm per degree on Sovol's hotend table. From a 150°C touch that is about 0.08 mm farther from the bed at a 223°C first layer, 0.11 at 242, 0.12 at 257 and 0.14 at 271 (280 on Sovol's table). Without it, one squish is right at one first-layer temperature only.
 
-1. Run a test print.
-2. If the first layer is too close or too far, note the baby-step correction (e.g. **+0.240** mm = nozzle too close, raise offset).
-3. Set `z_offset` to that value and restart Klipper (or `FIRMWARE_RESTART`).
+```
+offset = touch + z_offset + mm_per_c x (TEMP - z_offset_tuned_at)
+```
+
+`[probe_pressure] z_offset` is your **squish** for a first layer at `z_offset_tuned_at`, a saved variable. The console line after each touch shows every part: touch, `z_offset`, growth, the first-layer temperature and the temperature `z_offset` is tuned at.
+
+1. Run a test print, at any first-layer temperature.
+2. If the first layer is too close or too far, note the baby-step correction (e.g. **+0.020** mm = nozzle too close, raise offset).
+3. Add it to `z_offset` and restart Klipper (or `FIRMWARE_RESTART`).
+
+**Updating from a fixed squish:** nothing to re-tune. `z_offset_tuned_at` is saved once, on the first print with a first-layer temperature after the update, and never rewritten. If your `z_offset` isn't 0, that print's first-layer temperature is saved, so that print comes out exactly as before and every other temperature is corrected from it; the console says so on that print. If you tuned `z_offset` for a different material than that first print, save its first-layer temperature instead: `SAVE_VARIABLE VARIABLE=z_offset_tuned_at VALUE=223`. If your `z_offset` is 0, the touch temperature is saved and the whole growth is added. To start over from the whole growth: set `z_offset` to 0 and `SAVE_VARIABLE VARIABLE=z_offset_tuned_at VALUE=150`.
+
+The rate, `mm_per_c` in `_BED_LOADCELL_APPLY`, was measured on one Zero. To store your own, or 0 to turn growth off, in a value that survives an update of `probe_pressure.cfg`: `SAVE_VARIABLE VARIABLE=nozzle_growth_mm_per_c VALUE=0.0011`. A growth over 0.35 mm is refused as a typo, and the touch and `z_offset` are applied without it.
 
 Check repeatability before chasing larger code changes:
 

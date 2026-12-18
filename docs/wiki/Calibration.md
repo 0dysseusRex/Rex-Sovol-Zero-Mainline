@@ -127,7 +127,7 @@ SAVE_CONFIG
 
 **Display menu:** Prepare → Calibration → **Eddy Cal (Load Cell)**
 
-**After calibration:** If Klipper warns `Should set 'max_sensor_hz' to at least …`, raise `max_sensor_hz` in `sovol_eddy.cfg` above the peak frequency in your saved `calibrate` table (Rex default: **5930000**), then `FIRMWARE_RESTART`.
+**After calibration:** If Klipper warns `Should set 'max_sensor_hz' to at least …`, raise `max_sensor_hz` in `sovol_eddy.cfg` above the peak frequency in your saved `calibrate` table (Rex default: **6500000**), then `FIRMWARE_RESTART`.
 
 ---
 
@@ -176,11 +176,11 @@ Default: **4 points** per axis (Rex wrapper). Override: `SAMPLE_COUNT=5`
 
 ## Step 6 — Load cell Z offset (first layer)
 
-Every print, `PRINT_START` runs:
+Every print, `PRINT_START` runs, with the slicer's first-layer temperature:
 
 ```
 SET_GCODE_OFFSET Z=0
-BED_LOADCELL_Z_OFFSET
+BED_LOADCELL_Z_OFFSET TEMP={hotend}
 G28 Z
 ```
 
@@ -191,12 +191,16 @@ BED_LOADCELL_Z_OFFSET
 G28 Z
 ```
 
-**Tuning squish:** After test print, if first layer too close, note baby-step correction (e.g. +0.240 mm). Set in `probe_pressure.cfg`:
+**Nozzle growth:** the touch is at 150°C and the first layer prints hotter, with a longer nozzle. The offset adds that growth for the first-layer temperature: about +0.08 mm at 223°C, +0.14 at 271°C (280 on Sovol's table), farther from the bed. `z_offset` is your squish for a first layer at `z_offset_tuned_at`, and the console line after the touch shows every part. See [CALIBRATION.md](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/blob/master/docs/CALIBRATION.md#load-cell-z-offset-tuning) for the rate and how to change it.
+
+**Tuning squish:** After a test print at any first-layer temperature, if the first layer is too close, note the baby-step correction (e.g. +0.020 mm) and add it to `z_offset` in `probe_pressure.cfg`:
 
 ```ini
 [probe_pressure]
-z_offset: 0.240
+z_offset: 0.020
 ```
+
+**Updating from a fixed squish:** nothing to re-tune. The first print after the update saves its first-layer temperature as `z_offset_tuned_at` (once, never rewritten), so it prints as before and other temperatures are corrected from it. Tuned for another material? `SAVE_VARIABLE VARIABLE=z_offset_tuned_at VALUE=<its first-layer temperature>`.
 
 Or save via display: **Tune → Save Z Offset Now** (`Z_OFFSET_APPLY_PROBE1` + `SAVE_CONFIG`).
 
@@ -238,9 +242,9 @@ Optional: skew correction, chamber PID (if using Rex chamber macros).
 
 ## Nozzle clean before probing
 
-`PRINT_START` calls `CLEAN_NOZZLE`. Reduces false load cell triggers from plastic blobs. The active macro in `Macro.cfg` uses the **brass brush and the stock silicone wiper**: heat to 250°C, brush at `X-9.5` while cooling toward 160°C, wipe on the silicone at 130°C, then `NOZZLE_BED_COOLDOWN TEMP=100`. It assumes the [Sovol Zero brass brush](https://makerworld.com/en/models/2225406-sovol-zero-brass-brush) is installed on the left side of the bed.
+`PRINT_START` calls `CLEAN_NOZZLE`. Reduces false load cell triggers from plastic blobs. The active macro in `Macro.cfg` uses the **brass brush and the stock silicone wiper**: heat to 250°C, brush at `X-9.5` while cooling toward 160°C, wipe on the silicone at 130°C; `PRINT_START` then heats to 150°C for the touch. It assumes the [Sovol Zero brass brush](https://makerworld.com/en/models/2225406-sovol-zero-brass-brush) is installed on the left side of the bed.
 
-**Silicone wiper only (no brass brush):** use the commented `CLEAN_NOZZLE_OEM` block instead (200°C wipe, then the same cooldown). Comment out the active `CLEAN_NOZZLE`, uncomment `CLEAN_NOZZLE_OEM` and rename it to `CLEAN_NOZZLE` (see repo README).
+**Silicone wiper only (no brass brush):** use the commented `CLEAN_NOZZLE_OEM` block instead (200°C wipe, then `NOZZLE_BED_COOLDOWN TEMP=100` to come down below the 150°C touch). Comment out the active `CLEAN_NOZZLE`, uncomment `CLEAN_NOZZLE_OEM` and rename it to `CLEAN_NOZZLE` (see repo README).
 
 **Display menu:** Prepare → Calibration → **Clean Nozzle**
 

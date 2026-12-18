@@ -29,6 +29,14 @@ For UC1701 display IP address (used by `display_macros.cfg`):
 ./scripts/install-network-status.sh ~/klipper
 ```
 
+Optional, for `M191` to wait on the nozzle instead of the rear chamber sensor (see README **Extras**):
+
+```bash
+./scripts/install-chamber-preheat.sh ~/klipper
+```
+
+It learns how long your chamber takes, how fast your bed falls and how fast the chamber climbs while it does, in `[save_variables]`, which the chamber macros already need; the merge template in `config/printer.cfg` shows the section.
+
 ## 2. Deploy included config snippets
 
 ```bash
