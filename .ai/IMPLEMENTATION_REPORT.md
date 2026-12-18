@@ -2335,3 +2335,29 @@ so `sensor_type` stays a placeholder until the cold read or BTT's sample; text e
 because the text layer is machine-readable.
 
 **Commit:** local, not pushed (this task's handoff).
+
+### Cartographer V4 USB→CAN flash attempt (order 01a28aac, D-20261209l Sequence B) — 2026-12-18 — BLOCKED AT PRE-FLIGHT
+
+**Summary:** pre-flight inventory only; **nothing was written or flashed** — the probe is still untouched in its
+6.3.0 USB app on COM11 (`USB\VID_1D50&PID_614E\4F0028001850303655333520`). The required peripheral is missing:
+no CAN interface reachable from this PC (no USB-CAN adapter on Windows, no `can0` in WSL Ubuntu-25.10; the
+printer's `can0` is excluded by the order), and the vendor v4 USB→CAN page's step 4 needs a CAN bus to flash the
+CAN firmware. One question handed to the human naming the missing item and three bench routes (USB-CAN adapter
+here; CAN half on the printer's `can0` in a separate window; USB-only DFU recovery with a combined image).
+
+| Id | What changed | Files |
+|---|---|---|
+| 01a28aac | New pre-flight / vendor-vs-device record (inventory, deviations, derived candidate UUID `6122dd58c7b9`, termination/physical next steps) | `.ai/runbooks/ebb36-can-migration-notes.md` (new) |
+| 01a28aac | Handoff with required template sections; verdict BLOCKED AT PRE-FLIGHT | `.ai/handoffs/033-coding-orchestrator.md` (new) |
+| 01a28aac | This report block | `.ai/IMPLEMENTATION_REPORT.md` |
+
+**Tests Run:** none (no code change). Read-only checks: PnP/USB/Ports/NetAdapter enumeration; `usbipd list`; WSL
+`ip -br link`, `ls /sys/class/net`, `lsmod | grep -i can`, tty glob; vendor API GETs → HTTP 404 (both names);
+`printer.cfg.proposed` sha256 `4E3EC67DACDBCF50A8344C6553C8A22D3D1BA4B6C1E82CAEB077B14CC7C1B67F` unchanged.
+
+**Residual risk:** candidate CAN UUID `6122dd58c7b9` is derived from the USB serial (STM32 96-bit UID via
+Klipper/Katapult canserial `fasthash64`) and is NOT confirmed on a bus — `canbus_query.py can0` after the probe
+is on the CAN bus is authoritative. WSL tooling gaps to close before any USB/CAN run: `~/klipper/scripts/flash_usb.py`
+absent (exists at `~/h36klipper/scripts`), `~/klippy-env` lacks `pyserial`, probe not `usbipd`-attached to WSL.
+
+**Commit:** local, not pushed (033 handoff).
