@@ -24,3 +24,11 @@ research/
 wiki-verify/
 __pycache__/
 *.pyc
+
+# Internal camera-sweep/migration artifacts — loose working files, untracked by operator decision 2026-12-18
+cam2-sweep-findings.html
+config/moonraker-webcam.cfg
+docs/MIGRATION_HANDOFF.md
+firmware/h36-combo-v2/BUILD_AND_FLASH_G431_VARIANTS.md
+scripts/build-cam2-findings-html.py
+scripts/cam2-*.py
