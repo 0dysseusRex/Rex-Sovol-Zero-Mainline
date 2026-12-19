@@ -15,3 +15,12 @@ wiki-test-clone/
 
 # Live printer config snapshot — branched from this repo, NEVER committed (D-20261204a)
 Live Printer/
+
+# Internal AI-team working records and scratch — kept on disk, untracked by decision D-20261218q
+.ai/
+.ai-export/
+.tmp/
+research/
+wiki-verify/
+__pycache__/
+*.pyc
