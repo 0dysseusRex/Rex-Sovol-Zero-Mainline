@@ -6,6 +6,7 @@ These are offline template/geometry checks, not printer motion tests.
 """
 import ast
 import configparser
+import math
 import os
 from pathlib import Path
 import re
@@ -35,7 +36,8 @@ class LinePurgeTest(unittest.TestCase):
         cls.env = jinja2.Environment("{%", "%}", "{", "}")
 
     def render(self, objects=(), bounds=(0, 0, 153, 153), offset=(0, 0),
-               temperature=200, macro="_LINE_PURGE", params=None, **settings):
+               temperature=200, macro="_LINE_PURGE", params=None,
+               filament_diameter=1.75, **settings):
         tuning = {
             key[len("variable_"):]: ast.literal_eval(value)
             for key, value in self.config["gcode_macro _KAMP_Settings"].items()
@@ -44,6 +46,7 @@ class LinePurgeTest(unittest.TestCase):
         tuning.update(settings)
         self.bounds, self.offset = bounds, offset
         self.tuning = tuning
+        self.filament_diameter = filament_diameter
         self.messages = []
         printer = {
             "gcode_macro _KAMP_Settings": tuning,
@@ -53,7 +56,8 @@ class LinePurgeTest(unittest.TestCase):
             "gcode_move": {"position": {"x": 70, "y": 70},
                            "gcode_position": {"x": 70-offset[0], "y": 70-offset[1]}},
             "extruder": {"temperature": temperature},
-            "configfile": {"settings": {"extruder": {"min_extrude_temp": 170}}},
+            "configfile": {"settings": {"extruder": {
+                "min_extrude_temp": 170, "filament_diameter": filament_diameter}}},
             "exclude_object": {"objects": objects},
         }
 
@@ -89,10 +93,23 @@ class LinePurgeTest(unittest.TestCase):
         self.assertEqual([m["E"] for m in moves if "E" in m],
                          [self.tuning["tip_distance"], self.tuning["purge_amount"],
                           -self.tuning["line_purge_retract"]])
-        self.assertEqual(end["F"], self.tuning["flow_rate"] / 5 * 60)
+        # Delivered flow, not a formula: the line's E over its length, times
+        # the filament area, at the line's feed, must equal flow_rate. A copy
+        # re-synced from KAMP or pellcorp, fixed upstream or not, fails here
+        # unless what it delivers still matches.
+        area = math.pi * self.filament_diameter ** 2 / 4
+        length = abs(end[axis] - start[axis])
+        delivered = self.tuning["purge_amount"] * area / (length / (end["F"] / 60))
+        self.assertAlmostEqual(delivered, self.tuning["flow_rate"], places=6)
         self.assertIn("SAVE_GCODE_STATE NAME=line_purge_state", lines)
         self.assertEqual(lines[-1], "RESTORE_GCODE_STATE NAME=line_purge_state MOVE=0")
         return start, end, wipe
+
+    def test_delivered_flow_follows_filament_diameter(self):
+        for diameter in (1.75, 2.85):
+            with self.subTest(diameter=diameter):
+                self.check_moves(self.render([rectangle(60, 70, 90, 90)],
+                                             filament_diameter=diameter))
 
     def test_right_edge_regression(self):
         start, end, wipe = self.check_moves(self.render([rectangle(140, 70, 150, 80)]))
