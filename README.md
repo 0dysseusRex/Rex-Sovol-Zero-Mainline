@@ -248,11 +248,11 @@ Adaptive first-layer purge inspired by [pellcorp/creality](https://github.com/pe
 
 Runtime tuning:
 ```gcode
-SETUP_LINE_PURGE PURGE_AMOUNT=40 FLOW_RATE=12 PURGE_MARGIN=25
+SETUP_LINE_PURGE PURGE_AMOUNT=40 FLOW_RATE=6 PURGE_MARGIN=25
 LINE_PURGE PURGE=0    ; skip once
 ```
 
-Defaults (`line_purge.cfg`): 25 mm margin from object bounds, 48 mm purge length, 12 mm³/s flow, fallback corner X15 Y15 when no object data.
+Defaults (`line_purge.cfg`): 25 mm margin from object bounds, 48 mm purge length, 6 mm³/s flow (the rate the earlier 12 actually delivered), fallback corner X15 Y15 when no object data.
 
 Placement reserves the full purge length plus the 10 mm wipe within XY travel
 limits, excluding negative machine coordinates used for nozzle cleaning. It
