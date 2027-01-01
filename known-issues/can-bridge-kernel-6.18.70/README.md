@@ -6,6 +6,8 @@
 
 **Status:** confirmed regression on the hardware below; resolved by rolling the kernel image + DTB back to the 26.8.3 pair (`6.18.44-current-sunxi64`). The two `.deb` files are in this folder.
 
+**On kernel 7.3 or later:** no rollback needed. Set `overlays=usb-otg-host` in `/boot/armbianEnv.txt` and reboot. Armbian's CB1 images from 26.11.11 already ship with it. The 6.18 packages don't include that overlay, so on 6.18 use the rollback below.
+
 ---
 
 ## 1. Does this match your printer?

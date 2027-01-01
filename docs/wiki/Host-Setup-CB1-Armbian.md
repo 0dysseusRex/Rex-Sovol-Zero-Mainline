@@ -77,23 +77,15 @@ Other guides (including some CB1 photos online) show a **push-to-release clip** 
 
 After flashing, Windows may show a small **boot partition**. Open `armbianEnv.txt`.
 
-1. **Copy** the `rootdev=UUID=...` line from the file (unique per flash).  
-2. Replace file contents with (keep **your** UUID):
+Change one line and leave the rest as Armbian wrote it:
 
 ```ini
-verbosity=1
-bootlogo=false
-console=both
-disp_mode=1920x1080p60
-overlay_prefix=sun50i-h616
 fdtfile=sun50i-h616-bigtreetech-cb1-emmc.dtb
-rootdev=UUID=YOUR_COPIED_UUID_HERE
-rootfstype=ext4
-overlays=sun50i-h6-uart3 sun50i-h616-ws2812 sun50i-h616-spidev1_1
-usbstoragequirks=0x2537:0x1066:u,0x2537:0x1068:u
 ```
 
-**Why these overlays?** They enable UART, WS2812 LEDs, and SPI devices the Zero hardware expects on CB1.
+**Don't replace the `overlays=` line.** On kernel 7.3 and later it reads `overlays=usb-otg-host`, which turns on the USB port the mainboard is wired to. Without it there is no `can0`.
+
+Earlier versions of this page had `overlays=sun50i-h6-uart3 sun50i-h616-ws2812 sun50i-h616-spidev1_1`. `sun50i-h6-uart3` is for a different chip and can't be applied here, and Armbian's boot script drops every overlay when one fails. If you have that line on kernel 7.3 or later, change the whole line to `overlays=usb-otg-host`. Adding `usb-otg-host` to the end of it does not work.
 
 **Optional (8 GB eMMC only):** add `user_overlays=sovol-zero-emmc-40mhz` — see lexfrei docs.
 
