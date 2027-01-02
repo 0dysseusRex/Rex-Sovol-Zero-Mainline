@@ -132,6 +132,8 @@ Use the full `PRINT_START` from [`config/Macro.cfg`](https://github.com/0dysseus
 
 Keep the rest. It sets the chamber target and waits for it, turns the filament sensor on and runs `LINE_PURGE`.
 
+That includes the `G28 Z` right after the deleted line. The first `G28 Z` runs before the bed heats, and the bed rises as it warms, about 0.2 mm at 100 °C on one Zero. The mesh is zeroed at the middle of the plate, so it doesn't take that out. Without the second home the first layer goes down that much too close.
+
 **`CLEAN_NOZZLE` without `probe_pressure.cfg`:** the active `CLEAN_NOZZLE` needs nothing from it. The silicone-only `CLEAN_NOZZLE_OEM` ends with `NOZZLE_BED_COOLDOWN TEMP=100`, which is defined in `probe_pressure.cfg` and touches the nozzle down with `RUN_PROBE_PRESSURE`; without that file Klipper prints `Unknown command` and skips it. If you use that variant, replace the line with a cooldown that doesn't touch the bed, or leave the `CLEAN_NOZZLE` call out.
 
 **Why no load cell block?** Fine Z is already encoded in eddy `calibrate` / tap data from `PROBE_EDDY_CURRENT_CALIBRATE`. The mesh runs after homing, with the bed at print temperature and the nozzle at 150 °C.
