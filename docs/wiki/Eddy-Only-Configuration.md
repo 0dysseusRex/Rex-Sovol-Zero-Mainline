@@ -112,6 +112,22 @@ enable_force_move: True
 
 Needed for `SET_KINEMATIC_POSITION` bootstrap during first eddy calibration.
 
+### 5. `[safe_z_home]` — required
+
+```ini
+[safe_z_home]
+home_xy_position: 96, 76.2
+speed: 90
+z_hop: 5
+z_hop_speed: 10
+```
+
+This moves the head to the middle before Z homes. Without it Z homes in the back left corner, where the eddy coil is off the bed. It never triggers, and the bed drives into the nozzle.
+
+asnajder's `printer.cfg` doesn't have this section. There the move to the middle is a `[homing_override]` in its `sovol_eddy.cfg`, which Step 1 replaces with this repo's file. Klipper doesn't accept both sections together, so leave this one out if you keep the `[homing_override]`.
+
+The first time you home Z, keep a finger on the emergency stop. The head must move to the middle before the bed comes up.
+
 ---
 
 ## Eddy-only `PRINT_START` macro
