@@ -68,9 +68,10 @@ cp ~/Rex-Sovol-Zero-Mainline/config/probe_pressure.cfg ~/printer_data/config/
 cp ~/Rex-Sovol-Zero-Mainline/config/Rex_Macros.cfg ~/printer_data/config/
 cp ~/Rex-Sovol-Zero-Mainline/config/display_macros.cfg ~/printer_data/config/
 cp ~/Rex-Sovol-Zero-Mainline/config/pause_cancel_macros.cfg ~/printer_data/config/
+cp ~/Rex-Sovol-Zero-Mainline/config/chamber_macros.cfg ~/printer_data/config/
 ```
 
-**Eddy-only:** copy only `sovol_eddy.cfg` — omit `probe_pressure.cfg`. Details: [Eddy-Only Configuration](Eddy-Only-Configuration).
+**Eddy-only:** omit `probe_pressure.cfg`. Details: [Eddy-Only Configuration](Eddy-Only-Configuration).
 
 Optional:
 ```bash
@@ -87,6 +88,7 @@ Add near top of `~/printer_data/config/printer.cfg` (order matters):
 [include mainsail.cfg]
 [include Macro.cfg]
 [include pause_cancel_macros.cfg]
+[include chamber_macros.cfg]
 [include Rex_Macros.cfg]
 [include display_macros.cfg]
 [include sovol_eddy.cfg]
@@ -95,6 +97,8 @@ Add near top of `~/printer_data/config/printer.cfg` (order matters):
 ```
 
 **Why order?** `pause_cancel_macros.cfg` must load **after** `Macro.cfg` and defines `PAUSE`, `CANCEL_PRINT`, and `END_PRINT`. Do **not** duplicate those three in `Macro.cfg`. Later includes override earlier macros for everything else.
+
+`chamber_macros.cfg` needs a `[save_variables]` section and the chamber sensor and exhaust fan sections listed at the top of that file.
 
 ---
 
