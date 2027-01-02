@@ -140,10 +140,12 @@ From [zero-config/bins](https://github.com/asnajder/zero-config/tree/main/bins):
 **Katapult menuconfig (mainboard):**
 ```
 Micro-controller: STM32H743
+Build Katapult deployment application: 128KiB bootloader (SKR SE BX v2.0)
 Clock: 25 MHz
-Application offset: 128 KiB
 Communication: USB on PA11/PA12
-GPIO at startup: !PE11,!PB0
+Application offset: 128 KiB
+Build Optimization Override: Balanced Speed/Size (-O2)
+GPIO pins to set on bootloader entry: !PE11,!PB0
 ```
 
 **Why `!PE11,!PB0`?** Prevents aux/exhaust fans running at 100% before Klipper starts ([vvuk wiki](https://github.com/vvuk/printer-configs/wiki/Kalico-on-the-Sovol-Zero)).
@@ -152,9 +154,13 @@ GPIO at startup: !PE11,!PB0
 cd ~/katapult
 make menuconfig
 make clean && make -j4
-python3 scripts/flashtool.py -i can0 -f ~/katapult/out/katapult.bin -u <UUID>
-python3 scripts/flashtool.py -i can0 -q   # note NEW uuid
+python3 scripts/flashtool.py -i can0 -f ~/katapult/out/deployer.bin -u <UUID>
+ls /dev/serial/by-id/   # should list usb-katapult_stm32h743xx_...
 ```
+
+> **Never flash `katapult.bin` or `Katapult_*.bin` with `flashtool.py`.** It is built to sit where the bootloader goes, but `flashtool.py` writes to the slot after it. The board then restarts in a loop and needs an ST-LINK. If `deployer.bin` isn't in `out/`, the deployment option is still set to `Do not build`.
+
+`can0` is gone until Klipper is flashed, because the mainboard is waiting in Katapult.
 
 **Klipper menuconfig (mainboard):**
 ```
@@ -170,9 +176,12 @@ GPIO at startup: !PE11,!PB0
 cd ~/klipper
 make menuconfig
 make clean && make -j4
-python3 ~/katapult/scripts/flashtool.py -i can0 -f ~/klipper/out/klipper.bin -u <MAINBOARD_UUID>
+grep FLASH_APPLICATION_ADDRESS .config   # must be 0x8020000
+python3 ~/katapult/scripts/flashtool.py -f ~/klipper/out/klipper.bin -d /dev/serial/by-id/usb-katapult_stm32h743xx_<YOUR_ID>
 python3 ~/katapult/scripts/flashtool.py -i can0 -q
 ```
+
+For later updates, when the mainboard is already running Klipper, use `-i can0 -u <MAINBOARD_UUID>` instead of `-d`.
 
 Record the **new** mainboard UUID for `printer.cfg`.
 
@@ -180,22 +189,21 @@ Record the **new** mainboard UUID for `printer.cfg`.
 
 ## Step 5 — Flash toolhead and chamber (F103)
 
-Same settings for both F103 boards:
-
-**Katapult menuconfig:**
-```
-STM32F103
-8 MHz crystal
-8 KiB application offset
-CAN bus PB8/PB9
-```
+Same settings for both F103 boards. Both already have a working Katapult from Sovol, so only Klipper needs flashing.
 
 **Klipper menuconfig:**
 ```
+Enable extra low-level configuration options: on (PB8/PB9 isn't listed without it)
 STM32F103
+8KiB bootloader
 8 MHz crystal
-8 KiB application offset
 CAN bus PB8/PB9
+```
+
+Check the offset after building. A build with the wrong one flashes without an error and then needs an ST-LINK:
+
+```bash
+grep FLASH_APPLICATION_ADDRESS ~/klipper/.config   # must be 0x8002000
 ```
 
 Flash **one board at a time**:
@@ -203,9 +211,30 @@ Flash **one board at a time**:
 ```bash
 sudo service klipper stop
 python3 ~/katapult/scripts/flashtool.py -i can0 -q
-python3 ~/katapult/scripts/flashtool.py -i can0 -f ~/klipper/out/klipper.bin -u <UUID>
+python3 ~/katapult/scripts/flashtool.py -i can0 -u <UUID> -r   # restart it into Katapult
+python3 ~/katapult/scripts/flashtool.py -i can0 -q             # one line should say Application: Katapult
+python3 ~/katapult/scripts/flashtool.py -i can0 -f ~/klipper/out/klipper.bin -u <UUID_SHOWN_AS_KATAPULT>
 python3 ~/katapult/scripts/flashtool.py -i can0 -q
 ```
+
+With Sovol's Katapult, the UUID shown there can be different from the one you started with.
+
+<details>
+<summary>Optional: replace Katapult on these boards</summary>
+
+A failed write here can only be fixed with an ST-LINK on that board. In `~/katapult`:
+
+```
+STM32F103
+Build Katapult deployment application: 8KiB bootloader
+8 MHz crystal
+CAN bus PB8/PB9
+8 KiB application offset
+```
+
+Flash `~/katapult/out/deployer.bin` with the same steps as above, then flash `klipper.bin` again, since the deployer overwrites it.
+
+</details>
 
 **Lost track of which UUID is which?**
 1. Power off printer.  
