@@ -89,7 +89,7 @@ Earlier versions of this page had `overlays=sun50i-h6-uart3 sun50i-h616-ws2812 s
 
 **Optional (8 GB eMMC only):** add `user_overlays=sovol-zero-emmc-40mhz` — see lexfrei docs.
 
-If you already use that overlay with the old `overlays=` line, change the line before your next `apt upgrade`, on any kernel. From Armbian 26.11 the boot script drops this overlay too, and the 8 GB module goes back to 150 MHz. Holding the kernel doesn't prevent it.
+If you already use that overlay with the old `overlays=` line, change the line before your next `apt upgrade`, on any kernel. From Armbian 26.11 the boot script drops this overlay too, and the 8 GB module runs at 50 MHz instead of 37.5. Holding the kernel doesn't prevent it.
 
 ---
 
