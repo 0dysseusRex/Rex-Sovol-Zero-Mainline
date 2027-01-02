@@ -75,6 +75,9 @@ Phases **1–5** of the wiki (backup, Armbian, KIAUH, CAN, MCU flash) are **iden
 cd ~
 git clone https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline.git
 cp ~/Rex-Sovol-Zero-Mainline/config/sovol_eddy.cfg ~/printer_data/config/
+cp ~/Rex-Sovol-Zero-Mainline/config/pause_cancel_macros.cfg ~/printer_data/config/
+cp ~/Rex-Sovol-Zero-Mainline/config/chamber_macros.cfg ~/printer_data/config/
+cp ~/Rex-Sovol-Zero-Mainline/config/line_purge.cfg ~/printer_data/config/
 # Optional UI macros — omit load-cell-specific display items later
 cp ~/Rex-Sovol-Zero-Mainline/config/Rex_Macros.cfg ~/printer_data/config/ 2>/dev/null || true
 cp ~/Rex-Sovol-Zero-Mainline/config/display_macros.cfg ~/printer_data/config/ 2>/dev/null || true
@@ -88,9 +91,14 @@ cp ~/Rex-Sovol-Zero-Mainline/config/Rex_Macros.cfg ~/printer_data/config/ 2>/dev
 ```ini
 [include mainsail.cfg]
 [include Macro.cfg]
+[include pause_cancel_macros.cfg]
+[include chamber_macros.cfg]
+[include line_purge.cfg]
 [include sovol_eddy.cfg]
 # NO [include probe_pressure.cfg]
 ```
+
+`chamber_macros.cfg` needs a `[save_variables]` section and the chamber sensor and exhaust fan sections listed at the top of that file.
 
 You can still use [asnajder/zero-config](https://github.com/asnajder/zero-config) as your base `printer.cfg` — it is already eddy-centric. Add Rex `sovol_eddy.cfg` if you want Rex mesh macros and helpers.
 
@@ -116,45 +124,25 @@ Needed for `SET_KINEMATIC_POSITION` bootstrap during first eddy calibration.
 
 ## Eddy-only `PRINT_START` macro
 
-Replace the load cell block in your `PRINT_START` with an eddy-only sequence. Merge into your `Macro.cfg`:
+Use the full `PRINT_START` from [`config/Macro.cfg`](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/blob/master/config/Macro.cfg) and delete one line from it, the load cell touch:
 
 ```ini
-[gcode_macro PRINT_START]
-description: Start print — eddy homing + mesh (no load cell)
-gcode:
-    {% set bed = params.BED|default(0)|float %}
-    {% set hotend = params.HOTEND|default(0)|float %}
-
-    G28 X Y
-    G28 Z
-
-    {% if bed > 0 %}
-        M140 S{bed}
-        M190 S{bed}
-    {% endif %}
-
-    # Optional — brass brush + silicone; silicone only: CLEAN_NOZZLE_OEM (see README)
-    CLEAN_NOZZLE
-
-    {% if hotend > 0 %}
-        M104 S{hotend}
-        M109 S{hotend}
-    {% endif %}
-
-    SET_GCODE_OFFSET Z=0
-    BED_MESH_CLEAR
-    BED_MESH_CALIBRATE
+    BED_LOADCELL_Z_OFFSET TEMP={hotend}
 ```
+
+Keep the rest. It sets the chamber target and waits for it, turns the filament sensor on and runs `LINE_PURGE`.
 
 **`CLEAN_NOZZLE` without `probe_pressure.cfg`:** the active `CLEAN_NOZZLE` needs nothing from it. The silicone-only `CLEAN_NOZZLE_OEM` ends with `NOZZLE_BED_COOLDOWN TEMP=100`, which is defined in `probe_pressure.cfg` and touches the nozzle down with `RUN_PROBE_PRESSURE`; without that file Klipper prints `Unknown command` and skips it. If you use that variant, replace the line with a cooldown that doesn't touch the bed, or leave the `CLEAN_NOZZLE` call out.
 
-**Why no load cell block?** Fine Z is already encoded in eddy `calibrate` / tap data from `PROBE_EDDY_CURRENT_CALIBRATE`. Mesh runs at print temperature after homing.
+**Why no load cell block?** Fine Z is already encoded in eddy `calibrate` / tap data from `PROBE_EDDY_CURRENT_CALIBRATE`. The mesh runs after homing, with the bed at print temperature and the nozzle at 150 °C.
 
-Slicer start g-code stays the same:
+Slicer start g-code is the same as with a load cell:
 
 ```gcode
-START_PRINT BED=[bed_temperature_initial_layer_single] HOTEND=[nozzle_temperature_initial_layer]
+START_PRINT BED=[bed_temperature_initial_layer_single] HOTEND=[nozzle_temperature_initial_layer] CHAMBER=[chamber_temperature]
 ```
+
+`CHAMBER` only sets the target. To wait for a temperature as well, see [Chamber target and wait temperature](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline#chamber-target-and-wait-temperature).
 
 ---
 

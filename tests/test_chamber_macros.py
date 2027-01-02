@@ -400,7 +400,23 @@ class ChamberLoopTest(unittest.TestCase):
         lines = self.print_start_lines("BED=100 HOTEND=250 CHAMBER_MIN=45", state="standby")
         self.assertNotIn("SET_GCODE_VARIABLE MACRO=_CH_PRINT VARIABLE=latched VALUE=1", lines)
 
+    def test_print_start_without_chamber_macros_skips_the_latch(self):
+        lines = self.print_start_lines("BED=100 HOTEND=250", chamber_macros=False)
+        self.assertEqual([line for line in lines if "_CH_PRINT" in line], [])
+        self.assertEqual(lines[-1], "LINE_PURGE")
+
     def test_end_and_cancel_clear_the_latch(self):
+        for name in ("END_PRINT", "CANCEL_PRINT"):
+            self.assertIn("SET_GCODE_VARIABLE MACRO=_CH_PRINT VARIABLE=latched VALUE=0",
+                          self.end_lines(name), name)
+
+    def test_end_and_cancel_without_chamber_macros_skip_the_latch(self):
+        for name in ("END_PRINT", "CANCEL_PRINT"):
+            lines = self.end_lines(name, chamber_macros=False)
+            self.assertEqual([line for line in lines if "_CH_PRINT" in line], [], name)
+            self.assertIn("TURN_OFF_HEATERS", lines, name)
+
+    def end_lines(self, name, chamber_macros=True):
         config = configparser.RawConfigParser(strict=False, inline_comment_prefixes=(";", "#"))
         config.read(CONFIG_DIR / "pause_cancel_macros.cfg", encoding="utf-8")
         printer = {
@@ -409,25 +425,28 @@ class ChamberLoopTest(unittest.TestCase):
             "gcode_macro _global_var": {"cancel_park": {}},
             "gcode_macro _SAVE_Z_LATER": {"save_conf": "no"},
         }
-        env = jinja2.Environment("{%", "%}", "{", "}")
-        for name in ("END_PRINT", "CANCEL_PRINT"):
-            out = env.from_string(config["gcode_macro " + name]["gcode"]).render(
+        if chamber_macros:
+            printer["gcode_macro _CH_PRINT"] = {"latched": 1}
+        out = jinja2.Environment("{%", "%}", "{", "}").from_string(
+            config["gcode_macro " + name]["gcode"]).render(
                 printer=printer, params={}, rawparams="",
                 action_respond_info=lambda msg: "", action_raise_error=lambda msg: "",
                 action_emergency_stop=lambda msg="": "",
                 action_call_remote_method=lambda method, **kw: "")
-            lines = [line.strip() for line in out.splitlines()]
-            self.assertIn("SET_GCODE_VARIABLE MACRO=_CH_PRINT VARIABLE=latched VALUE=0", lines, name)
+        return [line.strip() for line in out.splitlines()]
 
-    def print_start_lines(self, rawparams, state="printing"):
+    def print_start_lines(self, rawparams, state="printing", chamber_macros=True):
         """PRINT_START reads its params and the print state, so rendering it
         shows what it sends."""
         config = configparser.RawConfigParser(strict=False, inline_comment_prefixes=(";", "#"))
         config.read(CONFIG_DIR / "Macro.cfg", encoding="utf-8")
         params = {key.upper(): value for key, value in re.findall(r"(\w+)=(\S+)", rawparams)}
+        printer = {"print_stats": {"state": state}}
+        if chamber_macros:
+            printer["gcode_macro _CH_PRINT"] = {"latched": 0}
         out = jinja2.Environment("{%", "%}", "{", "}").from_string(
             config["gcode_macro PRINT_START"]["gcode"]).render(
-                printer={"print_stats": {"state": state}}, params=params, rawparams=rawparams)
+                printer=printer, params=params, rawparams=rawparams)
         return [line.strip() for line in out.splitlines() if line.strip()]
 
     def print_start_chamber_lines(self, rawparams):
