@@ -85,11 +85,14 @@ sudo systemctl restart klipper
 
 `reg_drive_current` too low (often 15). Recalibrate at 16:
 ```
-SET_KINEMATIC_POSITION X=96 Y=76.2 Z=2
+G28 X Y
+G90
+G0 X96 Y76.2 F6000
+SET_KINEMATIC_POSITION Z=20
 PROBE_EDDY_CURRENT_CALIBRATE CHIP=eddy
 SAVE_CONFIG
 ```
-**Do not G28** between changing current and recalibrating.
+**Do not home Z** between changing current and recalibrating. `G28 X Y` is fine.
 
 ### G28 only homes XY / Z crashes
 

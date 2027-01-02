@@ -120,6 +120,22 @@ enable_force_move: True
 
 Needed for `SET_KINEMATIC_POSITION` bootstrap during first eddy calibration.
 
+### 5. `[safe_z_home]` — required
+
+```ini
+[safe_z_home]
+home_xy_position: 96, 76.2
+speed: 90
+z_hop: 5
+z_hop_speed: 10
+```
+
+This moves the head to the middle before Z homes. Without it Z homes in the back left corner, where the eddy coil is off the bed. It never triggers, and the bed drives into the nozzle.
+
+asnajder's `printer.cfg` doesn't have this section. There the move to the middle is a `[homing_override]` in its `sovol_eddy.cfg`, which Step 1 replaces with this repo's file. Klipper doesn't accept both sections together, so leave this one out if you keep the `[homing_override]`.
+
+The first time you home Z, keep a finger on the emergency stop. The head must move to the middle before the bed comes up.
+
 ---
 
 ## Eddy-only `PRINT_START` macro
@@ -158,10 +174,14 @@ Instead of `EDDY_CALIBRATE_PREP`, manually set a safe Z so Klipper allows moves 
 
 ```gcode
 G28 X Y
-SET_KINEMATIC_POSITION X=96 Y=76.2 Z=20
+G90
+G0 X96 Y76.2 F6000
+SET_KINEMATIC_POSITION Z=20
 ```
 
-Adjust X/Y/Z if needed so the nozzle is **well above the bed** but the toolhead position is plausible. This is the same workaround [asnajder/zero-config](https://github.com/asnajder/zero-config) uses before first eddy cal.
+`G28 X Y` leaves the head in the back left corner, so move it to the middle before the last line. `SET_KINEMATIC_POSITION` doesn't move anything, it only tells Klipper where the head is. Don't give it X or Y: in the corner, `X=96 Y=76.2` makes Klipper take the corner for the middle, and the next move runs into the left side.
+
+Adjust Z if needed so the nozzle is **well above the bed**. This is based on the workaround [asnajder/zero-config](https://github.com/asnajder/zero-config) uses before first eddy cal.
 
 ### Step 2 — LDC drive current
 
@@ -176,6 +196,8 @@ SAVE_CONFIG
 If homing later shows `RAW_RANGE` at drive current 15, recalibrate at 16 and redo eddy cal ([zero-config note](https://github.com/asnajder/zero-config#finishing-up)).
 
 ### Step 3 — Eddy height + tap calibration
+
+`SAVE_CONFIG` restarted Klipper, so run Step 1 again first. Without it `TESTZ` stops with `Must home axis first`.
 
 ```gcode
 PROBE_EDDY_CURRENT_CALIBRATE CHIP=eddy
@@ -247,7 +269,9 @@ Example eddy-only prep macro (add to your macros file):
 description: Bootstrap Z for first eddy cal (no load cell)
 gcode:
     G28 X Y
-    SET_KINEMATIC_POSITION X=96 Y=76.2 Z=20
+    G90
+    G0 X96 Y76.2 F6000
+    SET_KINEMATIC_POSITION Z=20
     RESPOND PREFIX="eddy" MSG="Z synced manually. Run PROBE_EDDY_CURRENT_CALIBRATE CHIP=eddy"
 ```
 
