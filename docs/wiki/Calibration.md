@@ -67,11 +67,14 @@ SAVE_CONFIG
 If `reg_drive_current: 15` causes `RAW_RANGE` errors during homing, recalibrate at **16** ([zero-config note](https://github.com/asnajder/zero-config#finishing-up)):
 
 ```
-SET_KINEMATIC_POSITION X=96 Y=76.2 Z=2
+G28 X Y
+G90
+G0 X96 Y76.2 F6000
+SET_KINEMATIC_POSITION Z=20
 PROBE_EDDY_CURRENT_CALIBRATE CHIP=eddy
 ```
 
-Do **not** home between changing drive current and recalibrating — crash risk.
+Do **not** home Z between changing drive current and recalibrating — crash risk. `G28 X Y` is fine.
 
 ---
 
