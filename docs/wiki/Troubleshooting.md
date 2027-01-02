@@ -11,6 +11,7 @@ Symptoms → causes → fixes. Cross-references to community sources included.
 | Check | Action |
 |---|---|
 | CAN interface down | `ip link show can0` — should be UP |
+| No `can0` at all, and `lsusb -d 1d50:606f` prints nothing | Don't flash anything yet. Kernel 7.3 or later: `overlays=` in `/boot/armbianEnv.txt` should be exactly `usb-otg-host` ([Host Setup](Host-Setup-CB1-Armbian#edit-armbianenvtxt-before-first-boot-in-printer)). Kernel 6.18.68 or a later 6.18: [roll back the kernel](https://github.com/0dysseusRex/Rex-Sovol-Zero-Mainline/tree/master/known-issues/can-bridge-kernel-6.18.70) |
 | Wrong bitrate | Verify `25-can.network` has `BitRate=1M`, reboot |
 | Wiring | CANH/CANL to toolhead — seated connectors |
 | Power | Mainboard must power toolhead CAN transceiver |
